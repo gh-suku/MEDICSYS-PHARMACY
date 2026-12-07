@@ -20,6 +20,7 @@ import { PolicyPage } from './pages/PolicyPage';
 import { ErrorPage } from './pages/ErrorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { POLICY_PAGES } from './data/policiesData';
+import { fetchCurrentUser } from './services/authApi';
 
 function AppShell() {
   const { pathname, navigate } = useRouter();
@@ -43,12 +44,32 @@ function AppShell() {
   }, [pathname]);
   const [cartItems, setCartItems] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cookieModalOpen, setCookieModalOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [selectedTipId, setSelectedTipId] = useState(null);
   const [infoModal, setInfoModal] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser()
+      .then((res) => {
+        if (!active) return;
+        setCurrentUser(res?.user || null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrentUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -93,17 +114,32 @@ function AppShell() {
     }
 
     if (pathname === '/login') {
-      return <LoginPage onPreviewAuthSuccess={(u) => setCurrentUser(u)} />;
+      return (
+        <LoginPage
+          currentUser={currentUser}
+          onAuthSuccess={(u) => setCurrentUser(u)}
+          onLogout={() => setCurrentUser(null)}
+        />
+      );
     }
 
     if (pathname === '/signup') {
-      return <SignupPage onPreviewAuthSuccess={(u) => setCurrentUser(u)} />;
+      return (
+        <SignupPage
+          currentUser={currentUser}
+          onAuthSuccess={(u) => setCurrentUser(u)}
+          onLogout={() => setCurrentUser(null)}
+        />
+      );
     }
 
     if (pathname === '/account' || pathname === '/profile') {
       return (
         <AccountSettingsPage
           initialUser={currentUser}
+          authLoading={authLoading}
+          onUserUpdated={(u) => setCurrentUser(u)}
+          onLogout={() => setCurrentUser(null)}
           onOpenCookiePrefs={() => setCookieModalOpen(true)}
         />
       );

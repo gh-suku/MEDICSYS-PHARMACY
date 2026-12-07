@@ -1971,6 +1971,106 @@
   text-align: center;
 }
 
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+}
+
+.auth-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px var(--space-md);
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-subheading);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.auth-mode-tab--active {
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.auth-error-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: 12px var(--space-md);
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-alpha-10);
+  border: 1px solid var(--color-accent-alpha-28);
+  color: var(--color-accent-dark);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.auth-otp-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-alpha-18);
+}
+
+.auth-otp-input {
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: var(--font-weight-heading);
+  letter-spacing: 0.35em;
+}
+
+.auth-link-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--color-primary);
+  font-size: var(--text-small);
+  font-weight: var(--font-weight-subheading);
+  cursor: pointer;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.auth-link-btn:disabled {
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.turnstile-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 68px;
+  padding: var(--space-xs);
+  border-radius: var(--radius-md);
+  background-color: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+}
+
+.turnstile-box--muted {
+  gap: var(--space-sm);
+  font-size: var(--text-small);
+  color: var(--color-text-secondary);
+}
+
 /* Account Settings (/account) */
 .account-layout {
   display: grid;

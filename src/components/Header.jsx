@@ -53,7 +53,9 @@ export function Header({
   };
 
   const authRoute = currentUser ? '/account' : '/login';
-  const authLabel = currentUser ? 'Account' : 'Login / Sign Up';
+  const authLabel = currentUser
+    ? currentUser.fullName?.split(' ')[0] || 'Account'
+    : 'Login / Sign Up';
 
   return (
     <header
