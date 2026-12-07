@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="careBottle" x1="38" y1="38" x2="82" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7F6EC"/>
+      <stop offset="60%" stop-color="#BEEAD0"/>
+      <stop offset="100%" stop-color="#8FD8AE"/>
+    </linearGradient>
+    <filter id="careShadow" x="28" y="14" width="64" height="94" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#075C35" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <ellipse cx="60" cy="101" rx="28" ry="7" fill="#078A3D" fill-opacity="0.12"/>
+  <g filter="url(#careShadow)">
+    <path d="M56 17H72C74 17 75.5 18.5 75.5 20.5C75.5 22.5 74 24 72 24H63V30H56V17Z" fill="#078A3D"/>
+    <rect x="49" y="29" width="22" height="9" rx="3" fill="#FFFFFF" stroke="#C7DFCE" stroke-width="1.2"/>
+    <rect x="38" y="38" width="44" height="60" rx="14" fill="url(#careBottle)" stroke="#9FD9B6" stroke-width="1.2"/>
+    <rect x="44" y="52" width="32" height="32" rx="8" fill="#FFFFFF"/>
+    <path d="M60 58C60 58 67 65.5 67 70C67 73.866 63.866 77 60 77C56.134 77 53 73.866 53 70C53 65.5 60 58 60 58Z" fill="#078A3D"/>
+    <path d="M57.5 69.5C57.5 71.5 58.8 73 60 73.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+</svg>

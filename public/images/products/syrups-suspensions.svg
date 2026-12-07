@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="amberGlass" x1="36" y1="34" x2="84" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B96523"/>
+      <stop offset="45%" stop-color="#8C420E"/>
+      <stop offset="100%" stop-color="#562504"/>
+    </linearGradient>
+    <linearGradient id="capGrad" x1="44" y1="16" x2="76" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCE9DF"/>
+    </linearGradient>
+    <filter id="syrupShadow" x="26" y="14" width="68" height="94" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#075C35" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <ellipse cx="60" cy="101" rx="28" ry="7" fill="#078A3D" fill-opacity="0.12"/>
+  <g filter="url(#syrupShadow)">
+    <rect x="44" y="16" width="32" height="14" rx="4" fill="url(#capGrad)" stroke="#C7D9CC" stroke-width="1"/>
+    <line x1="50" y1="18" x2="50" y2="28" stroke="#C7D9CC" stroke-width="1.5"/>
+    <line x1="56" y1="18" x2="56" y2="28" stroke="#C7D9CC" stroke-width="1.5"/>
+    <line x1="64" y1="18" x2="64" y2="28" stroke="#C7D9CC" stroke-width="1.5"/>
+    <line x1="70" y1="18" x2="70" y2="28" stroke="#C7D9CC" stroke-width="1.5"/>
+    <path d="M46 30H74V36L84 46C85.5 47.5 86 49.5 86 52V90C86 94.418 82.418 98 78 98H42C37.582 98 34 94.418 34 90V52C34 49.5 34.5 47.5 36 46L46 36V30Z" fill="url(#amberGlass)"/>
+    <rect x="39" y="54" width="42" height="30" rx="4" fill="#FFFFFF"/>
+    <rect x="44" y="61" width="20" height="4" rx="2" fill="#078A3D"/>
+    <rect x="44" y="69" width="28" height="3" rx="1.5" fill="#B8D5C1"/>
+    <rect x="44" y="75" width="22" height="3" rx="1.5" fill="#DDF0E2"/>
+    <path d="M40 44C41 41 44 39 46 38V90C43 90 40 88 40 85V44Z" fill="#FFFFFF" fill-opacity="0.18"/>
+  </g>
+</svg>

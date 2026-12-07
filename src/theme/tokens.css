@@ -1,0 +1,17 @@
+/**
+ * CSS Design Token Contract
+ *
+ * Concrete design token values live in src/theme/theme.js and are applied
+ * dynamically onto :root by src/theme/ThemeProvider.jsx.
+ *
+ * This stylesheet only declares computed structural aliases derived from those
+ * injected tokens so there is strictly one source of truth.
+ */
+:root {
+  --nav-pill-bg: var(--color-surface-glass);
+  --card-border-hover: var(--color-border-strong);
+  --focus-ring: 0 0 0 3px var(--color-primary-alpha-18);
+  --focus-ring-accent: 0 0 0 3px var(--color-accent-alpha-18);
+  --divider-subtle: 1px solid var(--color-border);
+  --container-gutter: clamp(var(--space-md), 4vw, var(--space-xl));
+}
