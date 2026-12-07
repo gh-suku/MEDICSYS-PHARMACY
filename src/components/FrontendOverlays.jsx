@@ -6,7 +6,7 @@ import {
   pharmacyServices,
   productCategories,
 } from '../data/siteData';
-import { useRouter } from '../router/RouterContext';
+import { AppLink, useRouter } from '../router/RouterContext';
 
 /**
  * Reusable Modal / Drawer Backdrop wrapper
@@ -293,26 +293,17 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
     return (
       <OverlayShell title="Login / Sign Up" onClose={onClose}>
         <div className="demo-notice">
-          Frontend Preview: User accounts and authentication are not active yet.
+          Please use our dedicated Sign In and Sign Up pages protected by Cloudflare
+          Turnstile and Mailjet OTP verification.
         </div>
-        <form
-          className="tips-list"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmitted(true);
-          }}
-        >
-          <input type="email" className="form-input" placeholder="Email address" required />
-          <input type="password" className="form-input" placeholder="Password" required />
-          <button type="submit" className="btn btn--primary">
-            Preview Sign In
-          </button>
-          {submitted && (
-            <p className="tip-row-card__action">
-              Authentication preview submitted (no backend connected).
-            </p>
-          )}
-        </form>
+        <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
+          <AppLink to="/login" className="btn btn--primary" onClick={onClose}>
+            Go to Login
+          </AppLink>
+          <AppLink to="/signup" className="btn btn--secondary" onClick={onClose}>
+            Create Account
+          </AppLink>
+        </div>
       </OverlayShell>
     );
   }

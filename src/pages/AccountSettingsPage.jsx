@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   CheckCircle2,
   Cookie,
   FileText,
+  LogOut,
   MapPin,
   Settings,
   ShieldCheck,
   User,
 } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
-import { AppLink } from '../router/RouterContext';
+import { AppLink, useRouter } from '../router/RouterContext';
+import { logoutUser, updateAccountProfile } from '../services/authApi';
 
 const ACCOUNT_TABS = [
   { id: 'profile', label: 'Profile Details', icon: User },
@@ -19,28 +22,80 @@ const ACCOUNT_TABS = [
   { id: 'records', label: 'Orders & Prescriptions', icon: FileText },
 ];
 
+function buildProfileState(user) {
+  return {
+    fullName: user?.fullName || 'Guest Patient',
+    email: user?.email || 'patient@medicsyspharmacy.in',
+    phone: user?.phone || '+91 90000 00000',
+    addressLine: user?.addressLine || 'Satanpur',
+    city: user?.city || 'Samastipur',
+    state: user?.state || 'Bihar',
+    pincode: user?.pincode || '848132',
+    orderAlerts: user?.orderAlerts ?? true,
+    healthTipsDigest: user?.healthTipsDigest ?? true,
+  };
+}
+
 /**
  * User Profile & Account Settings Page (/account)
  */
-export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
+export function AccountSettingsPage({
+  initialUser,
+  authLoading = false,
+  onUserUpdated,
+  onLogout,
+  onOpenCookiePrefs,
+}) {
+  const { navigate } = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
+  const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
-  const [profile, setProfile] = useState({
-    fullName: initialUser?.fullName || 'Guest Patient',
-    email: initialUser?.email || 'patient@medicsyspharmacy.in',
-    phone: initialUser?.phone || '+91 90000 00000',
-    addressLine: 'Satanpur',
-    city: 'Samastipur',
-    state: 'Bihar',
-    pincode: '848132',
-    orderAlerts: true,
-    healthTipsDigest: true,
-  });
+  const [errorNotice, setErrorNotice] = useState('');
+  const [profile, setProfile] = useState(() => buildProfileState(initialUser));
 
-  const handleSave = (e) => {
+  useEffect(() => {
+    setProfile(buildProfileState(initialUser));
+  }, [initialUser]);
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    setSavedNotice('Settings saved locally for this frontend preview.');
-    setTimeout(() => setSavedNotice(''), 4000);
+    setErrorNotice('');
+    setSavedNotice('');
+
+    if (!initialUser) {
+      setErrorNotice('Please sign in first to save profile changes to your Medicsys account.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await updateAccountProfile({
+        fullName: profile.fullName,
+        phone: profile.phone,
+        addressLine: profile.addressLine,
+        city: profile.city,
+        state: profile.state,
+        pincode: profile.pincode,
+        orderAlerts: profile.orderAlerts,
+        healthTipsDigest: profile.healthTipsDigest,
+      });
+      onUserUpdated?.(res.user);
+      setSavedNotice('Account settings saved to Cloudflare D1.');
+      setTimeout(() => setSavedNotice(''), 4000);
+    } catch (err) {
+      setErrorNotice(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogoutClick = async () => {
+    try {
+      await logoutUser();
+    } finally {
+      onLogout?.();
+      navigate('/login');
+    }
   };
 
   return (
@@ -91,17 +146,50 @@ export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
             </nav>
 
             <div className="account-sidebar__links">
-              <AppLink to="/login" className="btn btn--secondary btn--sm">
-                Switch Account
-              </AppLink>
+              {initialUser ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={handleLogoutClick}
+                >
+                  <LogOut size={15} aria-hidden="true" />
+                  Sign Out
+                </button>
+              ) : (
+                <AppLink to="/login" className="btn btn--primary btn--sm">
+                  Sign In / Sign Up
+                </AppLink>
+              )}
             </div>
           </aside>
 
           <div className="card account-panel">
-            <div className="demo-notice">
-              Frontend Preview: Profile updates are stored in local component state only.
-              Server-side account persistence is not enabled yet.
-            </div>
+            {!authLoading && !initialUser && (
+              <div className="demo-notice">
+                You are viewing as a guest.{' '}
+                <AppLink to="/login" className="text-primary-brand" style={{ fontWeight: 600 }}>
+                  Sign in
+                </AppLink>{' '}
+                or{' '}
+                <AppLink to="/signup" className="text-primary-brand" style={{ fontWeight: 600 }}>
+                  create an account
+                </AppLink>{' '}
+                to sync your profile and delivery address with Cloudflare D1.
+              </div>
+            )}
+
+            {initialUser && (
+              <div className="demo-notice">
+                Verified Account &bull; Synced with Cloudflare D1 ({initialUser.email})
+              </div>
+            )}
+
+            {errorNotice && (
+              <div className="auth-error-box" role="alert">
+                <AlertCircle size={17} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>{errorNotice}</span>
+              </div>
+            )}
 
             {savedNotice && (
               <div className="auth-success-box" role="status">
@@ -139,19 +227,23 @@ export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
                 </div>
 
                 <label className="field-group">
-                  <span className="field-label">Email Address</span>
+                  <span className="field-label">Email Address (Verified)</span>
                   <input
                     type="email"
                     className="form-input"
                     value={profile.email}
-                    onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                    required
+                    disabled
+                    readOnly
                   />
                 </label>
 
                 <div>
-                  <button type="submit" className="btn btn--primary">
-                    Save Profile Changes
+                  <button
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={saving || !initialUser}
+                  >
+                    {saving ? 'Saving...' : 'Save Profile Changes'}
                   </button>
                 </div>
               </form>
@@ -203,8 +295,12 @@ export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
                   />
                 </label>
                 <div>
-                  <button type="submit" className="btn btn--primary">
-                    Save Address
+                  <button
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={saving || !initialUser}
+                  >
+                    {saving ? 'Saving...' : 'Save Address'}
                   </button>
                 </div>
               </form>
@@ -265,8 +361,12 @@ export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
                 </div>
 
                 <div>
-                  <button type="submit" className="btn btn--primary">
-                    Save Preferences
+                  <button
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={saving || !initialUser}
+                  >
+                    {saving ? 'Saving...' : 'Save Preferences'}
                   </button>
                 </div>
               </form>
@@ -274,17 +374,16 @@ export function AccountSettingsPage({ initialUser, onOpenCookiePrefs }) {
 
             {activeTab === 'records' && (
               <div className="auth-form">
-                <h2 className="auth-card__title">Orders &amp; Prescriptions Preview</h2>
+                <h2 className="auth-card__title">Orders &amp; Prescriptions</h2>
                 <div className="cart-item-row">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
                     <span className="icon-circle">
                       <ShieldCheck size={20} />
                     </span>
                     <div>
-                      <div className="tip-row-card__title">No Active Backend Orders</div>
+                      <div className="tip-row-card__title">No Active Orders Yet</div>
                       <div className="tip-row-card__desc">
-                        Live prescription uploads and order history will appear here once
-                        backend APIs are connected.
+                        Your verified pharmacy orders and uploaded prescriptions will appear here.
                       </div>
                     </div>
                   </div>
