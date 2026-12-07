@@ -98,7 +98,11 @@ p {
 }
 
 @media (max-width: 640px) {
+  .container {
+    padding-inline: 12px;
+  }
+
   .section {
-    padding-block: var(--section-spacing-mobile);
+    padding-block: 26px;
   }
 }

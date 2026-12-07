@@ -245,11 +245,11 @@ export const healthTipsList = [
 ];
 
 export const trustPillars = [
-  { id: 'genuine', label: '100% Genuine Products', icon: 'shield' },
-  { id: 'delivery', label: 'Fast & Reliable Delivery', icon: 'truck' },
-  { id: 'support', label: '24 x 7 Dedicated Support', icon: 'headset' },
-  { id: 'returns', label: 'Easy Returns & Refunds', icon: 'refresh' },
-  { id: 'payments', label: 'Secure Payments', icon: 'lock' },
+  { id: 'genuine', label: '100% Genuine Products', shortLabel: 'Genuine', icon: 'shield' },
+  { id: 'delivery', label: 'Fast & Reliable Delivery', shortLabel: 'Delivery', icon: 'truck' },
+  { id: 'support', label: '24 x 7 Dedicated Support', shortLabel: 'Support', icon: 'headset' },
+  { id: 'returns', label: 'Easy Returns & Refunds', shortLabel: 'Returns', icon: 'refresh' },
+  { id: 'payments', label: 'Secure Payments', shortLabel: 'Secure', icon: 'lock' },
 ];
 
 export const faqItems = [

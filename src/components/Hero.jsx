@@ -20,20 +20,22 @@ export function Hero() {
       <div className="container">
         <div className="hero-grid">
           <div className="hero-content">
-            <span className="eyebrow-badge">
-              <ShieldCheck size={15} aria-hidden="true" />
-              Your Health, Our Priority
-            </span>
+            <div className="hero-copy">
+              <span className="eyebrow-badge">
+                <ShieldCheck size={15} aria-hidden="true" />
+                Your Health, Our Priority
+              </span>
 
-            <h1 className="hero-title">
-              Medicsys <span className="text-accent">Pharmacy</span>
-            </h1>
+              <h1 className="hero-title">
+                Medicsys <span className="text-accent">Pharmacy</span>
+              </h1>
 
-            <p className="hero-supporting">Healthy Life, Happier You.</p>
+              <p className="hero-supporting">Healthy Life, Happier You.</p>
 
-            <p className="hero-description">
-              Quality Medicines &bull; Trusted Care &bull; Better Tomorrow
-            </p>
+              <p className="hero-description">
+                Quality Medicines &bull; Trusted Care &bull; Better Tomorrow
+              </p>
+            </div>
 
             <div className="hero-cta-group">
               <a href="#products" className="btn btn--accent">

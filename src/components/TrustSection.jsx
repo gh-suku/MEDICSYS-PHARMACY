@@ -68,11 +68,22 @@ export function TrustSection() {
 
           <div className="trust-strip" role="list" aria-label="Medicsys trust benefits">
             {trustPillars.map((pillar) => (
-              <div key={pillar.id} className="trust-strip__item" role="listitem">
+              <div
+                key={pillar.id}
+                className="trust-strip__item"
+                role="listitem"
+                aria-label={pillar.label}
+                title={pillar.label}
+              >
                 <span className="icon-circle">
                   <IconGlyph name={pillar.icon} size={22} />
                 </span>
-                <span className="trust-strip__label">{pillar.label}</span>
+                <span className="trust-strip__label trust-strip__label--full">
+                  {pillar.label}
+                </span>
+                <span className="trust-strip__label trust-strip__label--compact" aria-hidden="true">
+                  {pillar.shortLabel}
+                </span>
               </div>
             ))}
           </div>
