@@ -1,0 +1,23 @@
+# Medicsys Pharmacy
+
+> Online pharmacy and healthcare storefront frontend for medicsyspharmacy.in — "Healthy Life. Happier You." / "Your Health, Our Priority."
+
+## Overview
+Medicsys Pharmacy provides product category browsing, pharmacy services information, daily wellness tips, user authentication UI, account settings UI, and regulatory policy documentation.
+
+## Contact & Governance
+- Website: https://medicsyspharmacy.in
+- Support Desk (24 x 7): support@medicsyspharmacy.in
+- Grievance Officer: Raju Kumar (raju@medicsyspharmacy.in)
+- Address: Satanpur, Samastipur, Bihar 848132, India
+
+## Key Pages
+- [Home](https://medicsyspharmacy.in/): Storefront overview, pharmacy services, featured product categories, wellness tips, trust pillars, and FAQs.
+- [Login](https://medicsyspharmacy.in/login): Account sign-in interface (frontend preview).
+- [Sign Up](https://medicsyspharmacy.in/signup): New customer registration interface (frontend preview).
+- [User Profile & Account Settings](https://medicsyspharmacy.in/account): Profile details, address book, notification preferences, and cookie consent controls.
+- [Privacy Policy](https://medicsyspharmacy.in/privacy-policy): Data collection, privacy commitments, and grievance contact details.
+- [Terms & Conditions](https://medicsyspharmacy.in/terms-and-conditions): Platform usage terms and scope notices.
+- [Cookie Policy](https://medicsyspharmacy.in/cookie-policy): Cookie categories and consent preference rules.
+- [Refund, Return & Cancellation Policy](https://medicsyspharmacy.in/refund-policy): Return eligibility, order cancellation, and refund workflows.
+- [Shipping & Delivery Policy](https://medicsyspharmacy.in/shipping-policy): Dispatch and delivery guidance.

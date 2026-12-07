@@ -1,0 +1,9 @@
+# Medicsys Pharmacy
+
+> Online pharmacy and healthcare storefront frontend for medicsyspharmacy.in — "Healthy Life. Happier You." / "Your Health, Our Priority."
+
+## Contact & Governance
+- Website: https://medicsyspharmacy.in
+- Support Desk (24 x 7): support@medicsyspharmacy.in
+- Grievance Officer: Raju Kumar (raju@medicsyspharmacy.in)
+- Address: Satanpur, Samastipur, Bihar 848132, India

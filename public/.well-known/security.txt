@@ -1,0 +1,6 @@
+Contact: mailto:support@medicsyspharmacy.in
+Contact: mailto:raju@medicsyspharmacy.in
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, hi
+Canonical: https://medicsyspharmacy.in/.well-known/security.txt
+Policy: https://medicsyspharmacy.in/privacy-policy

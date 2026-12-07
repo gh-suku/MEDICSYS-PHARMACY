@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="suppBody" x1="34" y1="36" x2="86" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="70%" stop-color="#F2F8F3"/>
+      <stop offset="100%" stop-color="#DCEADE"/>
+    </linearGradient>
+    <linearGradient id="suppCap" x1="42" y1="18" x2="78" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5B041"/>
+      <stop offset="100%" stop-color="#D68910"/>
+    </linearGradient>
+    <filter id="suppShadow" x="26" y="16" width="68" height="92" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#075C35" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <ellipse cx="60" cy="101" rx="29" ry="7" fill="#078A3D" fill-opacity="0.12"/>
+  <g filter="url(#suppShadow)">
+    <rect x="41" y="18" width="38" height="15" rx="4" fill="url(#suppCap)"/>
+    <rect x="45" y="33" width="30" height="5" fill="#E3EEE5"/>
+    <rect x="34" y="38" width="52" height="60" rx="11" fill="url(#suppBody)" stroke="#D9E8DC" stroke-width="1.5"/>
+    <rect x="38" y="48" width="44" height="38" rx="4" fill="#FFFFFF" stroke="#E8F2EA" stroke-width="1"/>
+    <circle cx="60" cy="64" r="12" fill="#F5B041" fill-opacity="0.22"/>
+    <circle cx="60" cy="64" r="9" fill="#078A3D"/>
+    <path d="M58.5 58.5H61.5V62.5H65.5V65.5H61.5V69.5H58.5V65.5H54.5V62.5H58.5V58.5Z" fill="#FFFFFF"/>
+    <rect x="47" y="79" width="26" height="3.5" rx="1.75" fill="#B8D5C1"/>
+  </g>
+</svg>

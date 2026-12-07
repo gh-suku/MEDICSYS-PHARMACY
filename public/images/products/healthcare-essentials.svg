@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="kitBody" x1="24" y1="36" x2="96" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E5F3E9"/>
+    </linearGradient>
+    <filter id="kitShadow" x="16" y="22" width="88" height="82" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#075C35" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <ellipse cx="60" cy="99" rx="36" ry="7" fill="#078A3D" fill-opacity="0.12"/>
+  <g filter="url(#kitShadow)">
+    <path d="M46 36V29C46 26.791 47.791 25 50 25H70C72.209 25 74 26.791 74 29V36" stroke="#075C35" stroke-width="4.5" stroke-linecap="round"/>
+    <rect x="24" y="36" width="72" height="56" rx="14" fill="url(#kitBody)" stroke="#CFE5D5" stroke-width="1.5"/>
+    <rect x="24" y="47" width="72" height="6" fill="#DDF6DD"/>
+    <circle cx="60" cy="67" r="15" fill="#078A3D"/>
+    <path d="M57.5 58.5H62.5V64.5H68.5V69.5H62.5V75.5H57.5V69.5H51.5V64.5H57.5V58.5Z" fill="#FFFFFF"/>
+  </g>
+</svg>

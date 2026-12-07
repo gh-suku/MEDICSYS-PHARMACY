@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 320" fill="none">
+  <defs>
+    <linearGradient id="bgCard" x1="20" y1="20" x2="340" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EFF9F0"/>
+      <stop offset="55%" stop-color="#DDF6DD"/>
+      <stop offset="100%" stop-color="#B8F0B7"/>
+    </linearGradient>
+    <linearGradient id="heartRed" x1="150" y1="75" x2="255" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF595E"/>
+      <stop offset="55%" stop-color="#F3272F"/>
+      <stop offset="100%" stop-color="#C81920"/>
+    </linearGradient>
+    <filter id="wellnessShadow" x="120" y="68" width="160" height="145" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="10" flood-color="#075C35" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect x="16" y="16" width="328" height="288" rx="34" fill="url(#bgCard)"/>
+  <circle cx="88" cy="112" r="56" fill="#078A3D" fill-opacity="0.12"/>
+  <circle cx="268" cy="232" r="64" fill="#FFFFFF" fill-opacity="0.45"/>
+  <!-- Fresh citrus / wellness leaf motif -->
+  <path d="M58 186C58 158 84 134 114 136C122 162 108 194 78 196C68 197 58 192 58 186Z" fill="#078A3D"/>
+  <path d="M68 184C82 170 96 156 110 140" stroke="#B8F0B7" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="96" cy="108" r="24" fill="#F5A623" fill-opacity="0.9"/>
+  <circle cx="90" cy="102" r="7" fill="#FFFFFF" fill-opacity="0.35"/>
+  <!-- Heart with pulse -->
+  <g filter="url(#wellnessShadow)">
+    <path d="M202 186C202 186 144 152 144 112C144 93 158.5 79 177 79C188.5 79 197.5 85 202 93C206.5 85 215.5 79 227 79C245.5 79 260 93 260 112C260 152 202 186 202 186Z" fill="url(#heartRed)"/>
+    <path d="M161 124H180L188 106L197 142L207 98L216 130L223 121H243" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Stethoscope arc & chest piece -->
+  <path d="M104 206C104 246 140 264 180 264C220 264 252 244 252 208" stroke="#064B32" stroke-width="7" stroke-linecap="round"/>
+  <path d="M104 206V162C104 148 115 138 128 138" stroke="#064B32" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="252" cy="204" r="20" fill="#FFFFFF" stroke="#075C35" stroke-width="5"/>
+  <circle cx="252" cy="204" r="9" fill="#078A3D"/>
+</svg>
