@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { theme } from './theme/theme';
 import { RouterProvider, useRouter } from './router/RouterContext';
@@ -23,6 +23,24 @@ import { POLICY_PAGES } from './data/policiesData';
 
 function AppShell() {
   const { pathname, navigate } = useRouter();
+
+  useEffect(() => {
+    const titles = {
+      '/': 'Medicsys Pharmacy — Healthy Life. Happier You.',
+      '/login': 'Sign In — Medicsys Pharmacy',
+      '/signup': 'Sign Up — Medicsys Pharmacy',
+      '/account': 'Account Settings — Medicsys Pharmacy',
+      '/profile': 'Account Settings — Medicsys Pharmacy',
+      '/privacy-policy': 'Privacy Policy — Medicsys Pharmacy',
+      '/terms-and-conditions': 'Terms & Conditions — Medicsys Pharmacy',
+      '/cookie-policy': 'Cookie Policy — Medicsys Pharmacy',
+      '/refund-policy': 'Refund, Return & Cancellation Policy — Medicsys Pharmacy',
+      '/shipping-policy': 'Shipping & Delivery Policy — Medicsys Pharmacy',
+      '/error': 'System Error — Medicsys Pharmacy',
+      '/error/500': 'System Error — Medicsys Pharmacy',
+    };
+    document.title = titles[pathname] || 'Page Not Found — Medicsys Pharmacy';
+  }, [pathname]);
   const [cartItems, setCartItems] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
