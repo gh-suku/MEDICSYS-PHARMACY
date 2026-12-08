@@ -8,10 +8,12 @@ import {
 } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 
+const STARTER_CATEGORY_SLUGS = new Set(STARTER_CATEGORIES.map((c) => c.slug));
+
 /**
  * Section 4 — Featured Products & Categories
- * Displays 6 categories on desktop and 4 on mobile by default, with a
- * "View More Categories" toggle revealing the full 16+ catalog.
+ * Displays a 1mg-style horizontal quick-category strip (highlighting any newly added categories)
+ * above 6 category cards on desktop / 4 on mobile, with a "View More Categories" toggle.
  */
 export function FeaturedProducts({
   categories = STARTER_CATEGORIES,
@@ -44,6 +46,12 @@ export function FeaturedProducts({
     return counts;
   }, [products]);
 
+  const quickStripCategories = useMemo(() => {
+    const custom = categories.filter((c) => !STARTER_CATEGORY_SLUGS.has(c.slug));
+    const starter = categories.filter((c) => STARTER_CATEGORY_SLUGS.has(c.slug));
+    return [...custom, ...starter];
+  }, [categories]);
+
   const initialCount = isMobile ? MOBILE_INITIAL_CATEGORY_COUNT : DESKTOP_INITIAL_CATEGORY_COUNT;
   const visibleCategories = expanded ? categories : categories.slice(0, initialCount);
   const hiddenCount = Math.max(0, categories.length - initialCount);
@@ -67,6 +75,25 @@ export function FeaturedProducts({
             <span>Shop All Products</span>
             <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
+        </div>
+
+        <div className="catalog-category-strip" role="navigation" aria-label="Quick Pharmacy Categories">
+          <AppLink to="/products" className="policy-pill-link catalog-strip-pill policy-pill-link--active">
+            All Categories ({categories.length})
+          </AppLink>
+          {quickStripCategories.map((cat) => {
+            const isCustom = !STARTER_CATEGORY_SLUGS.has(cat.slug);
+            return (
+              <AppLink
+                key={`strip-${cat.id || cat.slug}`}
+                to={`/category/${encodeURIComponent(cat.slug || cat.id)}`}
+                className="policy-pill-link catalog-strip-pill"
+              >
+                <span>{cat.name || cat.title}</span>
+                {isCustom && <span className="strip-new-dot">New</span>}
+              </AppLink>
+            );
+          })}
         </div>
 
         <div className={`products-grid ${expanded ? '' : 'products-grid--collapsed'}`}>

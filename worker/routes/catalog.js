@@ -39,6 +39,8 @@ async function fetchLiveCatalog(env) {
     return {
       source: 'starter-fallback',
       supabaseConfigured: false,
+      urlConfigured: Boolean(cfg.url),
+      readKeyConfigured: Boolean(cfg.readKey),
       categories: enrichCategoriesWithCounts(STARTER_CATEGORIES, STARTER_PRODUCTS),
       products: STARTER_PRODUCTS,
     };

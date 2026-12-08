@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { theme } from './theme/theme';
 import { RouterProvider, useRouter } from './router/RouterContext';
@@ -99,9 +99,18 @@ function AppShell() {
       });
   }, []);
 
+  const wasAdminRouteRef = useRef(isAdminRoute);
+
   useEffect(() => {
     loadCatalog();
   }, [loadCatalog]);
+
+  useEffect(() => {
+    if (wasAdminRouteRef.current && !isAdminRoute) {
+      loadCatalog();
+    }
+    wasAdminRouteRef.current = isAdminRoute;
+  }, [isAdminRoute, loadCatalog]);
 
   useEffect(() => {
     let active = true;
@@ -368,6 +377,7 @@ function AppShell() {
       <Header
         cartCount={totalCartCount}
         currentUser={currentUser}
+        categories={catalogCategories}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenCart={() => setCartOpen(true)}
         onSelectCategory={handleOpenCategory}

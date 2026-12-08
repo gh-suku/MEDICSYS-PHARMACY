@@ -170,7 +170,12 @@ def main():
             # 3. Verify uploaded extreme-ratio products render on Storefront /products & /product/:slug WITHOUT cropping or distortion!
             page.goto(f"{base_url}/products", wait_until="load")
             page.wait_for_selector(".sku-card__img")
-            page.wait_for_timeout(150)
+            page.wait_for_function(
+                """() => {
+                    const imgs = Array.from(document.querySelectorAll('.sku-card__img')).slice(0, 2);
+                    return imgs.length >= 2 && imgs.every((img) => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+                }"""
+            )
 
             sku_checks = page.evaluate(
                 """() => {

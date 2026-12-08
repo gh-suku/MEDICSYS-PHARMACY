@@ -106,10 +106,12 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
   };
 
   try {
-    // 1. Starter fallback exposes 16 pharmacy categories
+    // 1. Starter fallback exposes 16 pharmacy categories + diagnostic flags
     const fallbackCatalog = await callWorker(createCatalogEnv({ withSupabase: false }), '/api/catalog');
     assert.equal(fallbackCatalog.response.status, 200);
     assert.equal(fallbackCatalog.data.source, 'starter-fallback');
+    assert.equal(fallbackCatalog.data.urlConfigured, false);
+    assert.equal(fallbackCatalog.data.readKeyConfigured, false);
     assert.equal(fallbackCatalog.data.categories.length, 16);
     assert.equal(fallbackCatalog.data.deliveryConfig.allowedVillage, 'Satanpur');
     assert.equal(fallbackCatalog.data.deliveryConfig.ratePerKmInr, 20);

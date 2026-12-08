@@ -56,7 +56,7 @@ export function PopularProducts({
           </div>
 
           <AppLink to="/products" className="btn btn--primary">
-            <span>View All Products</span>
+            <span>View All ({products.length})</span>
             <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
         </div>
