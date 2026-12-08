@@ -334,8 +334,8 @@ export function CategoryModal({
       <div className="tips-list">
         {categoryProducts.length === 0 ? (
           <div className="demo-notice">
-            No products added to <strong>{categoryTitle}</strong> yet. Administrators can upload
-            products and images from the Admin Console.
+            No products available in <strong>{categoryTitle}</strong> yet. Please check back soon
+            or explore other categories.
           </div>
         ) : (
           categoryProducts.map((product) => (
@@ -415,8 +415,7 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
     return (
       <OverlayShell title="Login / Sign Up" onClose={onClose}>
         <div className="demo-notice">
-          Please use our dedicated Sign In and Sign Up pages protected by Cloudflare
-          Turnstile and Mailjet OTP verification.
+          Please use our dedicated Sign In and Sign Up pages with email verification.
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
           <AppLink to="/login" className="btn btn--primary" onClick={onClose}>

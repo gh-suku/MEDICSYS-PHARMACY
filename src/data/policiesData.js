@@ -10,12 +10,12 @@ export const POLICY_PAGES = {
       'How Medicsys Pharmacy handles personal details, browsing preferences, and grievance inquiries.',
     sections: [
       {
-        heading: '1. Scope & Frontend Notice',
-        body: `This Privacy Policy outlines how ${companyInfo.brandName} (${companyInfo.domain}) intends to handle user information across our online pharmacy experience. In the current frontend-only stage, no customer data is transmitted to external servers; local browser state (such as cart items and cookie preferences) stays strictly on your device.`,
+        heading: '1. Scope & Privacy Notice',
+        body: `This Privacy Policy explains how ${companyInfo.brandName} (${companyInfo.domain}) handles your personal details across our online pharmacy storefront. Preferences such as shopping cart items and cookie choices may also be stored locally in your browser.`,
       },
       {
-        heading: '2. Information We Collect When Live',
-        body: 'Once backend ordering and user accounts are enabled, information collected may include contact details (name, email, phone number), delivery addresses, prescription uploads required for regulated dispensing, and order support messages needed to fulfill your request.',
+        heading: '2. Information We Collect',
+        body: 'When you create an account or place an order, we collect contact details (name, email, phone number), delivery addresses, prescription details when required for regulated dispensing, and support messages needed to fulfill your request.',
       },
       {
         heading: '3. How Information Is Used',
@@ -53,7 +53,7 @@ export const POLICY_PAGES = {
       },
       {
         heading: '4. Prescription & Regulated Products',
-        body: 'Prescription medicines require valid medical prescriptions verified by a qualified pharmacist before live dispatch. Placeholder category previews shown in this frontend build are illustrative only.',
+        body: 'Prescription medicines require a valid medical prescription verified by a qualified pharmacist before dispensing.',
       },
       {
         heading: '5. Support & Dispute Contact',
@@ -80,7 +80,7 @@ export const POLICY_PAGES = {
       },
       {
         heading: '3. Functional Preferences',
-        body: 'Optional functional storage remembers interface convenience preferences and local profile preview edits during your frontend session.',
+        body: 'Optional functional storage remembers interface convenience preferences and saved profile settings across visits.',
       },
       {
         heading: '4. Analytics & Performance',
@@ -114,7 +114,7 @@ export const POLICY_PAGES = {
       },
       {
         heading: '4. Refund Processing',
-        body: 'No payment processing is active in this frontend-only version. When live checkout is connected, approved refunds will be credited back to the original payment source or store wallet within applicable banking timelines.',
+        body: 'Approved refunds for eligible returns or cancelled prepaid orders are processed back to the original payment source or settled at the pharmacy counter within standard banking timelines.',
       },
       {
         heading: '5. Escalations & Support',
@@ -135,8 +135,8 @@ export const POLICY_PAGES = {
         body: 'Every healthcare order goes through batch verification and protective tamper-evident packaging before dispatch to safeguard product integrity during transit.',
       },
       {
-        heading: '2. Serviceable Locations & Timelines',
-        body: `Dispatch originates through authorized pharmacy partners serving ${companyInfo.address} and expanding pin codes. Exact estimated delivery windows and pin-code availability will appear at checkout once backend logistics APIs go live.`,
+        heading: '2. Serviceable Locations & Delivery Fee',
+        body: `Orders are fulfilled from ${companyInfo.address}. You can choose free Store Pickup or Home Delivery exclusively in Satanpur village within 5 km at ₹20 per km.`,
       },
       {
         heading: '3. Prescription Verification Prior to Dispatch',

@@ -193,19 +193,19 @@ export const faqItems = [
     id: 'genuine',
     question: 'Are all medicines genuine?',
     answer:
-      'Medicsys Pharmacy is built around sourcing medicines and healthcare essentials strictly from verified, authorized channels. Detailed quality verification documentation will be available when online storefront ordering launches.',
+      'Medicsys Pharmacy sources medicines and healthcare essentials strictly from verified, authorized distributors with batch and expiry checks before dispensing.',
   },
   {
     id: 'order',
     question: 'How can I place an order?',
     answer:
-      'This frontend preview demonstrates browsing product categories, searching catalog topics, and organizing items in the shopping cart drawer. Live order placement and checkout APIs will be integrated in the upcoming backend phase.',
+      'Browse categories or search for products, add items to your cart, and choose either Store Pickup (₹0) or Satanpur Home Delivery at checkout.',
   },
   {
     id: 'delivery',
     question: 'Do you offer home delivery?',
     answer:
-      'Home delivery workflows are outlined in our Shipping & Delivery Policy. Specific serviceable pin codes, dispatch timelines, and delivery charges will be confirmed upon backend launch.',
+      'Yes. Home delivery is available in Satanpur village within 5 km of our pharmacy at ₹20 per km, or you can collect your order free of charge from the store counter.',
   },
   {
     id: 'support',
@@ -215,15 +215,15 @@ export const faqItems = [
   },
   {
     id: 'prescription',
-    question: 'Can I upload a prescription?',
+    question: 'Do some medicines require a prescription?',
     answer:
-      'Prescription Support is included as a core service category in our pharmacy experience. Secure prescription upload and licensed pharmacist review will become active once backend services are connected.',
+      'Yes. Regulated medicines marked Rx require a valid prescription verified by a licensed pharmacist before dispensing.',
   },
   {
     id: 'payment',
     question: 'What payment methods are supported?',
     answer:
-      'No real payment processing is connected in this frontend-only build. Standard digital and offline payment options will be configured securely during the payment gateway integration stage.',
+      'You can pay via UPI / Razorpay preview or choose Offline Payment to pay by cash or UPI at the store counter or upon delivery.',
   },
 ];
 

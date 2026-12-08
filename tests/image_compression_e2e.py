@@ -120,7 +120,7 @@ def main():
             )
 
             # Submit form and verify the uploaded File sent to /api/admin/products was actually compressed!
-            page.get_by_role("button", name="Save Product to Supabase").click()
+            page.get_by_role("button", name="Save Product").click()
             page.wait_for_selector(".auth-success-box")
 
             # Verify newly added product in Admin list displays uncropped with object-fit: contain
@@ -164,7 +164,7 @@ def main():
             )
             assert has_alpha is True, "Transparent PNG pixels must remain transparent after compression!"
 
-            page.get_by_role("button", name="Save Product to Supabase").click()
+            page.get_by_role("button", name="Save Product").click()
             page.wait_for_selector(".auth-success-box")
 
             # 3. Verify uploaded extreme-ratio products render on Storefront /products & /product/:slug WITHOUT cropping or distortion!

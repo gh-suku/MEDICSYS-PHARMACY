@@ -603,7 +603,7 @@ export function CheckoutPage({
                       <div className="tip-row-card__desc">GPay, PhonePe, Paytm, or UPI ID</div>
                     </div>
                   </div>
-                  <span className="admin-badge-dummy">Mock Razorpay</span>
+                  <span className="card-pill-tag">UPI</span>
                 </button>
 
                 <button
@@ -753,13 +753,12 @@ export function CheckoutPage({
         >
           <div className="modal-panel">
             <div className="modal-header">
-              <h3 className="modal-title">Razorpay UPI (Mock Checkout)</h3>
-              <span className="admin-badge-dummy">Mock Gateway</span>
+              <h3 className="modal-title">Razorpay UPI (Test Mode)</h3>
+              <span className="admin-badge-dummy">Test Payment</span>
             </div>
 
             <div className="demo-notice">
-              Simulated Razorpay UPI sheet for previewing online checkout. No real money is
-              charged.
+              Test UPI payment screen for previewing online checkout. No real money is charged.
             </div>
 
             <div className="cart-summary-box">
@@ -768,8 +767,8 @@ export function CheckoutPage({
                 <strong>Medicsys Pharmacy (Satanpur)</strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Mock UPI Handle</span>
-                <code>medicsys@razorpay.mock</code>
+                <span className="benefit-card__desc">Test UPI ID</span>
+                <code>medicsys@razorpay.test</code>
               </div>
               <div className="auth-row-between checkout-total-row">
                 <strong>Amount to Pay</strong>
