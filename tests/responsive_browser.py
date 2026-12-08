@@ -145,6 +145,32 @@ def assert_images_loaded(page, label):
     )
     assert len(broken) == 0, f"[{label}] Broken visible images: {broken}"
 
+    cropped = page.evaluate(
+        """() => {
+            const imgs = Array.from(document.querySelectorAll('img'));
+            return imgs
+              .filter((img) => {
+                  const style = window.getComputedStyle(img);
+                  const rect = img.getBoundingClientRect();
+                  return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+              })
+              .map((img) => {
+                  const style = window.getComputedStyle(img);
+                  const rect = img.getBoundingClientRect();
+                  const naturalRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+                  const renderedRatio = rect.width / Math.max(1, rect.height);
+                  return {
+                      src: img.getAttribute('src'),
+                      objectFit: style.objectFit,
+                      naturalRatio,
+                      renderedRatio,
+                  };
+              })
+              .filter((item) => item.objectFit === 'cover' || item.objectFit === 'fill');
+        }"""
+    )
+    assert len(cropped) == 0, f"[{label}] Images must never be cropped (object-fit cover/fill): {cropped}"
+
 
 def assert_a11y_basics(page, label):
     info = page.evaluate(

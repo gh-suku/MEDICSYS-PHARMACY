@@ -200,7 +200,27 @@ export async function uploadImageToSupabaseBucket({
   const objectPath = `${cleanFolder}/${crypto.randomUUID()}-${safeSlug}.${ext}`;
   const encodedPath = encodeObjectPath(objectPath);
   const uploadUrl = `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
-  const fileBytes = await file.arrayBuffer();
+  let fileBytes = await file.arrayBuffer();
+
+  // Safely compact SVG markup on the server without altering vector geometry
+  if (mimeType === 'image/svg+xml') {
+    try {
+      const decoded = new TextDecoder().decode(fileBytes);
+      if (decoded.includes('<svg')) {
+        const compacted = decoded
+          .replace(/<!--[\s\S]*?-->/g, '')
+          .replace(/>\s+</g, '><')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        const compactedBytes = new TextEncoder().encode(compacted);
+        if (compactedBytes.byteLength > 0 && compactedBytes.byteLength < fileBytes.byteLength) {
+          fileBytes = compactedBytes.buffer;
+        }
+      }
+    } catch {
+      // Keep original SVG bytes if text decoding fails
+    }
+  }
 
   let response;
   try {
@@ -208,7 +228,7 @@ export async function uploadImageToSupabaseBucket({
       method: 'POST',
       headers: buildSupabaseHeaders(secretKey, {
         'Content-Type': mimeType,
-        'Cache-Control': '3600',
+        'Cache-Control': '31536000',
         'x-upsert': 'false',
       }),
       body: fileBytes,

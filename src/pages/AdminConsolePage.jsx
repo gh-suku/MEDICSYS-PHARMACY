@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -23,6 +23,7 @@ import {
   fetchAdminOverview,
   logoutAdmin,
 } from '../services/adminApi';
+import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
 
 const ADMIN_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, route: '/admin' },
@@ -96,6 +97,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [catPresetImage, setCatPresetImage] = useState(DEFAULT_CATEGORY_IMAGES[0].url);
   const [catImageFile, setCatImageFile] = useState(null);
   const [catImagePreview, setCatImagePreview] = useState('');
+  const [catImageMeta, setCatImageMeta] = useState(null);
+  const [compressingCatImage, setCompressingCatImage] = useState(false);
+  const [catFileInputKey, setCatFileInputKey] = useState(0);
   const [catActive, setCatActive] = useState(true);
   const [savingCategory, setSavingCategory] = useState(false);
 
@@ -113,7 +117,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [prodDescription, setProdDescription] = useState('');
   const [prodImageFile, setProdImageFile] = useState(null);
   const [prodImagePreview, setProdImagePreview] = useState('');
+  const [prodImageMeta, setProdImageMeta] = useState(null);
+  const [compressingProdImage, setCompressingProdImage] = useState(false);
+  const [prodFileInputKey, setProdFileInputKey] = useState(0);
   const [savingProduct, setSavingProduct] = useState(false);
+
+  const catUploadSeqRef = useRef(0);
+  const prodUploadSeqRef = useRef(0);
 
   useEffect(() => {
     setActiveTab(getTabFromPath(pathname));
@@ -181,18 +191,60 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
-  const handleCategoryFileChange = (e) => {
-    const file = e.target.files?.[0] || null;
+  const handleCategoryFileChange = async (e) => {
+    const rawFile = e.target.files?.[0] || null;
+    const seq = ++catUploadSeqRef.current;
     if (catImagePreview) URL.revokeObjectURL(catImagePreview);
-    setCatImageFile(file);
-    setCatImagePreview(file ? URL.createObjectURL(file) : '');
+    setCatImageFile(null);
+    setCatImagePreview('');
+    setCatImageMeta(null);
+    if (!rawFile) return;
+
+    setErrorMsg('');
+    setCompressingCatImage(true);
+    try {
+      const result = await compressImageForUpload(rawFile, { preset: 'category' });
+      if (catUploadSeqRef.current !== seq) return;
+      setCatImageFile(result.file);
+      setCatImageMeta(result);
+      setCatImagePreview(URL.createObjectURL(result.file));
+    } catch (err) {
+      if (catUploadSeqRef.current !== seq) return;
+      e.target.value = '';
+      setErrorMsg(err?.message || 'Unable to compress the selected category image.');
+    } finally {
+      if (catUploadSeqRef.current === seq) {
+        setCompressingCatImage(false);
+      }
+    }
   };
 
-  const handleProductFileChange = (e) => {
-    const file = e.target.files?.[0] || null;
+  const handleProductFileChange = async (e) => {
+    const rawFile = e.target.files?.[0] || null;
+    const seq = ++prodUploadSeqRef.current;
     if (prodImagePreview) URL.revokeObjectURL(prodImagePreview);
-    setProdImageFile(file);
-    setProdImagePreview(file ? URL.createObjectURL(file) : '');
+    setProdImageFile(null);
+    setProdImagePreview('');
+    setProdImageMeta(null);
+    if (!rawFile) return;
+
+    setErrorMsg('');
+    setCompressingProdImage(true);
+    try {
+      const result = await compressImageForUpload(rawFile, { preset: 'product' });
+      if (prodUploadSeqRef.current !== seq) return;
+      setProdImageFile(result.file);
+      setProdImageMeta(result);
+      setProdImagePreview(URL.createObjectURL(result.file));
+    } catch (err) {
+      if (prodUploadSeqRef.current !== seq) return;
+      e.target.value = '';
+      setErrorMsg(err?.message || 'Unable to compress the selected product image.');
+    } finally {
+      if (prodUploadSeqRef.current === seq) {
+        setCompressingProdImage(false);
+      }
+    }
   };
 
   const handleCategorySubmit = async (e) => {
@@ -227,6 +279,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setCatSubtitle('');
       setCatDescription('');
       setCatImageFile(null);
+      setCatImageMeta(null);
+      setCatFileInputKey((k) => k + 1);
       if (catImagePreview) URL.revokeObjectURL(catImagePreview);
       setCatImagePreview('');
     } catch (err) {
@@ -301,6 +355,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setProdRx(false);
       setProdDescription('');
       setProdImageFile(null);
+      setProdImageMeta(null);
+      setProdFileInputKey((k) => k + 1);
       if (prodImagePreview) URL.revokeObjectURL(prodImagePreview);
       setProdImagePreview('');
     } catch (err) {
@@ -634,8 +690,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </label>
 
                       <label className="field-group">
-                        <span className="field-label">Or Upload Custom Image (Supabase Bucket)</span>
+                        <span className="field-label">Or Upload Custom Image (Auto-Compressed, Full Aspect)</span>
                         <input
+                          key={catFileInputKey}
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/svg+xml"
                           className="form-input"
@@ -644,10 +701,28 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </label>
                     </div>
 
+                    {compressingCatImage && (
+                      <div className="demo-notice">
+                        Compressing category image while preserving full aspect ratio...
+                      </div>
+                    )}
+
                     {catImagePreview && (
                       <div className="admin-upload-preview">
                         <img src={catImagePreview} alt="Category preview" />
-                        <span className="benefit-card__desc">{catImageFile?.name}</span>
+                        <div>
+                          <div className="tip-row-card__title">{catImageFile?.name}</div>
+                          <div className="benefit-card__desc">
+                            {catImageMeta?.compressed
+                              ? `${formatByteSize(catImageMeta.originalBytes)} → ${formatByteSize(
+                                  catImageMeta.compressedBytes
+                                )} (${catImageMeta.savedPercent}% smaller)`
+                              : formatByteSize(catImageFile?.size)}
+                            {catImageMeta?.width && catImageMeta?.height
+                              ? ` • ${catImageMeta.width}×${catImageMeta.height}px`
+                              : ''}
+                          </div>
+                        </div>
                       </div>
                     )}
 
@@ -677,10 +752,16 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <button
                         type="submit"
                         className="btn btn--primary"
-                        disabled={savingCategory}
+                        disabled={savingCategory || compressingCatImage}
                       >
                         <FolderPlus size={17} aria-hidden="true" />
-                        <span>{savingCategory ? 'Saving to Supabase...' : 'Create Category'}</span>
+                        <span>
+                          {compressingCatImage
+                            ? 'Compressing Image...'
+                            : savingCategory
+                              ? 'Saving to Supabase...'
+                              : 'Create Category'}
+                        </span>
                       </button>
                     </div>
                   </form>
@@ -825,10 +906,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     </div>
 
                     <label className="field-group">
-                      <span className="field-label">Product Image (Uploaded to Supabase Bucket)</span>
+                      <span className="field-label">
+                        Product Image (Auto-Compressed, Zero Cropping → Supabase Bucket)
+                      </span>
                       <div className="admin-upload-box">
                         <ImagePlus size={20} className="text-primary-brand" aria-hidden="true" />
                         <input
+                          key={prodFileInputKey}
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/svg+xml"
                           className="form-input"
@@ -838,14 +922,27 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </div>
                     </label>
 
+                    {compressingProdImage && (
+                      <div className="demo-notice">
+                        Compressing product image while preserving aspect ratio and transparency...
+                      </div>
+                    )}
+
                     {prodImagePreview && (
                       <div className="admin-upload-preview">
                         <img src={prodImagePreview} alt="Selected product preview" />
                         <div>
                           <div className="tip-row-card__title">{prodImageFile?.name}</div>
                           <div className="benefit-card__desc">
-                            {Math.round((prodImageFile?.size || 0) / 1024)} KB &bull; Ready for{' '}
-                            <code>medicsys-catalog/products/...</code>
+                            {prodImageMeta?.compressed
+                              ? `${formatByteSize(prodImageMeta.originalBytes)} → ${formatByteSize(
+                                  prodImageMeta.compressedBytes
+                                )} (${prodImageMeta.savedPercent}% smaller)`
+                              : formatByteSize(prodImageFile?.size)}
+                            {prodImageMeta?.width && prodImageMeta?.height
+                              ? ` • ${prodImageMeta.width}×${prodImageMeta.height}px`
+                              : ''}{' '}
+                            &bull; Ready for <code>medicsys-catalog/products/...</code>
                           </div>
                         </div>
                       </div>
@@ -932,13 +1029,15 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <button
                         type="submit"
                         className="btn btn--accent"
-                        disabled={savingProduct || categories.length === 0}
+                        disabled={savingProduct || compressingProdImage || categories.length === 0}
                       >
                         <PackagePlus size={17} aria-hidden="true" />
                         <span>
-                          {savingProduct
-                            ? 'Uploading Image & Saving...'
-                            : 'Save Product to Supabase'}
+                          {compressingProdImage
+                            ? 'Compressing Image...'
+                            : savingProduct
+                              ? 'Uploading Image & Saving...'
+                              : 'Save Product to Supabase'}
                         </span>
                       </button>
                     </div>
