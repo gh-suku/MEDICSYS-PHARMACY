@@ -64,3 +64,6 @@ CREATE INDEX IF NOT EXISTS idx_order_items_order_id
 -- through the Cloudflare Worker using SUPABASE_SECRET_KEY.
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON TABLE public.orders, public.order_items TO service_role;

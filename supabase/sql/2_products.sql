@@ -41,3 +41,7 @@ CREATE POLICY "Public read active products"
   FOR SELECT
   TO anon, authenticated
   USING (is_active = true);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.products TO anon, authenticated;
+GRANT ALL PRIVILEGES ON TABLE public.products TO service_role;
