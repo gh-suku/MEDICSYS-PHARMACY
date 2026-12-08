@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Menu, Search, ShoppingCart, User, X } from 'lucide-react';
+import { STARTER_CATEGORIES } from '../data/catalogDefaults';
 import { navigationLinks } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { BrandLogo } from './BrandLogo';
@@ -12,6 +13,7 @@ import { BrandLogo } from './BrandLogo';
 export function Header({
   cartCount,
   currentUser,
+  categories = STARTER_CATEGORIES,
   onOpenSearch,
   onOpenCart,
   onSelectCategory,
@@ -63,6 +65,22 @@ export function Header({
     }
   };
 
+  const liveNavLinks = navigationLinks.map((item) => {
+    if (item.id !== 'products') return item;
+    const catList = Array.isArray(categories) && categories.length > 0 ? categories : STARTER_CATEGORIES;
+    return {
+      ...item,
+      dropdown: [
+        { label: 'All Pharmacy Products', href: '/products', routeTo: '/products' },
+        ...catList.map((cat) => ({
+          label: cat.name || cat.title,
+          href: `/category/${encodeURIComponent(cat.slug || cat.id)}`,
+          categoryId: cat.slug || cat.id,
+        })),
+      ],
+    };
+  });
+
   const profileFullName = currentUser?.fullName?.trim() || 'Account';
   const profileFirstName = profileFullName.split(/\s+/)[0] || 'Account';
   const isAccountRoute = pathname === '/account' || pathname === '/profile';
@@ -77,7 +95,7 @@ export function Header({
           <BrandLogo variant="light" />
 
           <nav className="header-nav" aria-label="Primary Navigation">
-            {navigationLinks.map((item) => {
+            {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isOpen = openDropdown === item.id;
               const isActive = pathname === '/' && activeNav === item.id;
@@ -122,6 +140,12 @@ export function Header({
                           role="menuitem"
                           className="nav-dropdown__link"
                           onClick={(e) => {
+                            if (sub.routeTo) {
+                              setActiveNav(item.id);
+                              setOpenDropdown(null);
+                              setMobileMenuOpen(false);
+                              return;
+                            }
                             e.preventDefault();
                             handleDropdownItemClick(sub, item.id);
                           }}
@@ -194,7 +218,7 @@ export function Header({
 
         {mobileMenuOpen && (
           <div className="mobile-drawer" role="region" aria-label="Mobile Navigation">
-            {navigationLinks.map((item) => {
+            {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isExpanded = mobileExpanded === item.id;
 
@@ -219,6 +243,11 @@ export function Header({
                               to={sub.href}
                               className="nav-dropdown__link"
                               onClick={(e) => {
+                                if (sub.routeTo) {
+                                  setActiveNav(item.id);
+                                  setMobileMenuOpen(false);
+                                  return;
+                                }
                                 e.preventDefault();
                                 handleDropdownItemClick(sub, item.id);
                               }}

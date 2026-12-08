@@ -411,12 +411,32 @@ test('React UI: all major pages and components render valid HTML cleanly without
     const { NotFoundPage } = await vite.ssrLoadModule('/src/pages/NotFoundPage.jsx');
     const { SearchModal, CartDrawer, CategoryModal, TipModal, InfoPreviewModal } =
       await vite.ssrLoadModule('/src/components/FrontendOverlays.jsx');
+    const { FeaturedProducts } = await vite.ssrLoadModule('/src/components/FeaturedProducts.jsx');
     const { CookieConsent } = await vite.ssrLoadModule('/src/components/CookieConsent.jsx');
 
     const appHtml = renderToStaticMarkup(React.createElement(App));
     assert.match(appHtml, /Medicsys/);
     assert.match(appHtml, /Popular/);
     assert.match(appHtml, /Trusted by/);
+
+    const featuredWithNewHtml = renderToStaticMarkup(
+      React.createElement(FeaturedProducts, {
+        categories: [
+          ...STARTER_CATEGORIES,
+          {
+            id: 'custom-skin',
+            name: 'Skin Cleanser',
+            slug: 'skin-cleanser',
+            badge: 'Essential Care',
+            subtitle: 'Gentle cleanser',
+            imageUrl: '/images/products/personal-care.svg',
+            displayOrder: 17,
+          },
+        ],
+      })
+    );
+    assert.match(featuredWithNewHtml, /Skin Cleanser/);
+    assert.match(featuredWithNewHtml, />New</);
 
     const catHtml = renderToStaticMarkup(
       React.createElement(CategoryPage, { categorySlug: 'tablets-capsules' })
@@ -449,6 +469,7 @@ test('React UI: all major pages and components render valid HTML cleanly without
             name: STARTER_PRODUCTS[0].name,
             category: STARTER_PRODUCTS[0].categoryName,
             price: STARTER_PRODUCTS[0].price,
+            mrp: STARTER_PRODUCTS[0].mrp,
             quantity: 2,
           },
         ],
@@ -457,6 +478,28 @@ test('React UI: all major pages and components render valid HTML cleanly without
     assert.match(checkoutWithItemHtml, /Pickup from Store/);
     assert.match(checkoutWithItemHtml, /Delivery at Home/);
     assert.match(checkoutWithItemHtml, /Razorpay/);
+    assert.match(checkoutWithItemHtml, /Bill Summary/);
+    assert.match(checkoutWithItemHtml, /You save/);
+    assert.match(checkoutWithItemHtml, /To Pay/);
+
+    const checkoutLoggedInHtml = renderToStaticMarkup(
+      React.createElement(CheckoutPage, {
+        currentUser: {
+          fullName: 'Raju Kumar',
+          phone: '+919876543210',
+        },
+        cartItems: [
+          {
+            id: STARTER_PRODUCTS[0].id,
+            name: STARTER_PRODUCTS[0].name,
+            price: STARTER_PRODUCTS[0].price,
+            quantity: 1,
+          },
+        ],
+      })
+    );
+    assert.match(checkoutLoggedInHtml, /Raju Kumar/);
+    assert.match(checkoutLoggedInHtml, /\+919876543210/);
 
     const loginHtml = renderToStaticMarkup(React.createElement(LoginPage, {}));
     assert.match(loginHtml, /Account Login/);

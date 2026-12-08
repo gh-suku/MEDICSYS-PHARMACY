@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Database,
+  ExternalLink,
   FolderPlus,
   ImagePlus,
   LayoutDashboard,
@@ -85,6 +86,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [successLink, setSuccessLink] = useState(null);
 
   // Add Category Form State
   const [catName, setCatName] = useState('');
@@ -176,6 +178,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const switchTab = (tab) => {
     setErrorMsg('');
     setSuccessMsg('');
+    setSuccessLink(null);
     setActiveTab(tab.id);
     if (pathname !== tab.route) {
       navigate(tab.route);
@@ -251,6 +254,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    setSuccessLink(null);
     setSavingCategory(true);
 
     try {
@@ -273,6 +277,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setProdCategoryId((prev) => prev || res.category.id);
       onCatalogChanged?.();
       setSuccessMsg(`Saved category "${res.category.name}" to Supabase.`);
+      setSuccessLink({
+        label: 'View Category on Storefront',
+        to: `/category/${encodeURIComponent(res.category.slug)}`,
+      });
       setCatName('');
       setCatSlug('');
       setCatSlugTouched(false);
@@ -298,6 +306,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const handleDeleteCategory = async (cat) => {
     setErrorMsg('');
     setSuccessMsg('');
+    setSuccessLink(null);
     try {
       await deleteCategoryInSupabase(cat.id);
       setCategories((prev) => prev.filter((item) => item.id !== cat.id));
@@ -317,6 +326,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    setSuccessLink(null);
 
     if (!prodImageFile) {
       setErrorMsg('Please select a product image to upload to the Supabase Storage bucket.');
@@ -346,6 +356,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setSuccessMsg(
         `Saved product "${res.product.name}" (₹${res.product.price}) and uploaded image to Supabase bucket "${supabaseStatus?.bucketName || 'medicsys-catalog'}".`
       );
+      setSuccessLink({
+        label: 'View Product on Storefront',
+        to: `/product/${encodeURIComponent(res.product.slug || res.product.id)}`,
+      });
       setProdName('');
       setProdPrice('');
       setProdMrp('');
@@ -374,6 +388,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const handleDeleteProduct = async (prod) => {
     setErrorMsg('');
     setSuccessMsg('');
+    setSuccessLink(null);
     try {
       await deleteProductInSupabase(prod.id);
       setProducts((prev) => prev.filter((item) => item.id !== prod.id));
@@ -404,9 +419,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
             <span className={canWriteSupabase ? 'card-pill-tag' : 'admin-badge-dummy'}>
               {canWriteSupabase
                 ? 'Supabase Connected'
-                : !supabaseStatus?.hasWriteAccess
-                  ? 'Set SUPABASE_SECRET_KEY'
-                  : 'Run SQL Setup Scripts'}
+                : !supabaseStatus?.urlConfigured
+                  ? 'Set SUPABASE_URL'
+                  : !supabaseStatus?.hasWriteAccess
+                    ? 'Set SUPABASE_SECRET_KEY'
+                    : 'Run SQL Setup Scripts'}
             </span>
           </div>
 
@@ -443,16 +460,22 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
             </p>
           </div>
 
-          {!loadingOverview && (!supabaseStatus?.hasWriteAccess || !supabaseStatus?.tablesReady) && (
+          {!loadingOverview &&
+            (!supabaseStatus?.urlConfigured ||
+              !supabaseStatus?.hasWriteAccess ||
+              !supabaseStatus?.tablesReady) && (
             <div className="auth-error-box" style={{ marginBottom: 'var(--space-lg)' }} role="alert">
               <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
-                <strong>Supabase Write Setup Needed:</strong>{' '}
-                {!supabaseStatus?.tablesReady
+                <strong>Supabase Setup Needed:</strong>{' '}
+                {!supabaseStatus?.urlConfigured
+                  ? 'Add SUPABASE_URL="https://<your-project>.supabase.co" to .env for local dev AND run "npx wrangler secret put SUPABASE_URL" for live Cloudflare deployment. '
+                  : ''}
+                {supabaseStatus?.urlConfigured && !supabaseStatus?.tablesReady
                   ? 'Execute supabase/sql/1_categories.sql through 5_seed_categories_and_products.sql in your Supabase SQL Editor first. '
                   : ''}
                 {!supabaseStatus?.hasWriteAccess
-                  ? 'Add SUPABASE_SECRET_KEY="sb_secret_..." to .env (and Wrangler secrets) so the Worker can write to Supabase Postgres and upload images to the medicsys-catalog bucket.'
+                  ? 'Add SUPABASE_SECRET_KEY="sb_secret_..." to .env and run "npx wrangler secret put SUPABASE_SECRET_KEY" so the Worker can write to Supabase Postgres and upload images to medicsys-catalog.'
                   : ''}
                 {supabaseStatus?.error ? ` (${supabaseStatus.error})` : ''}
               </div>
@@ -518,6 +541,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <CheckCircle2 size={17} className="text-primary-brand" aria-hidden="true" />
                     <span>{successMsg}</span>
                   </span>
+                  {successLink && (
+                    <AppLink to={successLink.to} className="btn btn--secondary btn--sm">
+                      <span>{successLink.label}</span>
+                      <ExternalLink size={14} aria-hidden="true" />
+                    </AppLink>
+                  )}
                 </div>
               )}
 
@@ -797,14 +826,24 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 </div>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              aria-label={`Delete ${cat.name}`}
-                              onClick={() => handleDeleteCategory(cat)}
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                            </button>
+                            <div className="qty-controls">
+                              <AppLink
+                                to={`/category/${encodeURIComponent(cat.slug)}`}
+                                className="btn btn--secondary btn--sm"
+                                aria-label={`View ${cat.name} on storefront`}
+                              >
+                                <ExternalLink size={14} aria-hidden="true" />
+                                <span>View</span>
+                              </AppLink>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label={`Delete ${cat.name}`}
+                                onClick={() => handleDeleteCategory(cat)}
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1077,14 +1116,24 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 </div>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              aria-label={`Delete ${prod.name}`}
-                              onClick={() => handleDeleteProduct(prod)}
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                            </button>
+                            <div className="qty-controls">
+                              <AppLink
+                                to={`/product/${encodeURIComponent(prod.slug || prod.id)}`}
+                                className="btn btn--secondary btn--sm"
+                                aria-label={`View ${prod.name} on storefront`}
+                              >
+                                <ExternalLink size={14} aria-hidden="true" />
+                                <span>View</span>
+                              </AppLink>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label={`Delete ${prod.name}`}
+                                onClick={() => handleDeleteProduct(prod)}
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>

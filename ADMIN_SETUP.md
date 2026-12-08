@@ -88,4 +88,9 @@ node scripts/create-admin.mjs --activate --email "admin@medicsyspharmacy.in"
 1. Open `http://localhost:5173/admin` (or `https://medicsyspharmacy.in/admin`).
 2. Unauthenticated requests automatically redirect to `/admin/login`.
 3. Enter the admin email & password created in Step 2, complete the Cloudflare Turnstile check, and sign in.
-4. Inside the Admin Console, **Add New Category** and **Add New Product** are currently running in **Dummy Preview Mode** until the separate Supabase catalog database is connected.
+4. Inside the Admin Console, **Add New Category** and **Add New Product** write directly to Supabase Postgres (`public.categories`, `public.products`) and the `medicsys-catalog` Storage bucket.
+5. For the **live deployed Cloudflare Worker** (`npm run deploy` or Git push auto-deploy) to read & write Supabase instead of falling back to the starter catalog, set **both** required Supabase secrets on Cloudflare:
+   ```cmd
+   npx wrangler secret put SUPABASE_URL
+   npx wrangler secret put SUPABASE_SECRET_KEY
+   ```
