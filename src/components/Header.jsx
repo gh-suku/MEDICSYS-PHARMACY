@@ -17,7 +17,7 @@ export function Header({
   onSelectCategory,
   onSelectTip,
 }) {
-  const { pathname, navigate } = useRouter();
+  const { pathname } = useRouter();
   const [activeNav, setActiveNav] = useState('home');
   const [openDropdown, setOpenDropdown] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -35,10 +35,21 @@ export function Header({
     const handleClickOutside = (event) => {
       if (headerRef.current && !headerRef.current.contains(event.target)) {
         setOpenDropdown(null);
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpenDropdown(null);
+        setMobileMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleDropdownItemClick = (item, parentId) => {
@@ -52,10 +63,9 @@ export function Header({
     }
   };
 
-  const authRoute = currentUser ? '/account' : '/login';
-  const authLabel = currentUser
-    ? currentUser.fullName?.split(' ')[0] || 'Account'
-    : 'Login / Sign Up';
+  const profileFullName = currentUser?.fullName?.trim() || 'Account';
+  const profileFirstName = profileFullName.split(/\s+/)[0] || 'Account';
+  const isAccountRoute = pathname === '/account' || pathname === '/profile';
 
   return (
     <header
@@ -126,6 +136,33 @@ export function Header({
             })}
           </nav>
 
+          <nav className="mobile-quick-nav" aria-label="Quick Navigation">
+            <AppLink
+              to="/#products"
+              className={`mobile-quick-link ${
+                pathname === '/' && activeNav === 'products' ? 'mobile-quick-link--active' : ''
+              }`}
+              onClick={() => {
+                setActiveNav('products');
+                setMobileMenuOpen(false);
+              }}
+            >
+              Products
+            </AppLink>
+            <AppLink
+              to="/#health-tips"
+              className={`mobile-quick-link mobile-quick-link--tablet ${
+                pathname === '/' && activeNav === 'health-tips' ? 'mobile-quick-link--active' : ''
+              }`}
+              onClick={() => {
+                setActiveNav('health-tips');
+                setMobileMenuOpen(false);
+              }}
+            >
+              Health Tips
+            </AppLink>
+          </nav>
+
           <div className="header-actions">
             <button
               type="button"
@@ -146,22 +183,29 @@ export function Header({
               <span className="cart-badge">{cartCount}</span>
             </button>
 
-            <AppLink
-              to="/account"
-              className="icon-btn header-auth-desktop"
-              aria-label="User Profile & Account Settings"
-              title="User Profile & Account Settings"
-            >
-              <User size={18} aria-hidden="true" />
-            </AppLink>
-
-            <button
-              type="button"
-              className="btn btn--primary btn--sm header-auth-desktop"
-              onClick={() => navigate(authRoute)}
-            >
-              {authLabel}
-            </button>
+            {currentUser ? (
+              <AppLink
+                to="/account"
+                className={`header-profile-btn header-auth-desktop ${
+                  isAccountRoute ? 'header-profile-btn--active' : ''
+                }`}
+                aria-label={`${profileFullName} — Profile & Account Settings`}
+                title={`${profileFullName} — Profile & Account Settings`}
+              >
+                <span className="header-profile-btn__avatar" aria-hidden="true">
+                  <User size={14} />
+                </span>
+                <span className="header-profile-btn__caption">{profileFirstName}</span>
+              </AppLink>
+            ) : (
+              <AppLink
+                to="/login"
+                className="btn btn--primary btn--sm header-auth-desktop header-login-btn"
+              >
+                <User size={15} aria-hidden="true" />
+                <span>Login / Sign Up</span>
+              </AppLink>
+            )}
 
             <button
               type="button"
@@ -180,9 +224,15 @@ export function Header({
             {navigationLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isExpanded = mobileExpanded === item.id;
+              const visibilityClass =
+                item.id === 'products'
+                  ? 'mobile-nav-group--hide-mobile'
+                  : item.id === 'health-tips'
+                    ? 'mobile-nav-group--hide-tablet'
+                    : '';
 
               return (
-                <div key={item.id} className="mobile-nav-group">
+                <div key={item.id} className={`mobile-nav-group ${visibilityClass}`}>
                   {hasDropdown ? (
                     <>
                       <button
@@ -229,27 +279,38 @@ export function Header({
             })}
 
             <div className="mobile-auth-actions">
-              <AppLink
-                to="/login"
-                className="btn btn--primary"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Login
-              </AppLink>
-              <AppLink
-                to="/signup"
-                className="btn btn--secondary"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Sign Up
-              </AppLink>
-              <AppLink
-                to="/account"
-                className="btn btn--secondary"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Profile &amp; Settings
-              </AppLink>
+              {currentUser ? (
+                <AppLink
+                  to="/account"
+                  className="mobile-profile-card"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <span className="mobile-profile-card__avatar" aria-hidden="true">
+                    <User size={18} />
+                  </span>
+                  <span className="mobile-profile-card__meta">
+                    <span className="mobile-profile-card__name">{profileFullName}</span>
+                    <span className="mobile-profile-card__caption">Profile &amp; Account Settings</span>
+                  </span>
+                </AppLink>
+              ) : (
+                <div className="mobile-auth-grid">
+                  <AppLink
+                    to="/login"
+                    className="btn btn--primary"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Login
+                  </AppLink>
+                  <AppLink
+                    to="/signup"
+                    className="btn btn--secondary"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Sign Up
+                  </AppLink>
+                </div>
+              )}
             </div>
           </div>
         )}
