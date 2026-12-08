@@ -5,6 +5,21 @@
 export const SESSION_COOKIE_NAME = 'medicsys_session';
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 export const SHORT_SESSION_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+export const ADMIN_SESSION_COOKIE_NAME = 'medicsys_admin_session';
+export const ADMIN_SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 hours
+
+/**
+ * Apply strict anti-indexing, anti-caching, and framing protection headers for admin endpoints & pages.
+ */
+export function applyAdminSecurityHeaders(headers) {
+  headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  headers.set('Pragma', 'no-cache');
+  headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'no-referrer');
+  return headers;
+}
 
 /**
  * Create a JSON response with security-appropriate defaults.
@@ -14,6 +29,20 @@ export function jsonResponse(data, status = 200, extraHeaders = {}) {
   headers.set('Content-Type', 'application/json; charset=utf-8');
   headers.set('Cache-Control', 'no-store');
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+/**
+ * Create a JSON response hardened with admin security headers.
+ */
+export function adminJsonResponse(data, status = 200, extraHeaders = {}) {
+  const headers = new Headers(extraHeaders);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  applyAdminSecurityHeaders(headers);
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+export function adminErrorResponse(message, status = 400, extra = {}, extraHeaders = {}) {
+  return adminJsonResponse({ ok: false, error: message, ...extra }, status, extraHeaders);
 }
 
 /**
@@ -124,4 +153,71 @@ export function buildSessionCookie(value, { request, rememberMe = true, clear = 
   }
 
   return parts.join('; ');
+}
+
+/**
+ * Build a Set-Cookie header string for the isolated admin session cookie.
+ */
+export function buildAdminSessionCookie(value, { request, clear = false } = {}) {
+  const parts = [
+    `${ADMIN_SESSION_COOKIE_NAME}=${clear ? '' : encodeURIComponent(value)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+  ];
+
+  if (clear) {
+    parts.push('Max-Age=0');
+  } else {
+    parts.push(`Max-Age=${ADMIN_SESSION_TTL_SECONDS}`);
+  }
+
+  if (request && isSecureRequest(request)) {
+    parts.push('Secure');
+  }
+
+  return parts.join('; ');
+}
+
+/**
+ * Enforce same-origin checks on state-changing admin requests to block cross-site CSRF.
+ */
+export function verifySameOriginMutation(request) {
+  let requestOrigin = '';
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    return { ok: false, error: 'Invalid request origin.' };
+  }
+
+  const secFetchSite = String(request.headers.get('Sec-Fetch-Site') || '')
+    .trim()
+    .toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    return { ok: false, error: 'Cross-site requests to admin endpoints are forbidden.' };
+  }
+
+  const originHeader = request.headers.get('Origin');
+  if (originHeader) {
+    try {
+      if (new URL(originHeader).origin !== requestOrigin) {
+        return { ok: false, error: 'Cross-origin requests to admin endpoints are forbidden.' };
+      }
+    } catch {
+      return { ok: false, error: 'Invalid Origin header.' };
+    }
+  } else {
+    const refererHeader = request.headers.get('Referer');
+    if (refererHeader) {
+      try {
+        if (new URL(refererHeader).origin !== requestOrigin) {
+          return { ok: false, error: 'Cross-origin referer on admin request is forbidden.' };
+        }
+      } catch {
+        return { ok: false, error: 'Invalid Referer header.' };
+      }
+    }
+  }
+
+  return { ok: true };
 }

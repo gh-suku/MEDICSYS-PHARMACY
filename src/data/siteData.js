@@ -1,4 +1,4 @@
-import { assets } from '../assets/images';
+import { STARTER_CATEGORIES } from './catalogDefaults';
 
 export const companyInfo = {
   brandName: 'Medicsys Pharmacy',
@@ -130,80 +130,16 @@ export const pharmacyServices = [
   },
 ];
 
-export const productCategories = [
-  {
-    id: 'tablets-capsules',
-    title: 'Tablets & Capsules',
-    subtitle: 'Everyday oral formulations',
-    badge: 'Essential Care',
-    image: assets.products.tabletsCapsules,
-    sampleItems: [
-      'Daily Multivitamin Capsules (Placeholder)',
-      'General Relief Tablets (Placeholder)',
-      'Digestive Care Capsules (Placeholder)',
-    ],
-  },
-  {
-    id: 'syrups-suspensions',
-    title: 'Syrups & Suspensions',
-    subtitle: 'Liquid care for all ages',
-    badge: 'Family Care',
-    image: assets.products.syrupsSuspensions,
-    sampleItems: [
-      'Soothing Throat Syrup (Placeholder)',
-      'Pediatric Oral Suspension (Placeholder)',
-      'Herbal Wellness Tonic (Placeholder)',
-    ],
-  },
-  {
-    id: 'health-supplements',
-    title: 'Health Supplements',
-    subtitle: 'Vitamins, minerals & immunity',
-    badge: 'Daily Wellness',
-    image: assets.products.healthSupplements,
-    sampleItems: [
-      'Vitamin D3 Daily Supplement (Placeholder)',
-      'Calcium & Bone Support (Placeholder)',
-      'Immunity Care Blend (Placeholder)',
-    ],
-  },
-  {
-    id: 'personal-care',
-    title: 'Personal Care',
-    subtitle: 'Gentle hygiene & skin protection',
-    badge: 'Daily Hygiene',
-    image: assets.products.personalCare,
-    sampleItems: [
-      'Gentle Cleansing Wash (Placeholder)',
-      'Hydrating Skin Lotion (Placeholder)',
-      'Antiseptic Hand Care (Placeholder)',
-    ],
-  },
-  {
-    id: 'healthcare-essentials',
-    title: 'Healthcare Essentials',
-    subtitle: 'First-aid & home care kits',
-    badge: 'Home Ready',
-    image: assets.products.healthcareEssentials,
-    sampleItems: [
-      'Compact First-Aid Box (Placeholder)',
-      'Sterile Dressing & Bandages (Placeholder)',
-      'Antiseptic Solution Pack (Placeholder)',
-    ],
-  },
-  {
-    id: 'medical-devices',
-    title: 'Medical Devices',
-    subtitle: 'Home health monitoring tools',
-    badge: 'Smart Check',
-    image: assets.products.medicalDevices,
-    sampleItems: [
-      'Digital Thermometer (Placeholder)',
-      'Blood Pressure Monitor (Placeholder)',
-      'Fingertip Pulse Oximeter (Placeholder)',
-    ],
-  },
-];
+export const productCategories = STARTER_CATEGORIES.map((category) => ({
+  id: category.id,
+  slug: category.slug,
+  title: category.name,
+  name: category.name,
+  subtitle: category.subtitle,
+  badge: category.badge,
+  image: category.imageUrl,
+  imageUrl: category.imageUrl,
+}));
 
 export const healthTipsList = [
   {

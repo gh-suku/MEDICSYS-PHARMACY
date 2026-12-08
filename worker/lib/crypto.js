@@ -180,3 +180,10 @@ export async function hashOtp({ challengeId, purpose, email, otpSalt, otpCode, e
 export async function hashSessionToken(rawToken, env) {
   return digestWithOptionalSecret(`session:${rawToken}`, env?.AUTH_SESSION_SECRET);
 }
+
+/**
+ * Hash a raw admin session cookie token with a distinct domain-separated prefix.
+ */
+export async function hashAdminSessionToken(rawToken, env) {
+  return digestWithOptionalSecret(`admin_session:${rawToken}`, env?.AUTH_SESSION_SECRET);
+}

@@ -59,6 +59,7 @@ function loadTurnstileScript() {
 export function TurnstileWidget({
   action = 'auth',
   resetSignal = 0,
+  fetchConfig = fetchAuthConfig,
   onVerify,
   onExpire,
   onError,
@@ -77,7 +78,7 @@ export function TurnstileWidget({
     if (buildSiteKey || cachedRuntimeSiteKey) return;
     let active = true;
 
-    fetchAuthConfig()
+    fetchConfig()
       .then((cfg) => {
         if (!active) return;
         const resolved = String(cfg?.turnstileSiteKey || '').trim();
@@ -93,7 +94,7 @@ export function TurnstileWidget({
     return () => {
       active = false;
     };
-  }, [buildSiteKey]);
+  }, [buildSiteKey, fetchConfig]);
 
   useEffect(() => {
     if (!configResolved || !siteKey || !containerRef.current) return undefined;
