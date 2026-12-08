@@ -47,8 +47,13 @@ export function resolveSupabaseConfig(env) {
     env?.SUPABASE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || env?.supabase_secret || ''
   ).trim();
 
-  const secretKey = explicitSecret || (isServerSecretKey(publicKey) ? publicKey : '');
-  const readKey = secretKey || publicKey;
+  const invalidSecretKey = Boolean(explicitSecret && !isServerSecretKey(explicitSecret));
+  const secretKey = isServerSecretKey(explicitSecret)
+    ? explicitSecret
+    : isServerSecretKey(publicKey)
+      ? publicKey
+      : '';
+  const readKey = secretKey || publicKey || explicitSecret;
 
   return {
     url,
@@ -57,6 +62,7 @@ export function resolveSupabaseConfig(env) {
     readKey,
     hasReadAccess: Boolean(url && readKey),
     hasWriteAccess: Boolean(url && secretKey),
+    invalidSecretKey,
   };
 }
 

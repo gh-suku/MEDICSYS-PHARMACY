@@ -113,12 +113,12 @@ function requireSupabaseWriteAccess(env) {
     };
   }
   if (!cfg.hasWriteAccess) {
+    const message = cfg.invalidSecretKey
+      ? 'SUPABASE_SECRET_KEY is currently set to a publishable/anon key instead of a server secret key. Replace it in .env (and Worker secrets) with your Supabase Secret key ("sb_secret_..." or legacy "service_role" JWT) from Project Settings -> API Keys.'
+      : 'Supabase server secret key is missing. Add SUPABASE_SECRET_KEY="sb_secret_..." to .env (and Worker secrets) so the Admin API can securely write to Supabase tables and the medicsys-catalog Storage bucket.';
     return {
       ok: false,
-      response: adminErrorResponse(
-        'Supabase server secret key is missing. Add SUPABASE_SECRET_KEY="sb_secret_..." to .env (and Worker secrets) so the Admin API can securely write to Supabase tables and the medicsys-catalog Storage bucket.',
-        503
-      ),
+      response: adminErrorResponse(message, 503),
     };
   }
   return { ok: true, cfg };
@@ -374,6 +374,11 @@ async function handleAdminOverview(env, session) {
       tablesReady = !isMissingRelationError(err);
       supabaseError = err.message;
     }
+  }
+
+  if (!supabaseError && cfg.invalidSecretKey) {
+    supabaseError =
+      'SUPABASE_SECRET_KEY is set to a publishable/anon key instead of a server secret key (sb_secret_... or service_role JWT).';
   }
 
   return adminJsonResponse({

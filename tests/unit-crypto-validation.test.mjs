@@ -419,6 +419,16 @@ test('Supabase: resolveSupabaseConfig and buildSupabaseHeaders distinguish opaqu
   });
   assert.equal(legacyAnonCfg.hasReadAccess, true);
   assert.equal(legacyAnonCfg.hasWriteAccess, false);
+  assert.equal(legacyAnonCfg.invalidSecretKey, false);
+
+  const misconfiguredSecretCfg = resolveSupabaseConfig({
+    SUPABASE_URL: 'https://demo-project.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_publishable_wrong_key_here',
+  });
+  assert.equal(misconfiguredSecretCfg.hasReadAccess, true);
+  assert.equal(misconfiguredSecretCfg.hasWriteAccess, false);
+  assert.equal(misconfiguredSecretCfg.invalidSecretKey, true);
+  assert.equal(misconfiguredSecretCfg.secretKey, '');
 
   // Header construction
   const opaqueHeaders = buildSupabaseHeaders('sb_secret_demo_key');

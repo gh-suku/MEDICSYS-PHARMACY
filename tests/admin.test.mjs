@@ -419,6 +419,32 @@ test('Admin URL guard, Turnstile login, customer isolation, lockout, and Supabas
     assert.equal(noSecretCat.response.status, 503);
     assert.match(noSecretCat.data.error, /SUPABASE_SECRET_KEY/);
 
+    // 10b. Publishable key placed in SUPABASE_SECRET_KEY is rejected before hitting Supabase RLS
+    const envInvalidSecret = {
+      ...envReadOnly,
+      SUPABASE_SECRET_KEY: 'sb_publishable_demo_public_key',
+    };
+    const invalidSecretCat = await callWorker(envInvalidSecret, '/api/admin/categories', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { name: 'Blocked With Publishable Key' },
+    });
+    assert.equal(invalidSecretCat.response.status, 503);
+    assert.match(invalidSecretCat.data.error, /publishable\/anon key/i);
+
+    const invalidSecretProd = await callWorker(envInvalidSecret, '/api/admin/products', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        name: 'Blocked Product',
+        categoryId: '11111111-1111-4111-8111-111111111111',
+        price: 100,
+        imageUrl: '/images/products/tablets-capsules.svg',
+      },
+    });
+    assert.equal(invalidSecretProd.response.status, 503);
+    assert.match(invalidSecretProd.data.error, /publishable\/anon key/i);
+
     // 11. Logout revokes admin session
     const logout = await callWorker(env, '/api/admin/logout', {
       method: 'POST',
