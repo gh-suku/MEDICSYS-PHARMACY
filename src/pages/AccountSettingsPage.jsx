@@ -80,7 +80,7 @@ export function AccountSettingsPage({
         healthTipsDigest: profile.healthTipsDigest,
       });
       onUserUpdated?.(res.user);
-      setSavedNotice('Account settings saved to Cloudflare D1.');
+      setSavedNotice('Your account settings have been saved.');
       setTimeout(() => setSavedNotice(''), 4000);
     } catch (err) {
       setErrorNotice(err.message);
@@ -174,13 +174,13 @@ export function AccountSettingsPage({
                 <AppLink to="/signup" className="text-primary-brand" style={{ fontWeight: 600 }}>
                   create an account
                 </AppLink>{' '}
-                to sync your profile and delivery address with Cloudflare D1.
+                to save your profile and delivery address.
               </div>
             )}
 
             {initialUser && (
               <div className="demo-notice">
-                Verified Account &bull; Synced with Cloudflare D1 ({initialUser.email})
+                Verified Account &bull; {initialUser.email}
               </div>
             )}
 

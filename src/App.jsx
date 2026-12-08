@@ -330,7 +330,7 @@ function AppShell() {
                 <span className="eyebrow-badge">Medicsys Admin Security</span>
                 <h1 className="auth-card__title">Verifying Administrator Session...</h1>
                 <p className="benefit-card__desc">
-                  Checking isolated admin authentication state with Cloudflare D1.
+                  Checking your administrator sign-in session.
                 </p>
               </div>
             </div>

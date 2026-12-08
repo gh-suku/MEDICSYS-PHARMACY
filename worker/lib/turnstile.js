@@ -38,8 +38,7 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
     return {
       ok: false,
       status: 503,
-      error:
-        'Cloudflare Turnstile secret key (TURNSTILE_SECRET_KEY) is not configured on the server.',
+      error: 'Security verification is not configured on the server.',
     };
   }
 
@@ -48,7 +47,7 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
     return {
       ok: false,
       status: 400,
-      error: 'Please complete the Cloudflare Turnstile verification before continuing.',
+      error: 'Please complete the security verification check before continuing.',
     };
   }
 
@@ -73,7 +72,7 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
     return {
       ok: false,
       status: 502,
-      error: 'Unable to reach Cloudflare Turnstile verification service. Please retry.',
+      error: 'Unable to reach security verification service. Please retry.',
     };
   }
 
@@ -82,7 +81,7 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
     return {
       ok: false,
       status: 502,
-      error: 'Cloudflare Turnstile verification returned an invalid response.',
+      error: 'Security verification returned an invalid response. Please retry.',
     };
   }
 
@@ -95,8 +94,8 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
       ok: false,
       status: 400,
       error: expiredOrDuplicate
-        ? 'Security check expired or was already used. Please complete Turnstile again.'
-        : 'Cloudflare Turnstile verification failed. Please retry.',
+        ? 'Security check expired or was already used. Please verify again.'
+        : 'Security verification failed. Please retry.',
       codes: errorCodes,
     };
   }
@@ -105,7 +104,7 @@ export async function verifyTurnstileToken({ token, request, env, expectedAction
     return {
       ok: false,
       status: 400,
-      error: 'Security check action mismatch. Please refresh Turnstile and try again.',
+      error: 'Security check action mismatch. Please refresh and try again.',
     };
   }
 

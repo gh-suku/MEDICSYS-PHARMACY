@@ -69,6 +69,14 @@ function getTabFromPath(pathname) {
   return 'overview';
 }
 
+function formatAdminError(err) {
+  const msg = String(err?.message || 'Unable to complete admin action.');
+  if (err?.status === 503 || /supabase|medicsys-catalog|wrangler/i.test(msg)) {
+    return 'Catalog storage is not ready yet. Please contact your site administrator.';
+  }
+  return msg;
+}
+
 /**
  * Authenticated Medicsys Admin Console (/admin).
  * Lazy-loaded only after `/api/admin/me` confirms an active admin session.
@@ -165,7 +173,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         navigate('/admin/login');
         return;
       }
-      setErrorMsg(err.message);
+      setErrorMsg(formatAdminError(err));
     } finally {
       setLoadingOverview(false);
     }
@@ -276,7 +284,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setCategories((prev) => [...prev, res.category]);
       setProdCategoryId((prev) => prev || res.category.id);
       onCatalogChanged?.();
-      setSuccessMsg(`Saved category "${res.category.name}" to Supabase.`);
+      setSuccessMsg(`Category "${res.category.name}" has been added.`);
       setSuccessLink({
         label: 'View Category on Storefront',
         to: `/category/${encodeURIComponent(res.category.slug)}`,
@@ -297,7 +305,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         navigate('/admin/login');
         return;
       }
-      setErrorMsg(err.message);
+      setErrorMsg(formatAdminError(err));
     } finally {
       setSavingCategory(false);
     }
@@ -311,14 +319,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       await deleteCategoryInSupabase(cat.id);
       setCategories((prev) => prev.filter((item) => item.id !== cat.id));
       onCatalogChanged?.();
-      setSuccessMsg(`Deleted category "${cat.name}" from Supabase.`);
+      setSuccessMsg(`Category "${cat.name}" has been removed.`);
     } catch (err) {
       if (err.status === 401) {
         onAdminLogout?.();
         navigate('/admin/login');
         return;
       }
-      setErrorMsg(err.message);
+      setErrorMsg(formatAdminError(err));
     }
   };
 
@@ -329,7 +337,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     setSuccessLink(null);
 
     if (!prodImageFile) {
-      setErrorMsg('Please select a product image to upload to the Supabase Storage bucket.');
+      setErrorMsg('Please select a product image to upload.');
       return;
     }
 
@@ -354,7 +362,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setProducts((prev) => [res.product, ...prev]);
       onCatalogChanged?.();
       setSuccessMsg(
-        `Saved product "${res.product.name}" (₹${res.product.price}) and uploaded image to Supabase bucket "${supabaseStatus?.bucketName || 'medicsys-catalog'}".`
+        `Saved product "${res.product.name}" (₹${res.product.price}) to your catalog.`
       );
       setSuccessLink({
         label: 'View Product on Storefront',
@@ -379,7 +387,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         navigate('/admin/login');
         return;
       }
-      setErrorMsg(err.message);
+      setErrorMsg(formatAdminError(err));
     } finally {
       setSavingProduct(false);
     }
@@ -400,7 +408,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         navigate('/admin/login');
         return;
       }
-      setErrorMsg(err.message);
+      setErrorMsg(formatAdminError(err));
     }
   };
 
@@ -417,13 +425,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
               Admin Console
             </span>
             <span className={canWriteSupabase ? 'card-pill-tag' : 'admin-badge-dummy'}>
-              {canWriteSupabase
-                ? 'Supabase Connected'
-                : !supabaseStatus?.urlConfigured
-                  ? 'Set SUPABASE_URL'
-                  : !supabaseStatus?.hasWriteAccess
-                    ? 'Set SUPABASE_SECRET_KEY'
-                    : 'Run SQL Setup Scripts'}
+              {canWriteSupabase ? 'Catalog Connected' : 'Setup Incomplete'}
             </span>
           </div>
 
@@ -449,14 +451,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
           <div className="section-header" style={{ marginBottom: 'var(--space-xl)' }}>
             <span className="eyebrow-badge">
               <Database size={15} aria-hidden="true" />
-              Supabase Catalog &amp; Bucket Manager
+              Catalog &amp; Order Manager
             </span>
             <h1 className="page-title">
               Storefront <span className="text-accent">Admin Console</span>
             </h1>
             <p className="section-subtitle">
-              Create categories, upload products with images to your Supabase Storage bucket, and
-              review Store Pickup &amp; Satanpur Home Delivery orders.
+              Create categories, add products with images, and review Store Pickup &amp; Satanpur
+              Home Delivery orders.
             </p>
           </div>
 
@@ -467,17 +469,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
             <div className="auth-error-box" style={{ marginBottom: 'var(--space-lg)' }} role="alert">
               <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
-                <strong>Supabase Setup Needed:</strong>{' '}
-                {!supabaseStatus?.urlConfigured
-                  ? 'Add SUPABASE_URL="https://<your-project>.supabase.co" to .env for local dev AND run "npx wrangler secret put SUPABASE_URL" for live Cloudflare deployment. '
-                  : ''}
-                {supabaseStatus?.urlConfigured && !supabaseStatus?.tablesReady
-                  ? 'Execute supabase/sql/1_categories.sql through 5_seed_categories_and_products.sql in your Supabase SQL Editor first. '
-                  : ''}
-                {!supabaseStatus?.hasWriteAccess
-                  ? 'Add SUPABASE_SECRET_KEY="sb_secret_..." to .env and run "npx wrangler secret put SUPABASE_SECRET_KEY" so the Worker can write to Supabase Postgres and upload images to medicsys-catalog.'
-                  : ''}
-                {supabaseStatus?.error ? ` (${supabaseStatus.error})` : ''}
+                <strong>Store Catalog Setup Incomplete:</strong> Live catalog saving is currently
+                unavailable. Please contact your site administrator to finish server configuration.
               </div>
             </div>
           )}
@@ -552,27 +545,27 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
               {activeTab === 'overview' && (
                 <div className="auth-form">
-                  <h2 className="auth-card__title">Supabase Storefront Overview</h2>
+                  <h2 className="auth-card__title">Storefront Overview</h2>
 
                   <div className="admin-kpi-grid">
                     <div className="admin-kpi-card">
-                      <span className="benefit-card__desc">Supabase Categories</span>
+                      <span className="benefit-card__desc">Active Categories</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview ? '...' : categories.length}
                       </strong>
-                      <span className="card-pill-tag">Live Table</span>
+                      <span className="card-pill-tag">Storefront</span>
                     </div>
 
                     <div className="admin-kpi-card">
-                      <span className="benefit-card__desc">Supabase Products</span>
+                      <span className="benefit-card__desc">Catalog Products</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview ? '...' : products.length}
                       </strong>
-                      <span className="card-pill-tag">Bucket Images</span>
+                      <span className="card-pill-tag">With Images</span>
                     </div>
 
                     <div className="admin-kpi-card">
-                      <span className="benefit-card__desc">Orders Logged</span>
+                      <span className="benefit-card__desc">Recent Orders</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview ? '...' : orders.length}
                       </strong>
@@ -598,18 +591,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <span>Add Product + Upload Image</span>
                     </button>
                   </div>
-
-                  <div className="admin-security-checklist">
-                    <h3 className="tip-row-card__title">Connected Infrastructure</h3>
-                    <div className="auth-trust-row">
-                      <span className="card-pill-tag">
-                        Bucket: {supabaseStatus?.bucketName || 'medicsys-catalog'}
-                      </span>
-                      <span className="card-pill-tag">Turnstile Login Verified</span>
-                      <span className="card-pill-tag">Edge `/admin` URL Guard</span>
-                      <span className="card-pill-tag">Isolated D1 Admin Session</span>
-                    </div>
-                  </div>
                 </div>
               )}
 
@@ -619,10 +600,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div>
                       <h2 className="auth-card__title">Create New Category</h2>
                       <p className="benefit-card__desc">
-                        Adds a category directly to Supabase <code>public.categories</code>.
+                        Adds a new category directly to your pharmacy storefront.
                       </p>
                     </div>
-                    <span className="card-pill-tag">Supabase Postgres</span>
+                    <span className="card-pill-tag">Storefront Catalog</span>
                   </div>
 
                   <form className="auth-form" onSubmit={handleCategorySubmit}>
@@ -788,7 +769,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           {compressingCatImage
                             ? 'Compressing Image...'
                             : savingCategory
-                              ? 'Saving to Supabase...'
+                              ? 'Saving Category...'
                               : 'Create Category'}
                         </span>
                       </button>
@@ -797,13 +778,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Supabase Categories ({categories.length})
+                      Categories ({categories.length})
                     </h3>
                     {categories.length === 0 ? (
                       <p className="benefit-card__desc">
-                        No categories loaded from Supabase yet. Run{' '}
-                        <code>supabase/sql/5_seed_categories_and_products.sql</code> or create one
-                        above.
+                        No categories added yet. Create your first category above.
                       </p>
                     ) : (
                       <div className="admin-item-list">
@@ -858,11 +837,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div>
                       <h2 className="auth-card__title">Add New Product</h2>
                       <p className="benefit-card__desc">
-                        Enter product name, price, and upload an image to the Supabase{' '}
-                        <code>medicsys-catalog</code> bucket.
+                        Enter product details, pricing, and upload a product photo.
                       </p>
                     </div>
-                    <span className="card-pill-tag">Supabase Storage + DB</span>
+                    <span className="card-pill-tag">Storefront Product</span>
                   </div>
 
                   <form className="auth-form" onSubmit={handleProductSubmit}>
@@ -890,7 +868,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           required
                         >
                           {categories.length === 0 ? (
-                            <option value="">Create or seed Supabase categories first</option>
+                            <option value="">Create a category first</option>
                           ) : (
                             categories.map((cat) => (
                               <option key={cat.id} value={cat.id}>
@@ -946,7 +924,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                     <label className="field-group">
                       <span className="field-label">
-                        Product Image (Auto-Compressed, Zero Cropping → Supabase Bucket)
+                        Product Image (Auto-Compressed, Zero Cropping)
                       </span>
                       <div className="admin-upload-box">
                         <ImagePlus size={20} className="text-primary-brand" aria-hidden="true" />
@@ -980,8 +958,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               : formatByteSize(prodImageFile?.size)}
                             {prodImageMeta?.width && prodImageMeta?.height
                               ? ` • ${prodImageMeta.width}×${prodImageMeta.height}px`
-                              : ''}{' '}
-                            &bull; Ready for <code>medicsys-catalog/products/...</code>
+                              : ''}
                           </div>
                         </div>
                       </div>
@@ -1076,18 +1053,17 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                             ? 'Compressing Image...'
                             : savingProduct
                               ? 'Uploading Image & Saving...'
-                              : 'Save Product to Supabase'}
+                              : 'Save Product'}
                         </span>
                       </button>
                     </div>
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Supabase Products ({products.length})</h3>
+                    <h3 className="tip-row-card__title">Products ({products.length})</h3>
                     {products.length === 0 ? (
                       <p className="benefit-card__desc">
-                        No products in Supabase yet. Add a product above or run{' '}
-                        <code>5_seed_categories_and_products.sql</code>.
+                        No products added yet. Add your first product above.
                       </p>
                     ) : (
                       <div className="admin-item-list">
@@ -1148,7 +1124,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div>
                       <h2 className="auth-card__title">Recent Storefront Orders</h2>
                       <p className="benefit-card__desc">
-                        Store Pickup &amp; Satanpur Home Delivery orders saved in Supabase.
+                        Store Pickup &amp; Satanpur Home Delivery orders.
                       </p>
                     </div>
                     <button
@@ -1162,7 +1138,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                   {orders.length === 0 ? (
                     <p className="benefit-card__desc">
-                      No orders saved in Supabase yet.
+                      No orders placed yet.
                     </p>
                   ) : (
                     <div className="admin-item-list">
@@ -1178,7 +1154,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               </span>
                               <span className="card-pill-tag">
                                 {order.payment_method === 'upi_razorpay_mock'
-                                  ? 'UPI Razorpay (Mock)'
+                                  ? 'UPI / Razorpay'
                                   : 'Offline'}
                               </span>
                             </div>

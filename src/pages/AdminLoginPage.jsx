@@ -8,7 +8,6 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  Terminal,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { TurnstileWidget } from '../components/TurnstileWidget';
@@ -46,7 +45,7 @@ export function AdminLoginPage({ currentAdmin, onAdminLoginSuccess }) {
     setError('');
 
     if (!turnstileToken) {
-      setError('Please complete the Cloudflare Turnstile security check before signing in.');
+      setError('Please complete the security verification check before signing in.');
       return;
     }
 
@@ -100,33 +99,32 @@ export function AdminLoginPage({ currentAdmin, onAdminLoginSuccess }) {
               </h1>
 
               <p className="section-subtitle">
-                Protected administration gateway for catalog management. Only administrators
-                provisioned via the server command line can authenticate.
+                Restricted administration portal for managing pharmacy categories, products, and
+                customer orders.
               </p>
 
               <div className="card admin-security-note">
                 <div className="admin-security-note__head">
                   <span className="icon-circle">
-                    <Terminal size={20} aria-hidden="true" />
+                    <Lock size={20} aria-hidden="true" />
                   </span>
                   <div>
-                    <div className="tip-row-card__title">CLI-Provisioned Accounts Only</div>
+                    <div className="tip-row-card__title">Authorized Staff Only</div>
                     <p className="benefit-card__desc">
-                      Public registration is disabled for administrator safety.
+                      Public registration is disabled for store security.
                     </p>
                   </div>
                 </div>
                 <p className="benefit-card__desc">
-                  Add or update admin credentials directly from your terminal using{' '}
-                  <code>npm run admin:add</code> (or <code>npm run admin:add:remote</code> for
-                  production D1).
+                  Contact your pharmacy store administrator if you need staff access or password
+                  assistance.
                 </p>
               </div>
 
               <div className="auth-trust-row">
-                <span className="card-pill-tag">Cloudflare Turnstile Guarded</span>
-                <span className="card-pill-tag">Isolated Admin Cookie</span>
-                <span className="card-pill-tag">Brute-Force Lockout</span>
+                <span className="card-pill-tag">Bot-Protected Sign In</span>
+                <span className="card-pill-tag">Private Admin Session</span>
+                <span className="card-pill-tag">Account Lockout Guard</span>
               </div>
             </div>
 
@@ -210,8 +208,7 @@ export function AdminLoginPage({ currentAdmin, onAdminLoginSuccess }) {
               </form>
 
               <p className="auth-legal-note">
-                Protected by Cloudflare Turnstile, isolated D1 admin sessions, and endpoint CSRF
-                verification.
+                Protected by security verification and encrypted administrator sessions.
               </p>
             </div>
           </div>

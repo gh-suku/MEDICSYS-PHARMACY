@@ -212,8 +212,7 @@ export function CategoryPage({
           <div className="card catalog-empty-card">
             <h2 className="auth-card__title">No Matching Products Found</h2>
             <p className="benefit-card__desc">
-              Try clearing your filter or browsing another category. Administrators can add new
-              products and images via the Admin Console.
+              Try clearing your filter or browsing another category.
             </p>
             <div className="hero-cta-group">
               <button

@@ -526,13 +526,15 @@ test('React UI: all major pages and components render valid HTML cleanly without
       })
     );
     assert.match(adminConsoleHtml, /Admin Console/);
-    assert.match(adminConsoleHtml, /Supabase Storefront Overview/);
+    assert.match(adminConsoleHtml, /Storefront Overview/);
 
+    const policyHtmlList = [];
     for (const policyPath of Object.keys(POLICY_PAGES)) {
       const pHtml = renderToStaticMarkup(
         React.createElement(PolicyPage, { routePath: policyPath })
       );
       assert.match(pHtml, /Raju Kumar/);
+      policyHtmlList.push(pHtml);
     }
 
     const errHtml = renderToStaticMarkup(React.createElement(ErrorPage, {}));
@@ -558,10 +560,39 @@ test('React UI: all major pages and components render valid HTML cleanly without
       React.createElement(InfoPreviewModal, { mode: 'contact', onClose: () => {} })
     );
     assert.match(contactHtml, /Contact Medicsys Pharmacy/);
+    const authNoticeHtml = renderToStaticMarkup(
+      React.createElement(InfoPreviewModal, { mode: 'auth', onClose: () => {} })
+    );
     const cookieHtml = renderToStaticMarkup(
       React.createElement(CookieConsent, { isOpen: true, onClose: () => {} })
     );
     assert.match(cookieHtml, /Cookie Consent/);
+
+    // Ensure rendered end-user & admin UI never leaks backend infrastructure terms
+    const renderedViews = [
+      appHtml,
+      catHtml,
+      pdpHtml,
+      checkoutWithItemHtml,
+      loginHtml,
+      signupHtml,
+      accountHtml,
+      adminLoginHtml,
+      adminConsoleHtml,
+      authNoticeHtml,
+      catModalHtml,
+      ...policyHtmlList,
+    ];
+    for (const html of renderedViews) {
+      const visibleText = html.replace(/<[^>]+>/g, ' ');
+      assert.equal(
+        /\b(?:Cloudflare|Supabase|Mailjet|Turnstile|Postgres|wrangler|medicsys-catalog|D1)\b/i.test(
+          visibleText
+        ),
+        false,
+        `Rendered UI leaked backend infrastructure wording: ${visibleText.slice(0, 120)}`
+      );
+    }
   } finally {
     await vite.close();
   }

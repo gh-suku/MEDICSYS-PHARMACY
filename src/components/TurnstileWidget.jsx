@@ -24,7 +24,7 @@ function loadTurnstileScript() {
     if (existing) {
       existing.addEventListener('load', () => resolve(window.turnstile));
       existing.addEventListener('error', () =>
-        reject(new Error('Failed to load Cloudflare Turnstile script.'))
+        reject(new Error('Failed to load security verification script.'))
       );
       return;
     }
@@ -39,12 +39,12 @@ function loadTurnstileScript() {
         resolve(window.turnstile);
       } else {
         turnstileScriptPromise = null;
-        reject(new Error('Cloudflare Turnstile loaded without window.turnstile.'));
+        reject(new Error('Security verification failed to initialize. Please refresh.'));
       }
     };
     script.onerror = () => {
       turnstileScriptPromise = null;
-      reject(new Error('Unable to load Cloudflare Turnstile verification widget.'));
+      reject(new Error('Unable to load security verification widget. Please refresh.'));
     };
     document.head.appendChild(script);
   });
@@ -127,13 +127,13 @@ export function TurnstileWidget({
             callbacksRef.current.onExpire?.();
           },
           'error-callback': () => {
-            callbacksRef.current.onError?.('Turnstile check encountered an error. Please retry.');
+            callbacksRef.current.onError?.('Security check encountered an error. Please retry.');
           },
         });
       })
       .catch((err) => {
         if (cancelled) return;
-        setLoadError(err.message || 'Unable to load Cloudflare Turnstile.');
+        setLoadError(err.message || 'Unable to load security verification.');
         callbacksRef.current.onError?.(err.message);
       });
 
@@ -174,8 +174,7 @@ export function TurnstileWidget({
       <div className="auth-error-box" role="alert">
         <ShieldAlert size={17} aria-hidden="true" style={{ flexShrink: 0 }} />
         <span>
-          Cloudflare Turnstile site key is not configured. Set{' '}
-          <code>VITE_TURNSTILE_SITE_KEY</code> in your <code>.env</code> file.
+          Security verification is temporarily unavailable. Please try again later.
         </span>
       </div>
     );

@@ -55,8 +55,8 @@ function AuthSplitShell({ badge, titleLead, titleAccent, subtitle, children }) {
             </div>
 
             <div className="auth-trust-row">
-              <span className="card-pill-tag">Cloudflare D1 Protected</span>
-              <span className="card-pill-tag">Mailjet OTP Verified</span>
+              <span className="card-pill-tag">Secure Account</span>
+              <span className="card-pill-tag">Email OTP Verified</span>
               <span className="card-pill-tag">{companyInfo.supportHours} Support</span>
             </div>
           </div>
@@ -141,8 +141,8 @@ function OtpVerificationStep({
         <div>
           <div className="tip-row-card__title">Enter 6-Digit Verification Code</div>
           <p className="benefit-card__desc" style={{ marginTop: '4px' }}>
-            We sent an OTP email via Mailjet to <strong>{challenge?.maskedEmail}</strong>. The
-            code expires in {Math.round((challenge?.expiresInSeconds || 600) / 60)} minutes.
+            We sent a verification code to <strong>{challenge?.maskedEmail}</strong>. The code
+            expires in {Math.round((challenge?.expiresInSeconds || 600) / 60)} minutes.
           </p>
         </div>
 
@@ -280,7 +280,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the Cloudflare Turnstile security check.');
+      setError('Please complete the security verification check.');
       return;
     }
 
@@ -317,7 +317,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the Cloudflare Turnstile security check.');
+      setError('Please complete the security verification check.');
       return;
     }
 
@@ -378,7 +378,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the Cloudflare Turnstile security check.');
+      setError('Please complete the security verification check.');
       return;
     }
 
@@ -710,8 +710,8 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       {!challenge && mode === 'reset' && (
         <form className="auth-form" onSubmit={handleRequestResetOtp}>
           <div className="demo-notice">
-            Enter your registered email address and we will send a 6-digit password reset code via
-            Mailjet.
+            Enter your registered email address and we will send a 6-digit password reset code to
+            your inbox.
           </div>
 
           <label className="field-group">
@@ -766,7 +766,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       )}
 
       <p className="auth-legal-note">
-        Protected by Cloudflare Turnstile &amp; D1. By signing in, you acknowledge our{' '}
+        Protected with encrypted verification. By signing in, you acknowledge our{' '}
         <AppLink to="/terms-and-conditions" className="text-primary-brand">
           Terms &amp; Conditions
         </AppLink>{' '}
@@ -815,7 +815,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the Cloudflare Turnstile security check.');
+      setError('Please complete the security verification check.');
       return;
     }
 

@@ -367,7 +367,7 @@ async function handleCreateOrder(request, env) {
       }
     } catch (err) {
       if (!isMissingRelationError(err)) {
-        return errorResponse(err.message || 'Unable to save order in Supabase.', 502);
+        return errorResponse('Unable to save your order right now. Please try again.', 502);
       }
     }
   }
@@ -377,7 +377,7 @@ async function handleCreateOrder(request, env) {
       ok: true,
       persistedToSupabase: false,
       notice:
-        'Order validated in preview mode. Run supabase/sql/4_orders.sql and set SUPABASE_SECRET_KEY to persist orders in Supabase.',
+        'Order confirmed in preview mode. Online order history will be saved once store setup is finalized.',
       order: orderSummary,
     },
     201
