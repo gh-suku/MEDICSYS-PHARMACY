@@ -47,3 +47,7 @@ CREATE POLICY "Public read active categories"
   FOR SELECT
   TO anon, authenticated
   USING (is_active = true);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.categories TO anon, authenticated;
+GRANT ALL PRIVILEGES ON TABLE public.categories TO service_role;
