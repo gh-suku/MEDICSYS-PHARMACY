@@ -5,11 +5,36 @@
  */
 
 import { errorResponse } from './lib/http.js';
+import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js';
 import { handleApiRequest } from './routes/auth.js';
+import { handleCatalogAndOrderApi } from './routes/catalog.js';
+
+function isAdminPagePath(pathname) {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
+      try {
+        return await handleAdminApiRequest(request, env);
+      } catch (err) {
+        console.error('Worker Admin API error:', err);
+        return errorResponse('An unexpected admin server error occurred. Please try again.', 500);
+      }
+    }
+
+    if (url.pathname === '/api/catalog' || url.pathname === '/api/orders') {
+      try {
+        const res = await handleCatalogAndOrderApi(request, env);
+        if (res) return res;
+      } catch (err) {
+        console.error('Worker Catalog/Order API error:', err);
+        return errorResponse('An unexpected catalog or checkout error occurred.', 500);
+      }
+    }
 
     if (url.pathname.startsWith('/api/')) {
       try {
@@ -17,6 +42,15 @@ export default {
       } catch (err) {
         console.error('Worker API error:', err);
         return errorResponse('An unexpected server error occurred. Please try again.', 500);
+      }
+    }
+
+    if (isAdminPagePath(url.pathname)) {
+      try {
+        return await handleAdminPageRequest(request, env);
+      } catch (err) {
+        console.error('Worker Admin Page guard error:', err);
+        return new Response('Admin access check failed.', { status: 500 });
       }
     }
 

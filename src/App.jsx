@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { theme } from './theme/theme';
 import { RouterProvider, useRouter } from './router/RouterContext';
@@ -16,14 +16,28 @@ import {
 import { Home } from './pages/Home';
 import { LoginPage, SignupPage } from './pages/AuthPages';
 import { AccountSettingsPage } from './pages/AccountSettingsPage';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { CategoryPage } from './pages/CategoryPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { AdminLoginPage } from './pages/AdminLoginPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { ErrorPage } from './pages/ErrorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { POLICY_PAGES } from './data/policiesData';
+import { STARTER_CATEGORIES, STARTER_PRODUCTS } from './data/catalogDefaults';
 import { fetchCurrentUser } from './services/authApi';
+import { fetchCurrentAdmin } from './services/adminApi';
+import { fetchStorefrontCatalog } from './services/catalogApi';
+
+const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
+
+function isAdminPath(path) {
+  return path === '/admin' || path.startsWith('/admin/');
+}
 
 function AppShell() {
   const { pathname, navigate } = useRouter();
+  const isAdminRoute = isAdminPath(pathname);
 
   useEffect(() => {
     const titles = {
@@ -32,6 +46,12 @@ function AppShell() {
       '/signup': 'Sign Up — Medicsys Pharmacy',
       '/account': 'Account Settings — Medicsys Pharmacy',
       '/profile': 'Account Settings — Medicsys Pharmacy',
+      '/checkout': 'Checkout — Medicsys Pharmacy',
+      '/products': 'All Pharmacy Products — Medicsys Pharmacy',
+      '/admin': 'Admin Console — Medicsys Pharmacy',
+      '/admin/categories': 'Categories (Admin) — Medicsys Pharmacy',
+      '/admin/products': 'Products (Admin) — Medicsys Pharmacy',
+      '/admin/login': 'Admin Sign In — Medicsys Pharmacy',
       '/privacy-policy': 'Privacy Policy — Medicsys Pharmacy',
       '/terms-and-conditions': 'Terms & Conditions — Medicsys Pharmacy',
       '/cookie-policy': 'Cookie Policy — Medicsys Pharmacy',
@@ -40,17 +60,48 @@ function AppShell() {
       '/error': 'System Error — Medicsys Pharmacy',
       '/error/500': 'System Error — Medicsys Pharmacy',
     };
-    document.title = titles[pathname] || 'Page Not Found — Medicsys Pharmacy';
-  }, [pathname]);
+    if (pathname.startsWith('/category/')) {
+      document.title = 'Category — Medicsys Pharmacy';
+      return;
+    }
+    if (pathname.startsWith('/product/')) {
+      document.title = 'Product Details — Medicsys Pharmacy';
+      return;
+    }
+    document.title = titles[pathname] || (isAdminRoute ? 'Admin Portal — Medicsys Pharmacy' : 'Page Not Found — Medicsys Pharmacy');
+  }, [pathname, isAdminRoute]);
   const [cartItems, setCartItems] = useState([]);
+  const [catalogCategories, setCatalogCategories] = useState(STARTER_CATEGORIES);
+  const [catalogProducts, setCatalogProducts] = useState(STARTER_PRODUCTS);
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [currentAdmin, setCurrentAdmin] = useState(null);
+  const [adminAuthLoading, setAdminAuthLoading] = useState(() => isAdminPath(pathname));
   const [searchOpen, setSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cookieModalOpen, setCookieModalOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [selectedTipId, setSelectedTipId] = useState(null);
   const [infoModal, setInfoModal] = useState(null);
+
+  const loadCatalog = React.useCallback(() => {
+    fetchStorefrontCatalog()
+      .then((res) => {
+        if (Array.isArray(res?.categories) && res.categories.length > 0) {
+          setCatalogCategories(res.categories);
+        }
+        if (Array.isArray(res?.products)) {
+          setCatalogProducts(res.products);
+        }
+      })
+      .catch(() => {
+        // Keep starter fallback catalog if request fails
+      });
+  }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     let active = true;
@@ -71,20 +122,66 @@ function AppShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isAdminRoute) return undefined;
+    let active = true;
+    setAdminAuthLoading(true);
+    fetchCurrentAdmin()
+      .then((res) => {
+        if (!active) return;
+        setCurrentAdmin(res?.authenticated ? res.admin : null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrentAdmin(null);
+      })
+      .finally(() => {
+        if (active) setAdminAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdminRoute]);
+
+  useEffect(() => {
+    if (!isAdminRoute || adminAuthLoading) return;
+    if (!currentAdmin && pathname !== '/admin/login') {
+      navigate('/admin/login');
+    } else if (currentAdmin && pathname === '/admin/login') {
+      navigate('/admin');
+    }
+  }, [isAdminRoute, adminAuthLoading, currentAdmin, pathname, navigate]);
+
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const handleAddToCart = (product) => {
+  const handleAddToCart = (product, quantity = 1, { openDrawer = true } = {}) => {
+    const qtyToAdd = Math.max(1, Number(quantity) || 1);
     setCartItems((prev) => {
       const existing = prev.find((item) => item.id === product.id);
       if (existing) {
         return prev.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+          item.id === product.id ? { ...item, quantity: item.quantity + qtyToAdd } : item
         );
       }
-      return [...prev, { ...product, quantity: 1 }];
+      return [...prev, { ...product, quantity: qtyToAdd }];
     });
     setSelectedCategoryId(null);
-    setCartOpen(true);
+    if (openDrawer) {
+      setCartOpen(true);
+    }
+  };
+
+  const handleBuyNow = (product, quantity = 1) => {
+    handleAddToCart(product, quantity, { openDrawer: false });
+    navigate('/checkout');
+  };
+
+  const handleOpenCategory = (slugOrId) => {
+    const matched = catalogCategories.find(
+      (c) => c.slug === slugOrId || c.id === slugOrId
+    );
+    const targetSlug = matched?.slug || slugOrId;
+    navigate(`/category/${encodeURIComponent(targetSlug)}`);
   };
 
   const handleUpdateQty = (id, delta) => {
@@ -105,10 +202,57 @@ function AppShell() {
     if (pathname === '/') {
       return (
         <Home
+          categories={catalogCategories}
+          products={catalogProducts}
+          cartItems={cartItems}
+          onAddToCart={handleAddToCart}
+          onUpdateQty={handleUpdateQty}
           onOpenContact={() => setInfoModal({ mode: 'contact' })}
-          onSelectCategory={(id) => setSelectedCategoryId(id)}
-          onShowAllProducts={() => setSearchOpen(true)}
+          onSelectCategory={handleOpenCategory}
+          onShowAllProducts={() => navigate('/products')}
           onSelectTip={(id) => setSelectedTipId(id)}
+        />
+      );
+    }
+
+    if (pathname === '/products' || pathname.startsWith('/category/')) {
+      const categorySlug = pathname.startsWith('/category/')
+        ? decodeURIComponent(pathname.slice('/category/'.length))
+        : '';
+      return (
+        <CategoryPage
+          categorySlug={categorySlug}
+          categories={catalogCategories}
+          products={catalogProducts}
+          cartItems={cartItems}
+          onAddToCart={(prod) => handleAddToCart(prod, 1, { openDrawer: false })}
+          onUpdateQty={handleUpdateQty}
+        />
+      );
+    }
+
+    if (pathname.startsWith('/product/')) {
+      const productSlug = decodeURIComponent(pathname.slice('/product/'.length));
+      return (
+        <ProductDetailPage
+          productSlug={productSlug}
+          categories={catalogCategories}
+          products={catalogProducts}
+          cartItems={cartItems}
+          onAddToCart={(prod, qty) => handleAddToCart(prod, qty, { openDrawer: true })}
+          onUpdateQty={handleUpdateQty}
+          onBuyNow={handleBuyNow}
+        />
+      );
+    }
+
+    if (pathname === '/checkout') {
+      return (
+        <CheckoutPage
+          cartItems={cartItems}
+          currentUser={currentUser}
+          onUpdateQty={handleUpdateQty}
+          onClearCart={() => setCartItems([])}
         />
       );
     }
@@ -167,6 +311,58 @@ function AppShell() {
     return <NotFoundPage onOpenSearch={() => setSearchOpen(true)} />;
   };
 
+  if (isAdminRoute) {
+    if (adminAuthLoading) {
+      return (
+        <div className="admin-shell">
+          <section className="section page-hero-surface">
+            <div className="container">
+              <div className="card admin-loading-card">
+                <span className="eyebrow-badge">Medicsys Admin Security</span>
+                <h1 className="auth-card__title">Verifying Administrator Session...</h1>
+                <p className="benefit-card__desc">
+                  Checking isolated admin authentication state with Cloudflare D1.
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    if (!currentAdmin) {
+      return (
+        <AdminLoginPage
+          currentAdmin={currentAdmin}
+          onAdminLoginSuccess={(admin) => setCurrentAdmin(admin)}
+        />
+      );
+    }
+
+    return (
+      <Suspense
+        fallback={
+          <div className="admin-shell">
+            <section className="section page-hero-surface">
+              <div className="container">
+                <div className="card admin-loading-card">
+                  <span className="eyebrow-badge">Medicsys Admin Console</span>
+                  <h1 className="auth-card__title">Loading Admin Workspace...</h1>
+                </div>
+              </div>
+            </section>
+          </div>
+        }
+      >
+        <AdminConsolePage
+          currentAdmin={currentAdmin}
+          onAdminLogout={() => setCurrentAdmin(null)}
+          onCatalogChanged={loadCatalog}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="app-shell">
       <Header
@@ -174,7 +370,7 @@ function AppShell() {
         currentUser={currentUser}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenCart={() => setCartOpen(true)}
-        onSelectCategory={(id) => setSelectedCategoryId(id)}
+        onSelectCategory={handleOpenCategory}
         onSelectTip={(id) => setSelectedTipId(id)}
       />
 
@@ -189,9 +385,12 @@ function AppShell() {
 
       {searchOpen && (
         <SearchModal
+          categories={catalogCategories}
+          products={catalogProducts}
           onClose={() => setSearchOpen(false)}
-          onSelectCategory={(id) => setSelectedCategoryId(id)}
+          onSelectCategory={handleOpenCategory}
           onSelectTip={(id) => setSelectedTipId(id)}
+          onAddToCart={(prod) => handleAddToCart(prod, 1, { openDrawer: true })}
         />
       )}
 
@@ -201,6 +400,10 @@ function AppShell() {
           onUpdateQty={handleUpdateQty}
           onRemoveItem={handleRemoveItem}
           onClearCart={() => setCartItems([])}
+          onProceedToCheckout={() => {
+            setCartOpen(false);
+            navigate('/checkout');
+          }}
           onClose={() => setCartOpen(false)}
         />
       )}
@@ -208,6 +411,8 @@ function AppShell() {
       {selectedCategoryId && (
         <CategoryModal
           categoryId={selectedCategoryId}
+          categories={catalogCategories}
+          products={catalogProducts}
           onAddToCart={handleAddToCart}
           onClose={() => setSelectedCategoryId(null)}
         />

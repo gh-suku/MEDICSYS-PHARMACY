@@ -136,33 +136,6 @@ export function Header({
             })}
           </nav>
 
-          <nav className="mobile-quick-nav" aria-label="Quick Navigation">
-            <AppLink
-              to="/#products"
-              className={`mobile-quick-link ${
-                pathname === '/' && activeNav === 'products' ? 'mobile-quick-link--active' : ''
-              }`}
-              onClick={() => {
-                setActiveNav('products');
-                setMobileMenuOpen(false);
-              }}
-            >
-              Products
-            </AppLink>
-            <AppLink
-              to="/#health-tips"
-              className={`mobile-quick-link mobile-quick-link--tablet ${
-                pathname === '/' && activeNav === 'health-tips' ? 'mobile-quick-link--active' : ''
-              }`}
-              onClick={() => {
-                setActiveNav('health-tips');
-                setMobileMenuOpen(false);
-              }}
-            >
-              Health Tips
-            </AppLink>
-          </nav>
-
           <div className="header-actions">
             <button
               type="button"
@@ -224,15 +197,9 @@ export function Header({
             {navigationLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isExpanded = mobileExpanded === item.id;
-              const visibilityClass =
-                item.id === 'products'
-                  ? 'mobile-nav-group--hide-mobile'
-                  : item.id === 'health-tips'
-                    ? 'mobile-nav-group--hide-tablet'
-                    : '';
 
               return (
-                <div key={item.id} className={`mobile-nav-group ${visibilityClass}`}>
+                <div key={item.id} className="mobile-nav-group">
                   {hasDropdown ? (
                     <>
                       <button

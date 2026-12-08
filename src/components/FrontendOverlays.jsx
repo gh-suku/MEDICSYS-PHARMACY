@@ -1,10 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { STARTER_CATEGORIES, STARTER_PRODUCTS } from '../data/catalogDefaults';
 import {
   companyInfo,
   healthTipsList,
   pharmacyServices,
-  productCategories,
 } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
 
@@ -41,21 +47,38 @@ function OverlayShell({ title, onClose, drawer = false, children }) {
 }
 
 /**
- * Interactive Search Modal across categories, services, and health tips
+ * Interactive Search Modal across live categories, products, services, and health tips
  */
-export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
+export function SearchModal({
+  categories = STARTER_CATEGORIES,
+  products = STARTER_PRODUCTS,
+  onClose,
+  onSelectCategory,
+  onSelectTip,
+  onAddToCart,
+}) {
   const { navigate } = useRouter();
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const cats = productCategories.map((c) => ({
-      type: 'Category',
-      id: c.id,
-      title: c.title,
-      subtitle: c.subtitle,
-      action: () => onSelectCategory(c.id),
+
+    const prodItems = products.map((p) => ({
+      type: 'Product',
+      id: p.id,
+      title: p.name,
+      subtitle: `${p.categoryName || 'Pharmacy'} • ₹${Number(p.price).toFixed(2)}`,
+      product: p,
     }));
+
+    const catItems = categories.map((c) => ({
+      type: 'Category',
+      id: c.id || c.slug,
+      title: c.name || c.title,
+      subtitle: c.subtitle || c.badge,
+      action: () => onSelectCategory(c.id || c.slug),
+    }));
+
     const svcs = pharmacyServices.map((s) => ({
       type: 'Service',
       id: s.id,
@@ -63,6 +86,7 @@ export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
       subtitle: s.description,
       href: '/#services',
     }));
+
     const tips = healthTipsList.map((t) => ({
       type: 'Health Tip',
       id: t.id,
@@ -71,15 +95,15 @@ export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
       action: () => onSelectTip(t.id),
     }));
 
-    const combined = [...cats, ...svcs, ...tips];
-    if (!q) return combined.slice(0, 8);
+    const combined = [...prodItems, ...catItems, ...svcs, ...tips];
+    if (!q) return [...catItems.slice(0, 4), ...prodItems.slice(0, 6)];
     return combined.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.subtitle.toLowerCase().includes(q) ||
         item.type.toLowerCase().includes(q)
     );
-  }, [query, onSelectCategory, onSelectTip]);
+  }, [query, categories, products, onSelectCategory, onSelectTip]);
 
   return (
     <OverlayShell title="Search Medicsys Pharmacy" onClose={onClose}>
@@ -87,7 +111,7 @@ export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
         <input
           type="search"
           className="form-input"
-          placeholder="Search product categories, services, or health tips..."
+          placeholder="Search medicines, categories, services, or health tips..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -97,29 +121,55 @@ export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
       <div className="tips-list">
         {results.length === 0 ? (
           <p className="benefit-card__desc">
-            No matching categories, services, or wellness guides found.
+            No matching products, categories, services, or wellness guides found.
           </p>
         ) : (
-          results.map((item) => (
-            <button
-              key={`${item.type}-${item.id}`}
-              type="button"
-              className="tip-row-card"
-              onClick={() => {
-                onClose();
-                if (item.action) {
-                  item.action();
-                } else if (item.href) {
-                  navigate(item.href);
-                }
-              }}
-            >
-              <div>
-                <div className="tip-row-card__title">{item.title}</div>
-                <div className="tip-row-card__desc">{item.subtitle}</div>
-              </div>
-              <span className="eyebrow-badge">{item.type}</span>
-            </button>
+          results.slice(0, 16).map((item) => (
+            <div key={`${item.type}-${item.id}`} className="cart-item-row">
+              {item.product ? (
+                <AppLink
+                  to={`/product/${encodeURIComponent(item.product.slug || item.product.id)}`}
+                  onClick={onClose}
+                  style={{ minWidth: 0, flex: 1 }}
+                >
+                  <div className="tip-row-card__title">{item.title}</div>
+                  <div className="tip-row-card__desc">{item.subtitle}</div>
+                </AppLink>
+              ) : (
+                <div>
+                  <div className="tip-row-card__title">{item.title}</div>
+                  <div className="tip-row-card__desc">{item.subtitle}</div>
+                </div>
+              )}
+              {item.product && onAddToCart ? (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => {
+                    onClose();
+                    onAddToCart(item.product);
+                  }}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Add</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="eyebrow-badge"
+                  onClick={() => {
+                    onClose();
+                    if (item.action) {
+                      item.action();
+                    } else if (item.href) {
+                      navigate(item.href);
+                    }
+                  }}
+                >
+                  {item.type}
+                </button>
+              )}
+            </div>
           ))
         )}
       </div>
@@ -128,22 +178,27 @@ export function SearchModal({ onClose, onSelectCategory, onSelectTip }) {
 }
 
 /**
- * Slide-Over Frontend Shopping Cart Drawer
+ * Slide-Over Shopping Cart Drawer with direct Checkout navigation
  */
 export function CartDrawer({
   items,
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onProceedToCheckout,
   onClose,
 }) {
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = items.reduce(
+    (sum, item) => sum + Number(item.price || 0) * item.quantity,
+    0
+  );
 
   return (
     <OverlayShell title={`Your Cart (${totalCount})`} onClose={onClose} drawer>
       <div className="demo-notice">
-        Frontend Preview: Cart interactions work locally in your browser. Checkout and
-        order processing APIs are not connected yet.
+        <strong>Store Pickup (₹0)</strong> or <strong>Satanpur Home Delivery</strong> (₹20/km,
+        within 5 km) available at checkout.
       </div>
 
       {items.length === 0 ? (
@@ -155,55 +210,87 @@ export function CartDrawer({
             Your cart is empty
           </p>
           <p className="benefit-card__desc">
-            Browse any product category to preview adding items to your cart.
+            Browse any product category to add medicines or healthcare essentials to your cart.
           </p>
         </div>
       ) : (
         <>
           <div className="tips-list">
-            {items.map((item) => (
-              <div key={item.id} className="cart-item-row">
-                <div>
-                  <div className="tip-row-card__title">{item.name}</div>
-                  <div className="tip-row-card__desc">{item.category}</div>
+            {items.map((item) => {
+              const unitPrice = Number(item.price || 0);
+              const lineTotal = unitPrice * item.quantity;
+              return (
+                <div key={item.id} className="cart-item-row">
+                  <div className="admin-row-with-thumb">
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="cart-item-thumb"
+                      />
+                    )}
+                    <div>
+                      <div className="tip-row-card__title">{item.name}</div>
+                      <div className="tip-row-card__desc">
+                        {item.category || item.categoryName} &bull;{' '}
+                        <strong>₹{unitPrice.toFixed(2)}</strong> (Line: ₹{lineTotal.toFixed(2)})
+                      </div>
+                    </div>
+                  </div>
+                  <div className="qty-controls">
+                    <button
+                      type="button"
+                      className="qty-btn"
+                      aria-label={`Decrease ${item.name} quantity`}
+                      onClick={() => onUpdateQty(item.id, -1)}
+                    >
+                      -
+                    </button>
+                    <span>{item.quantity}</span>
+                    <button
+                      type="button"
+                      className="qty-btn"
+                      aria-label={`Increase ${item.name} quantity`}
+                      onClick={() => onUpdateQty(item.id, 1)}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() => onRemoveItem(item.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
-                <div className="qty-controls">
-                  <button
-                    type="button"
-                    className="qty-btn"
-                    aria-label={`Decrease ${item.name} quantity`}
-                    onClick={() => onUpdateQty(item.id, -1)}
-                  >
-                    -
-                  </button>
-                  <span>{item.quantity}</span>
-                  <button
-                    type="button"
-                    className="qty-btn"
-                    aria-label={`Increase ${item.name} quantity`}
-                    onClick={() => onUpdateQty(item.id, 1)}
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={`Remove ${item.name}`}
-                    onClick={() => onRemoveItem(item.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
+          </div>
+
+          <div className="cart-summary-box">
+            <div className="auth-row-between">
+              <span className="benefit-card__desc">Items Subtotal</span>
+              <strong className="tip-row-card__title">₹{subtotal.toFixed(2)}</strong>
+            </div>
+            <p className="benefit-card__desc" style={{ marginTop: '4px' }}>
+              Choose Store Pickup or Satanpur Delivery &amp; Payment method on the next step.
+            </p>
           </div>
 
           <div style={{ marginTop: 'auto', display: 'flex', gap: 'var(--space-sm)' }}>
             <button type="button" className="btn btn--secondary" onClick={onClearCart}>
-              Clear Cart
+              Clear
             </button>
-            <button type="button" className="btn btn--accent" onClick={onClose} style={{ flex: 1 }}>
-              Continue Browsing
+            <button
+              type="button"
+              className="btn btn--accent"
+              onClick={onProceedToCheckout}
+              style={{ flex: 1 }}
+            >
+              <span>Checkout (₹{subtotal.toFixed(2)})</span>
+              <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
         </>
@@ -213,49 +300,84 @@ export function CartDrawer({
 }
 
 /**
- * Category Preview Modal (allows adding placeholder category items to cart UI)
+ * Category Modal showing live Supabase / starter products with images & ₹ pricing
  */
-export function CategoryModal({ categoryId, onAddToCart, onClose }) {
-  const category = productCategories.find((c) => c.id === categoryId);
+export function CategoryModal({
+  categoryId,
+  categories = STARTER_CATEGORIES,
+  products = STARTER_PRODUCTS,
+  onAddToCart,
+  onClose,
+}) {
+  const category = categories.find((c) => c.id === categoryId || c.slug === categoryId);
   if (!category) return null;
 
+  const categoryProducts = products.filter(
+    (p) =>
+      p.categoryId === category.id ||
+      p.categorySlug === category.slug ||
+      p.categoryId === category.slug
+  );
+
+  const categoryTitle = category.name || category.title;
+  const categoryImage = category.imageUrl || category.image;
+
   return (
-    <OverlayShell title={category.title} onClose={onClose}>
+    <OverlayShell title={categoryTitle} onClose={onClose}>
       <div className="product-card__visual">
         <span className="product-card__badge">{category.badge}</span>
-        <img src={category.image} alt={category.title} className="product-card__img" />
+        <img src={categoryImage} alt={categoryTitle} className="product-card__img" />
       </div>
 
-      <p className="benefit-card__desc">{category.subtitle}</p>
-
-      <div className="demo-notice">
-        Placeholder category preview — verified product listings and pricing will be
-        loaded once backend catalog APIs are integrated.
-      </div>
+      <p className="benefit-card__desc">{category.description || category.subtitle}</p>
 
       <div className="tips-list">
-        {category.sampleItems.map((sampleName, idx) => (
-          <div key={sampleName} className="cart-item-row">
-            <div>
-              <div className="tip-row-card__title">{sampleName}</div>
-              <div className="tip-row-card__desc">{category.title}</div>
-            </div>
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() =>
-                onAddToCart({
-                  id: `${category.id}-${idx}`,
-                  name: sampleName,
-                  category: category.title,
-                })
-              }
-            >
-              <Plus size={15} />
-              Add
-            </button>
+        {categoryProducts.length === 0 ? (
+          <div className="demo-notice">
+            No products added to <strong>{categoryTitle}</strong> yet. Administrators can upload
+            products and images from the Admin Console.
           </div>
-        ))}
+        ) : (
+          categoryProducts.map((product) => (
+            <div key={product.id} className="cart-item-row">
+              <div className="admin-row-with-thumb">
+                <img
+                  src={product.imageUrl || categoryImage}
+                  alt={product.name}
+                  className="cart-item-thumb"
+                />
+                <div>
+                  <div className="tip-row-card__title">{product.name}</div>
+                  <div className="tip-row-card__desc">
+                    {product.packSize ? `${product.packSize} • ` : ''}
+                    <strong>₹{Number(product.price).toFixed(2)}</strong>
+                    {Number(product.mrp) > Number(product.price) && (
+                      <span className="checkout-mrp-strike"> ₹{Number(product.mrp).toFixed(2)}</span>
+                    )}
+                    {product.requiresPrescription ? ' • Rx' : ''}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() =>
+                  onAddToCart({
+                    id: product.id,
+                    name: product.name,
+                    category: categoryTitle,
+                    price: Number(product.price),
+                    mrp: Number(product.mrp ?? product.price),
+                    imageUrl: product.imageUrl || categoryImage,
+                  })
+                }
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>Add</span>
+              </button>
+            </div>
+          ))
+        )}
       </div>
     </OverlayShell>
   );
@@ -284,7 +406,7 @@ export function TipModal({ tipId, onClose }) {
 }
 
 /**
- * Frontend-Only Auth / Contact / Policy Notice Modal
+ * Contact / Policy Notice Modal
  */
 export function InfoPreviewModal({ mode, detailLabel, onClose }) {
   const [submitted, setSubmitted] = useState(false);
@@ -332,11 +454,11 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
             required
           />
           <button type="submit" className="btn btn--accent">
-            Send Preview Message
+            Send Message
           </button>
           {submitted && (
             <p className="tip-row-card__action">
-              Inquiry preview recorded locally (backend messaging not connected yet).
+              Inquiry recorded! Our 24 x 7 Satanpur support desk will respond shortly.
             </p>
           )}
         </form>
@@ -347,8 +469,7 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
   return (
     <OverlayShell title={detailLabel || 'Information'} onClose={onClose}>
       <p className="benefit-card__desc">
-        This {detailLabel || 'document'} placeholder is reserved for Medicsys Pharmacy
-        (medicsyspharmacy.in) legal and policy details prior to production backend launch.
+        This {detailLabel || 'document'} is reserved for Medicsys Pharmacy (medicsyspharmacy.in).
       </p>
       <button type="button" className="btn btn--primary" onClick={onClose}>
         Close

@@ -1,0 +1,86 @@
+/**
+ * Client-side API helpers for Medicsys Pharmacy isolated Admin Portal endpoints.
+ */
+
+async function adminApiRequest(path, { method = 'GET', body } = {}) {
+  const options = {
+    method,
+    credentials: 'include',
+    headers: {},
+  };
+
+  if (body instanceof FormData) {
+    options.body = body;
+  } else if (body !== undefined) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error('Unable to reach the Medicsys admin server. Check your connection and try again.');
+  }
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const err = new Error(data?.error || `Admin request failed with status ${response.status}.`);
+    err.status = response.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data || { ok: true };
+}
+
+export function fetchAdminConfig() {
+  return adminApiRequest('/api/admin/config');
+}
+
+export function fetchCurrentAdmin() {
+  return adminApiRequest('/api/admin/me');
+}
+
+export function loginAdmin(payload) {
+  return adminApiRequest('/api/admin/login', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function logoutAdmin() {
+  return adminApiRequest('/api/admin/logout', {
+    method: 'POST',
+  });
+}
+
+export function fetchAdminOverview() {
+  return adminApiRequest('/api/admin/overview');
+}
+
+export function createCategoryInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/categories', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteCategoryInSupabase(categoryId) {
+  return adminApiRequest(`/api/admin/categories/${encodeURIComponent(categoryId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function createProductInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/products', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteProductInSupabase(productId) {
+  return adminApiRequest(`/api/admin/products/${encodeURIComponent(productId)}`, {
+    method: 'DELETE',
+  });
+}
