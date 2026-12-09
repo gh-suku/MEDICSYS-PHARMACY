@@ -32,6 +32,12 @@ import {
   isMissingRelationError,
   resolveSupabaseConfig,
   serializeCategoryRow,
+  serializeDoctorBookingRow,
+  serializeDoctorRow,
+  serializeDoctorSlotRow,
+  serializeLabBookingRow,
+  serializeLabSlotRow,
+  serializeLabTestRow,
   serializeProductRow,
   SUPABASE_CATALOG_BUCKET,
   supabaseRestRequest,
@@ -331,7 +337,14 @@ async function handleAdminOverview(env, session) {
   let categories = [];
   let products = [];
   let orders = [];
+  let doctors = [];
+  let doctorSlots = [];
+  let doctorBookings = [];
+  let labTests = [];
+  let labSlots = [];
+  let labBookings = [];
   let tablesReady = false;
+  let servicesTablesReady = false;
   let supabaseError = '';
 
   if (cfg.hasReadAccess) {
@@ -361,7 +374,7 @@ async function handleAdminOverview(env, session) {
           const orderRows = await supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.secretKey,
-            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=30',
+            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=50',
           });
           orders = Array.isArray(orderRows) ? orderRows : [];
         } catch (orderErr) {
@@ -369,6 +382,67 @@ async function handleAdminOverview(env, session) {
             supabaseError = orderErr.message;
           }
         }
+      }
+
+      // Fetch Doctor Consultancy & Lab Tests tables independently (do not break catalog if pending SQL run)
+      try {
+        const [docRows, docSlotRows, testRows, testSlotRows] = await Promise.all([
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&order=created_at.desc',
+          }),
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+          }),
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+          }),
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+          }),
+        ]);
+        servicesTablesReady = true;
+        doctors = (Array.isArray(docRows) ? docRows : []).map(serializeDoctorRow);
+        const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+        doctorSlots = (Array.isArray(docSlotRows) ? docSlotRows : []).map(serializeDoctorSlotRow);
+        const docSlotMap = new Map(doctorSlots.map((s) => [s.id, s]));
+
+        labTests = (Array.isArray(testRows) ? testRows : []).map((row) =>
+          serializeLabTestRow(row, doctorMap)
+        );
+        const testMap = new Map(labTests.map((t) => [t.id, t]));
+        labSlots = (Array.isArray(testSlotRows) ? testSlotRows : []).map(serializeLabSlotRow);
+        const labSlotMap = new Map(labSlots.map((s) => [s.id, s]));
+
+        if (cfg.hasWriteAccess) {
+          const [docBookRows, labBookRows] = await Promise.all([
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.secretKey,
+              path: 'doctor_bookings?select=id,booking_number,doctor_id,slot_id,patient_name,patient_phone,patient_email,patient_age,consultation_mode,notes,fee_inr,payment_method,payment_status,payment_reference,booking_status,verified_at,created_at&order=created_at.desc&limit=50',
+            }).catch(() => []),
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.secretKey,
+              path: 'lab_test_bookings?select=id,booking_number,lab_test_id,slot_id,doctor_id,patient_name,patient_phone,patient_email,patient_age,collection_mode,address_line,distance_km,test_fee_inr,collection_fee_inr,total_inr,notes,payment_method,payment_status,payment_reference,booking_status,verified_at,created_at&order=created_at.desc&limit=50',
+            }).catch(() => []),
+          ]);
+          doctorBookings = (Array.isArray(docBookRows) ? docBookRows : []).map((row) =>
+            serializeDoctorBookingRow(row, doctorMap, docSlotMap)
+          );
+          labBookings = (Array.isArray(labBookRows) ? labBookRows : []).map((row) =>
+            serializeLabBookingRow(row, testMap, labSlotMap, doctorMap)
+          );
+        }
+      } catch {
+        servicesTablesReady = false;
       }
     } catch (err) {
       tablesReady = !isMissingRelationError(err);
@@ -389,12 +463,19 @@ async function handleAdminOverview(env, session) {
       hasReadAccess: cfg.hasReadAccess,
       hasWriteAccess: cfg.hasWriteAccess,
       tablesReady,
+      servicesTablesReady,
       bucketName: SUPABASE_CATALOG_BUCKET,
       error: supabaseError,
     },
     categories,
     products,
     orders,
+    doctors,
+    doctorSlots,
+    doctorBookings,
+    labTests,
+    labSlots,
+    labBookings,
     security: {
       turnstileProtected: Boolean(env?.TURNSTILE_SECRET_KEY),
       isolatedAdminSession: true,
@@ -744,6 +825,492 @@ async function handleAdminDeleteProduct(productId, env) {
   return adminJsonResponse({ ok: true, deletedId: productId });
 }
 
+function normalizeSlotDatesAndTimes(fields) {
+  const slotDate = typeof fields.slotDate === 'string' ? fields.slotDate.trim() : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
+    return { ok: false, error: 'Please select a valid date (YYYY-MM-DD).' };
+  }
+
+  const rawTimes = Array.isArray(fields.slotTimes)
+    ? fields.slotTimes
+    : typeof fields.slotTimes === 'string' && fields.slotTimes.trim().startsWith('[')
+      ? JSON.parse(fields.slotTimes)
+      : fields.slotTime
+        ? [fields.slotTime]
+        : [];
+
+  const cleanTimes = [...new Set(
+    rawTimes
+      .map((t) => String(t || '').trim().replace(/\s+/g, ' ').slice(0, 60))
+      .filter((t) => t.length >= 3)
+  )];
+
+  if (cleanTimes.length === 0 || cleanTimes.length > 24) {
+    return { ok: false, error: 'Please provide between 1 and 24 valid daily time slots.' };
+  }
+
+  return { ok: true, slotDate, cleanTimes };
+}
+
+async function handleAdminCreateDoctor(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const fullName =
+    typeof fields.fullName === 'string' ? fields.fullName.trim().replace(/\s+/g, ' ') : '';
+  if (fullName.length < 2 || fullName.length > 100) {
+    return adminErrorResponse('Doctor full name must be between 2 and 100 characters.', 400);
+  }
+
+  const specialty =
+    typeof fields.specialty === 'string' && fields.specialty.trim()
+      ? fields.specialty.trim().slice(0, 80)
+      : 'General Physician';
+  const qualification =
+    typeof fields.qualification === 'string' && fields.qualification.trim()
+      ? fields.qualification.trim().slice(0, 80)
+      : 'MBBS';
+  const experienceYears = Number.parseInt(String(fields.experienceYears ?? 0), 10);
+  if (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 80) {
+    return adminErrorResponse('Experience years must be between 0 and 80.', 400);
+  }
+
+  const feeInr = Number(fields.consultationFeeInr);
+  if (!Number.isFinite(feeInr) || feeInr <= 0) {
+    return adminErrorResponse('Consultation fee must be a positive amount.', 400);
+  }
+
+  const serviceScope =
+    fields.serviceScope === 'consultation' ||
+    fields.serviceScope === 'lab_test' ||
+    fields.serviceScope === 'both'
+      ? fields.serviceScope
+      : 'both';
+
+  const baseSlug = slugify(fields.slug || fullName) || 'doctor';
+  const cleanSlug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+
+  let imageUrl = isSafeImageUrl(fields.imageUrl) ? fields.imageUrl.trim() : '/images/doctor.png';
+  let imagePath = '';
+
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'doctors',
+        slugHint: baseSlug,
+        file: imageFile,
+      });
+      imageUrl = uploaded.publicUrl;
+      imagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'doctors',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        full_name: fullName,
+        slug: cleanSlug,
+        specialty,
+        qualification,
+        experience_years: experienceYears,
+        consultation_fee_inr: Number(feeInr.toFixed(2)),
+        service_scope: serviceScope,
+        bio: typeof fields.bio === 'string' ? fields.bio.trim().slice(0, 400) : '',
+        image_url: imageUrl,
+        image_path: imagePath,
+        is_active: parseBooleanInput(fields.isActive, true),
+      },
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    return adminJsonResponse({ ok: true, doctor: serializeDoctorRow(row) }, 201);
+  } catch (err) {
+    if (imagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: imagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminDeleteDoctor(doctorId, env) {
+  if (!UUID_REGEX.test(doctorId)) {
+    return adminErrorResponse('Invalid doctor ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  let existing;
+  try {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `doctors?id=eq.${encodeURIComponent(doctorId)}&select=id,image_path&limit=1`,
+    });
+    existing = Array.isArray(rows) ? rows[0] : null;
+  } catch (err) {
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+  if (!existing) return adminErrorResponse('Doctor not found.', 404);
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `doctors?id=eq.${encodeURIComponent(doctorId)}`,
+      method: 'DELETE',
+    });
+  } catch (err) {
+    if (err.code === '23503') {
+      return adminErrorResponse(
+        'Cannot remove this doctor because consultation or lab bookings reference them.',
+        409
+      );
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+
+  if (existing.image_path) {
+    await deleteImageFromSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      objectPath: existing.image_path,
+    });
+  }
+  return adminJsonResponse({ ok: true, deletedId: doctorId });
+}
+
+async function handleAdminAddDoctorSlots(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const doctorId = typeof parsed.data.doctorId === 'string' ? parsed.data.doctorId.trim() : '';
+  if (!UUID_REGEX.test(doctorId)) {
+    return adminErrorResponse('Please select a valid doctor.', 400);
+  }
+
+  let dateTimes;
+  try {
+    dateTimes = normalizeSlotDatesAndTimes(parsed.data);
+  } catch {
+    return adminErrorResponse('Invalid slot times payload.', 400);
+  }
+  if (!dateTimes.ok) return adminErrorResponse(dateTimes.error, 400);
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `doctor_slots?doctor_id=eq.${encodeURIComponent(doctorId)}&slot_date=eq.${encodeURIComponent(
+      dateTimes.slotDate
+    )}&select=slot_time`,
+  }).catch(() => []);
+  const existingSet = new Set(
+    (Array.isArray(existingRows) ? existingRows : []).map((r) => String(r.slot_time).toLowerCase())
+  );
+  const newTimes = dateTimes.cleanTimes.filter((t) => !existingSet.has(t.toLowerCase()));
+  if (newTimes.length === 0) {
+    return adminErrorResponse('All selected time slots already exist for this doctor on that date.', 409);
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'doctor_slots',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: newTimes.map((slotTime) => ({
+        doctor_id: doctorId,
+        slot_date: dateTimes.slotDate,
+        slot_time: slotTime,
+        is_booked: false,
+      })),
+    });
+    const rows = Array.isArray(inserted) ? inserted : [inserted];
+    return adminJsonResponse(
+      {
+        ok: true,
+        slots: rows.map(serializeDoctorSlotRow),
+        skippedCount: dateTimes.cleanTimes.length - newTimes.length,
+      },
+      201
+    );
+  } catch (err) {
+    return adminErrorResponse(err.message, err.status === 409 || err.code === '23505' ? 409 : err.status || 502);
+  }
+}
+
+async function handleAdminDeleteDoctorSlot(slotId, env) {
+  if (!UUID_REGEX.test(slotId)) return adminErrorResponse('Invalid slot ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `doctor_slots?id=eq.${encodeURIComponent(slotId)}&select=id,is_booked&limit=1`,
+  }).catch(() => []);
+  const slot = Array.isArray(rows) ? rows[0] : null;
+  if (!slot) return adminErrorResponse('Slot not found.', 404);
+  if (slot.is_booked) {
+    return adminErrorResponse('Cannot delete a time slot that is already booked by a patient.', 409);
+  }
+
+  await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `doctor_slots?id=eq.${encodeURIComponent(slotId)}`,
+    method: 'DELETE',
+  });
+  return adminJsonResponse({ ok: true, deletedId: slotId });
+}
+
+async function handleAdminCreateLabTest(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const name = typeof fields.name === 'string' ? fields.name.trim().replace(/\s+/g, ' ') : '';
+  if (name.length < 2 || name.length > 120) {
+    return adminErrorResponse('Lab test name must be between 2 and 120 characters.', 400);
+  }
+
+  const priceInr = Number(fields.priceInr ?? fields.price);
+  if (!Number.isFinite(priceInr) || priceInr <= 0) {
+    return adminErrorResponse('Lab test price must be a positive amount.', 400);
+  }
+  const rawMrp = fields.mrpInr ?? fields.mrp;
+  const mrpInr = rawMrp !== undefined && rawMrp !== '' && rawMrp !== null ? Number(rawMrp) : priceInr;
+  if (!Number.isFinite(mrpInr) || mrpInr < priceInr) {
+    return adminErrorResponse('Lab test MRP must be greater than or equal to the selling price.', 400);
+  }
+
+  const doctorId =
+    typeof fields.doctorId === 'string' && UUID_REGEX.test(fields.doctorId.trim())
+      ? fields.doctorId.trim()
+      : null;
+
+  const baseSlug = slugify(fields.slug || name) || 'lab-test';
+  const cleanSlug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+
+  let imageUrl = isSafeImageUrl(fields.imageUrl)
+    ? fields.imageUrl.trim()
+    : '/images/products/medical-devices.svg';
+  let imagePath = '';
+
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'lab-tests',
+        slugHint: baseSlug,
+        file: imageFile,
+      });
+      imageUrl = uploaded.publicUrl;
+      imagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'lab_tests',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        doctor_id: doctorId,
+        name,
+        slug: cleanSlug,
+        category:
+          typeof fields.category === 'string' && fields.category.trim()
+            ? fields.category.trim().slice(0, 60)
+            : 'Diagnostic Test',
+        sample_type:
+          typeof fields.sampleType === 'string' && fields.sampleType.trim()
+            ? fields.sampleType.trim().slice(0, 60)
+            : 'Blood Sample',
+        price_inr: Number(priceInr.toFixed(2)),
+        mrp_inr: Number(mrpInr.toFixed(2)),
+        report_time:
+          typeof fields.reportTime === 'string' && fields.reportTime.trim()
+            ? fields.reportTime.trim().slice(0, 60)
+            : 'Same Day (6-8 hrs)',
+        preparation:
+          typeof fields.preparation === 'string' && fields.preparation.trim()
+            ? fields.preparation.trim().slice(0, 160)
+            : 'No special preparation required',
+        description: typeof fields.description === 'string' ? fields.description.trim().slice(0, 400) : '',
+        image_url: imageUrl,
+        image_path: imagePath,
+        is_active: parseBooleanInput(fields.isActive, true),
+      },
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    return adminJsonResponse({ ok: true, labTest: serializeLabTestRow(row) }, 201);
+  } catch (err) {
+    if (imagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: imagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminDeleteLabTest(testId, env) {
+  if (!UUID_REGEX.test(testId)) return adminErrorResponse('Invalid lab test ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `lab_tests?id=eq.${encodeURIComponent(testId)}&select=id,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(rows) ? rows[0] : null;
+  if (!existing) return adminErrorResponse('Lab test not found.', 404);
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_tests?id=eq.${encodeURIComponent(testId)}`,
+      method: 'DELETE',
+    });
+  } catch (err) {
+    if (err.code === '23503') {
+      return adminErrorResponse('Cannot delete a lab test that already has patient bookings.', 409);
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+
+  if (existing.image_path) {
+    await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: existing.image_path });
+  }
+  return adminJsonResponse({ ok: true, deletedId: testId });
+}
+
+async function handleAdminAddLabSlots(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const labTestId = typeof parsed.data.labTestId === 'string' ? parsed.data.labTestId.trim() : '';
+  if (!UUID_REGEX.test(labTestId)) {
+    return adminErrorResponse('Please select a valid lab test.', 400);
+  }
+  const doctorId =
+    typeof parsed.data.doctorId === 'string' && UUID_REGEX.test(parsed.data.doctorId.trim())
+      ? parsed.data.doctorId.trim()
+      : null;
+
+  let dateTimes;
+  try {
+    dateTimes = normalizeSlotDatesAndTimes(parsed.data);
+  } catch {
+    return adminErrorResponse('Invalid lab slot times payload.', 400);
+  }
+  if (!dateTimes.ok) return adminErrorResponse(dateTimes.error, 400);
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `lab_test_slots?lab_test_id=eq.${encodeURIComponent(labTestId)}&slot_date=eq.${encodeURIComponent(
+      dateTimes.slotDate
+    )}&select=slot_time`,
+  }).catch(() => []);
+  const existingSet = new Set(
+    (Array.isArray(existingRows) ? existingRows : []).map((r) => String(r.slot_time).toLowerCase())
+  );
+  const newTimes = dateTimes.cleanTimes.filter((t) => !existingSet.has(t.toLowerCase()));
+  if (newTimes.length === 0) {
+    return adminErrorResponse('All selected time slots already exist for this lab test on that date.', 409);
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'lab_test_slots',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: newTimes.map((slotTime) => ({
+        lab_test_id: labTestId,
+        doctor_id: doctorId,
+        slot_date: dateTimes.slotDate,
+        slot_time: slotTime,
+        is_booked: false,
+      })),
+    });
+    const rows = Array.isArray(inserted) ? inserted : [inserted];
+    return adminJsonResponse(
+      {
+        ok: true,
+        slots: rows.map(serializeLabSlotRow),
+        skippedCount: dateTimes.cleanTimes.length - newTimes.length,
+      },
+      201
+    );
+  } catch (err) {
+    return adminErrorResponse(err.message, err.status === 409 || err.code === '23505' ? 409 : err.status || 502);
+  }
+}
+
+async function handleAdminDeleteLabSlot(slotId, env) {
+  if (!UUID_REGEX.test(slotId)) return adminErrorResponse('Invalid lab slot ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `lab_test_slots?id=eq.${encodeURIComponent(slotId)}&select=id,is_booked&limit=1`,
+  }).catch(() => []);
+  const slot = Array.isArray(rows) ? rows[0] : null;
+  if (!slot) return adminErrorResponse('Lab slot not found.', 404);
+  if (slot.is_booked) {
+    return adminErrorResponse('Cannot delete a lab slot that is already booked by a patient.', 409);
+  }
+
+  await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `lab_test_slots?id=eq.${encodeURIComponent(slotId)}`,
+    method: 'DELETE',
+  });
+  return adminJsonResponse({ ok: true, deletedId: slotId });
+}
+
 /**
  * Dispatch `/api/admin/*` API requests with strict session, Turnstile, and CSRF protections.
  */
@@ -835,6 +1402,42 @@ export async function handleAdminApiRequest(request, env) {
   if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
     const productId = pathname.slice('/api/admin/products/'.length);
     return handleAdminDeleteProduct(productId, env);
+  }
+
+  if (pathname === '/api/admin/doctors' && method === 'POST') {
+    return handleAdminCreateDoctor(request, env);
+  }
+
+  if (pathname === '/api/admin/doctors/slots' && method === 'POST') {
+    return handleAdminAddDoctorSlots(request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/doctors/slots/') && method === 'DELETE') {
+    const slotId = pathname.slice('/api/admin/doctors/slots/'.length);
+    return handleAdminDeleteDoctorSlot(slotId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/doctors/') && method === 'DELETE') {
+    const doctorId = pathname.slice('/api/admin/doctors/'.length);
+    return handleAdminDeleteDoctor(doctorId, env);
+  }
+
+  if (pathname === '/api/admin/lab-tests' && method === 'POST') {
+    return handleAdminCreateLabTest(request, env);
+  }
+
+  if (pathname === '/api/admin/lab-tests/slots' && method === 'POST') {
+    return handleAdminAddLabSlots(request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/lab-tests/slots/') && method === 'DELETE') {
+    const slotId = pathname.slice('/api/admin/lab-tests/slots/'.length);
+    return handleAdminDeleteLabSlot(slotId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/lab-tests/') && method === 'DELETE') {
+    const testId = pathname.slice('/api/admin/lab-tests/'.length);
+    return handleAdminDeleteLabTest(testId, env);
   }
 
   return adminErrorResponse('Admin API endpoint not found.', 404);

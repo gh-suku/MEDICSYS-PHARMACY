@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Menu, Search, ShoppingCart, User, X } from 'lucide-react';
-import { STARTER_CATEGORIES } from '../data/catalogDefaults';
 import { navigationLinks } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { BrandLogo } from './BrandLogo';
@@ -13,7 +12,7 @@ import { BrandLogo } from './BrandLogo';
 export function Header({
   cartCount,
   currentUser,
-  categories = STARTER_CATEGORIES,
+  categories = [],
   onOpenSearch,
   onOpenCart,
   onSelectCategory,
@@ -67,7 +66,7 @@ export function Header({
 
   const liveNavLinks = navigationLinks.map((item) => {
     if (item.id !== 'products') return item;
-    const catList = Array.isArray(categories) && categories.length > 0 ? categories : STARTER_CATEGORIES;
+    const catList = Array.isArray(categories) ? categories : [];
     return {
       ...item,
       dropdown: [
@@ -98,7 +97,11 @@ export function Header({
             {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isOpen = openDropdown === item.id;
-              const isActive = pathname === '/' && activeNav === item.id;
+              const isRouteActive =
+                (item.id === 'products' && (pathname === '/products' || pathname.startsWith('/category/') || pathname.startsWith('/product/'))) ||
+                (item.id === 'services' && (pathname === '/doctor-consultancy' || pathname === '/lab-tests' || pathname === '/scan-qr')) ||
+                (pathname === '/' && activeNav === item.id);
+              const isActive = isRouteActive;
 
               return (
                 <div

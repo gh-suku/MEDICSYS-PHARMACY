@@ -84,3 +84,55 @@ export function deleteProductInSupabase(productId) {
     method: 'DELETE',
   });
 }
+
+export function createDoctorInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/doctors', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteDoctorInSupabase(doctorId) {
+  return adminApiRequest(`/api/admin/doctors/${encodeURIComponent(doctorId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addDoctorSlotsInSupabase(payload) {
+  return adminApiRequest('/api/admin/doctors/slots', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function deleteDoctorSlotInSupabase(slotId) {
+  return adminApiRequest(`/api/admin/doctors/slots/${encodeURIComponent(slotId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function createLabTestInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/lab-tests', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteLabTestInSupabase(testId) {
+  return adminApiRequest(`/api/admin/lab-tests/${encodeURIComponent(testId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addLabSlotsInSupabase(payload) {
+  return adminApiRequest('/api/admin/lab-tests/slots', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function deleteLabSlotInSupabase(slotId) {
+  return adminApiRequest(`/api/admin/lab-tests/slots/${encodeURIComponent(slotId)}`, {
+    method: 'DELETE',
+  });
+}

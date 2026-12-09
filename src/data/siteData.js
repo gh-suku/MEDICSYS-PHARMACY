@@ -1,5 +1,3 @@
-import { STARTER_CATEGORIES } from './catalogDefaults';
-
 export const companyInfo = {
   brandName: 'Medicsys Pharmacy',
   domain: 'medicsyspharmacy.in',
@@ -7,6 +5,7 @@ export const companyInfo = {
   tagline: 'Healthy Life. Happier You.',
   secondaryTagline: 'Your Health, Our Priority.',
   supportEmail: 'support@medicsyspharmacy.in',
+  accountEmail: 'account@medicsyspharmacy.in',
   supportHours: '24 x 7',
   address: 'Satanpur, Samastipur, Bihar 848132',
   grievanceOfficer: {
@@ -23,14 +22,20 @@ export const navigationLinks = [
   {
     id: 'products',
     label: 'Products',
-    href: '/#products',
+    href: '/products',
     dropdown: [
-      { label: 'Tablets & Capsules', href: '/#products', categoryId: 'tablets-capsules' },
-      { label: 'Syrups & Suspensions', href: '/#products', categoryId: 'syrups-suspensions' },
-      { label: 'Health Supplements', href: '/#products', categoryId: 'health-supplements' },
-      { label: 'Personal Care', href: '/#products', categoryId: 'personal-care' },
-      { label: 'Healthcare Essentials', href: '/#products', categoryId: 'healthcare-essentials' },
-      { label: 'Medical Devices', href: '/#products', categoryId: 'medical-devices' },
+      { label: 'All Pharmacy Products', href: '/products', routeTo: '/products' },
+    ],
+  },
+  {
+    id: 'services',
+    label: 'Services',
+    href: '/#services',
+    dropdown: [
+      { label: 'Doctor Consultancy', href: '/doctor-consultancy', routeTo: '/doctor-consultancy' },
+      { label: 'Lab Tests', href: '/lab-tests', routeTo: '/lab-tests' },
+      { label: 'Scan QR Verification', href: '/scan-qr', routeTo: '/scan-qr' },
+      { label: 'All Pharmacy Services', href: '/#services' },
     ],
   },
   {
@@ -130,16 +135,7 @@ export const pharmacyServices = [
   },
 ];
 
-export const productCategories = STARTER_CATEGORIES.map((category) => ({
-  id: category.id,
-  slug: category.slug,
-  title: category.name,
-  name: category.name,
-  subtitle: category.subtitle,
-  badge: category.badge,
-  image: category.imageUrl,
-  imageUrl: category.imageUrl,
-}));
+export const productCategories = [];
 
 export const healthTipsList = [
   {
@@ -229,9 +225,12 @@ export const faqItems = [
 
 export const footerColumns = [
   {
-    title: 'Shop & Account',
+    title: 'Shop & Bookings',
     links: [
-      { label: 'Medicines & Categories', href: '/#products' },
+      { label: 'Medicines & Categories', href: '/products' },
+      { label: 'Doctor Consultancy', href: '/doctor-consultancy' },
+      { label: 'Lab Tests', href: '/lab-tests' },
+      { label: 'Scan QR Verification', href: '/scan-qr' },
       { label: 'Login', href: '/login' },
       { label: 'Sign Up', href: '/signup' },
       { label: 'Profile & Account Settings', href: '/account' },

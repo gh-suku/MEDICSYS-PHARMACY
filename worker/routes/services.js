@@ -1,0 +1,1503 @@
+/**
+ * Doctor Consultancy, Lab Tests, Daily Slot Booking, Razorpay Verification,
+ * and QR Delivery / Appointment Completion APIs:
+ * - `GET  /api/consultations`
+ * - `POST /api/consultations/razorpay/order`
+ * - `POST /api/consultations/book`
+ * - `GET  /api/lab-tests`
+ * - `POST /api/lab-tests/razorpay/order`
+ * - `POST /api/lab-tests/book`
+ * - `POST /api/qr/lookup`
+ * - `POST /api/qr/complete`
+ */
+
+import { DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
+import {
+  buildQrScanUrl,
+  createQrVerificationToken,
+  resolvePublicOrigin,
+  verifyQrVerificationToken,
+} from '../lib/qr.js';
+import {
+  createCheckoutIntegrityToken,
+  createRazorpayOrder,
+  fetchRazorpayOrder,
+  resolveRazorpayConfig,
+  verifyCheckoutIntegrityToken,
+  verifyRazorpayPaymentSignature,
+} from '../lib/razorpay.js';
+import {
+  isMissingColumnError,
+  isMissingRelationError,
+  resolveSupabaseConfig,
+  serializeDoctorRow,
+  serializeDoctorSlotRow,
+  serializeLabSlotRow,
+  serializeLabTestRow,
+  supabaseRestRequest,
+} from '../lib/supabase.js';
+import { isValidEmail, normalizeEmail, normalizeFullName, normalizePhone } from '../lib/validation.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function generateBookingNumber(prefix) {
+  return `${prefix}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto
+    .randomUUID()
+    .slice(0, 6)
+    .toUpperCase()}`;
+}
+
+function getTodayIsoDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function requireSupabaseWriteOrError(env) {
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasWriteAccess) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'Booking service storage is not configured on the server yet.',
+        503
+      ),
+    };
+  }
+  return { ok: true, cfg };
+}
+
+function validatePatientDetails(payload) {
+  const cleanName = normalizeFullName(payload.patientName);
+  const cleanPhone = normalizePhone(payload.patientPhone);
+  const cleanEmail = payload.patientEmail ? normalizeEmail(payload.patientEmail) : '';
+
+  if (cleanName.length < 2 || cleanName.length > 100) {
+    return { ok: false, response: errorResponse('Please enter patient full name (2 to 100 characters).', 400) };
+  }
+  if (!cleanPhone) {
+    return { ok: false, response: errorResponse('Please enter a valid 10-digit Indian mobile number.', 400) };
+  }
+  if (cleanEmail && !isValidEmail(cleanEmail)) {
+    return { ok: false, response: errorResponse('Please enter a valid email address or leave it blank.', 400) };
+  }
+
+  let parsedAge = null;
+  if (payload.patientAge !== undefined && payload.patientAge !== null && String(payload.patientAge).trim() !== '') {
+    const n = Number.parseInt(String(payload.patientAge), 10);
+    if (!Number.isInteger(n) || n < 0 || n > 120) {
+      return { ok: false, response: errorResponse('Patient age must be between 0 and 120.', 400) };
+    }
+    parsedAge = n;
+  }
+
+  return {
+    ok: true,
+    cleanName,
+    cleanPhone,
+    cleanEmail,
+    parsedAge,
+    cleanNotes: typeof payload.notes === 'string' ? payload.notes.trim().slice(0, 300) : '',
+  };
+}
+
+/**
+ * Shared Razorpay order initiator for Doctor Consultancy and Lab Test bookings.
+ */
+async function initiateBookingRazorpayOrder({
+  amountInr,
+  prefix,
+  notes,
+  request,
+  env,
+}) {
+  const rzp = resolveRazorpayConfig(env);
+  if (!rzp.configured) {
+    return errorResponse(
+      'Online Razorpay payments are not configured on the server yet. Please choose Pay at Store / Clinic or try again later.',
+      503
+    );
+  }
+
+  const bookingNumber = generateBookingNumber(prefix);
+  const amountPaise = Math.round(Number(amountInr) * 100);
+
+  let rzpOrder;
+  try {
+    rzpOrder = await createRazorpayOrder({
+      keyId: rzp.keyId,
+      keySecret: rzp.keySecret,
+      amountPaise,
+      currency: 'INR',
+      receipt: bookingNumber,
+      notes,
+      request,
+      env,
+    });
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to initiate Razorpay payment.', err.status || 502);
+  }
+
+  const tokenSecret = String(env?.AUTH_SESSION_SECRET || '').trim() || rzp.keySecret;
+  const checkoutToken = await createCheckoutIntegrityToken({
+    razorpayOrderId: rzpOrder.id,
+    amountPaise,
+    orderNumber: bookingNumber,
+    secret: tokenSecret,
+  });
+
+  return jsonResponse(
+    {
+      ok: true,
+      keyId: rzp.keyId,
+      mode: rzp.mode,
+      razorpayOrderId: rzpOrder.id,
+      amount: Number(rzpOrder.amount ?? amountPaise),
+      currency: rzpOrder.currency || 'INR',
+      bookingNumber,
+      checkoutToken,
+      totalInr: Number(amountInr),
+    },
+    201
+  );
+}
+
+/**
+ * Shared Razorpay signature + amount verification for bookings.
+ */
+async function verifyBookingPayment({
+  paymentMethod,
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature,
+  checkoutToken,
+  expectedAmountInr,
+  defaultBookingNumber,
+  request,
+  env,
+}) {
+  if (paymentMethod !== 'razorpay' && paymentMethod !== 'offline') {
+    return {
+      ok: false,
+      response: errorResponse('Please select either Razorpay Online Payment or Offline payment.', 400),
+    };
+  }
+
+  if (paymentMethod === 'offline') {
+    return {
+      ok: true,
+      bookingNumber: defaultBookingNumber,
+      paymentStatus: 'pending',
+      paymentReference: 'OFFLINE-PAY',
+      verifiedRazorpayOrderId: '',
+    };
+  }
+
+  const rzp = resolveRazorpayConfig(env);
+  if (!rzp.configured) {
+    return {
+      ok: false,
+      response: errorResponse('Online Razorpay payments are not configured on the server yet.', 503),
+    };
+  }
+
+  const cleanOrderId = typeof razorpayOrderId === 'string' ? razorpayOrderId.trim() : '';
+  const cleanPaymentId = typeof razorpayPaymentId === 'string' ? razorpayPaymentId.trim() : '';
+  const cleanSignature = typeof razorpaySignature === 'string' ? razorpaySignature.trim() : '';
+
+  if (!cleanOrderId || !cleanPaymentId || !cleanSignature) {
+    return {
+      ok: false,
+      response: errorResponse('Please complete the Razorpay payment before confirming your booking.', 400),
+    };
+  }
+
+  const sigValid = await verifyRazorpayPaymentSignature({
+    orderId: cleanOrderId,
+    paymentId: cleanPaymentId,
+    signature: cleanSignature,
+    keySecret: rzp.keySecret,
+  });
+  if (!sigValid) {
+    return {
+      ok: false,
+      response: errorResponse('Razorpay payment signature verification failed.', 400),
+    };
+  }
+
+  const amountPaise = Math.round(Number(expectedAmountInr) * 100);
+  let bookingNumber = defaultBookingNumber;
+
+  if (typeof checkoutToken === 'string' && checkoutToken.trim()) {
+    const tokenSecret = String(env?.AUTH_SESSION_SECRET || '').trim() || rzp.keySecret;
+    const tokenCheck = await verifyCheckoutIntegrityToken({
+      token: checkoutToken,
+      razorpayOrderId: cleanOrderId,
+      amountPaise,
+      secret: tokenSecret,
+    });
+    if (!tokenCheck.ok) {
+      return { ok: false, response: errorResponse(tokenCheck.error, 400) };
+    }
+    bookingNumber = tokenCheck.orderNumber;
+  } else {
+    let rzpOrder;
+    try {
+      rzpOrder = await fetchRazorpayOrder({
+        keyId: rzp.keyId,
+        keySecret: rzp.keySecret,
+        razorpayOrderId: cleanOrderId,
+        request,
+        env,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        response: errorResponse(err.message || 'Unable to verify Razorpay order amount.', err.status || 502),
+      };
+    }
+
+    if (
+      Number(rzpOrder.amount) !== amountPaise ||
+      String(rzpOrder.currency || '').toUpperCase() !== 'INR'
+    ) {
+      return {
+        ok: false,
+        response: errorResponse('Razorpay order amount does not match booking fee.', 400),
+      };
+    }
+    if (rzpOrder.receipt && /^[A-Za-z0-9-]+$/.test(String(rzpOrder.receipt))) {
+      bookingNumber = String(rzpOrder.receipt);
+    }
+  }
+
+  return {
+    ok: true,
+    bookingNumber,
+    paymentStatus: 'paid',
+    paymentReference: cleanPaymentId,
+    verifiedRazorpayOrderId: cleanOrderId,
+  };
+}
+
+async function handleGetConsultations(env) {
+  const cfg = resolveSupabaseConfig(env);
+  const rzp = resolveRazorpayConfig(env);
+  const basePayment = {
+    razorpayConfigured: rzp.configured,
+    razorpayMode: rzp.mode,
+  };
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      tablesReady: false,
+      paymentConfig: basePayment,
+      doctors: [],
+      slots: [],
+    });
+  }
+
+  try {
+    const today = getTodayIsoDate();
+    const [doctorRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.asc',
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
+          today
+        )}&order=slot_date.asc,slot_time.asc`,
+      }),
+    ]);
+
+    const doctors = (Array.isArray(doctorRows) ? doctorRows : [])
+      .map(serializeDoctorRow)
+      .filter((d) => d.serviceScope === 'consultation' || d.serviceScope === 'both');
+    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeDoctorSlotRow);
+
+    return jsonResponse({
+      ok: true,
+      tablesReady: true,
+      paymentConfig: basePayment,
+      doctors,
+      slots,
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return jsonResponse({
+        ok: true,
+        tablesReady: false,
+        paymentConfig: basePayment,
+        doctors: [],
+        slots: [],
+      });
+    }
+    return errorResponse(err.message || 'Unable to load doctor consultations.', 502);
+  }
+}
+
+async function validateConsultationBookingInput(payload, env) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck;
+  const { cfg } = writeCheck;
+
+  const doctorId = typeof payload.doctorId === 'string' ? payload.doctorId.trim() : '';
+  const slotId = typeof payload.slotId === 'string' ? payload.slotId.trim() : '';
+  const consultationMode = payload.consultationMode === 'online' ? 'online' : 'clinic';
+
+  if (!UUID_REGEX.test(doctorId) || !UUID_REGEX.test(slotId)) {
+    return {
+      ok: false,
+      response: errorResponse('Please select a valid doctor and available time slot.', 400),
+    };
+  }
+
+  const patient = validatePatientDetails(payload);
+  if (!patient.ok) return patient;
+
+  let doctorRows;
+  let slotRows;
+  try {
+    [doctorRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctors?id=eq.${encodeURIComponent(doctorId)}&is_active=eq.true&limit=1`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctor_slots?id=eq.${encodeURIComponent(slotId)}&doctor_id=eq.${encodeURIComponent(
+          doctorId
+        )}&limit=1`,
+      }),
+    ]);
+  } catch (err) {
+    return {
+      ok: false,
+      response: errorResponse(
+        isMissingRelationError(err)
+          ? 'Doctor consultation database tables are not initialized yet.'
+          : err.message,
+        isMissingRelationError(err) ? 503 : 502
+      ),
+    };
+  }
+
+  const doctorRow = Array.isArray(doctorRows) ? doctorRows[0] : null;
+  if (!doctorRow) {
+    return { ok: false, response: errorResponse('Selected doctor is unavailable.', 404) };
+  }
+
+  const slotRow = Array.isArray(slotRows) ? slotRows[0] : null;
+  if (!slotRow) {
+    return { ok: false, response: errorResponse('Selected time slot does not exist.', 404) };
+  }
+  if (slotRow.is_booked) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'This time slot is already booked by another patient. Please select a different slot.',
+        409
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    cfg,
+    doctor: serializeDoctorRow(doctorRow),
+    slot: serializeDoctorSlotRow(slotRow),
+    consultationMode,
+    patient,
+  };
+}
+
+async function handleConsultationRazorpayOrder(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateConsultationBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  return initiateBookingRazorpayOrder({
+    amountInr: check.doctor.consultationFeeInr,
+    prefix: 'DOC',
+    notes: {
+      service: 'Doctor Consultancy',
+      doctor: check.doctor.fullName,
+      slot_date: check.slot.slotDate,
+      slot_time: check.slot.slotTime,
+      patient_phone: check.patient.cleanPhone,
+    },
+    request,
+    env,
+  });
+}
+
+async function handleBookConsultation(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateConsultationBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  const { cfg, doctor, slot, consultationMode, patient } = check;
+  const paymentCheck = await verifyBookingPayment({
+    paymentMethod: parsed.data.paymentMethod,
+    razorpayOrderId: parsed.data.razorpayOrderId,
+    razorpayPaymentId: parsed.data.razorpayPaymentId,
+    razorpaySignature: parsed.data.razorpaySignature,
+    checkoutToken: parsed.data.checkoutToken,
+    expectedAmountInr: doctor.consultationFeeInr,
+    defaultBookingNumber: generateBookingNumber('DOC'),
+    request,
+    env,
+  });
+  if (!paymentCheck.ok) return paymentCheck.response;
+
+  const nowIso = new Date().toISOString();
+  // Atomic single-booking slot lock: only succeeds if is_booked is still false
+  let claimedSlots;
+  try {
+    claimedSlots = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `doctor_slots?id=eq.${encodeURIComponent(slot.id)}&doctor_id=eq.${encodeURIComponent(
+        doctor.id
+      )}&is_booked=eq.false`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        is_booked: true,
+        booked_at: nowIso,
+      },
+    });
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to reserve selected time slot.', 502);
+  }
+
+  if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    return errorResponse(
+      'This time slot was just booked by another patient. Please select another available time slot.',
+      409
+    );
+  }
+
+  const bookingNumber = paymentCheck.bookingNumber;
+  const qrToken = await createQrVerificationToken({
+    kind: 'doctor',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    env,
+  });
+  const qrVerifyUrl = buildQrScanUrl({
+    origin: resolvePublicOrigin(request),
+    kind: 'doctor',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    token: qrToken,
+  });
+
+  let createdBooking;
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'doctor_bookings',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        booking_number: bookingNumber,
+        doctor_id: doctor.id,
+        slot_id: slot.id,
+        patient_name: patient.cleanName,
+        patient_phone: patient.cleanPhone,
+        patient_email: patient.cleanEmail,
+        patient_age: patient.parsedAge,
+        consultation_mode: consultationMode,
+        notes: patient.cleanNotes,
+        fee_inr: doctor.consultationFeeInr,
+        payment_method: parsed.data.paymentMethod,
+        payment_status: paymentCheck.paymentStatus,
+        payment_reference: paymentCheck.paymentReference,
+        razorpay_order_id: paymentCheck.verifiedRazorpayOrderId,
+        qr_token: qrToken,
+        booking_status: 'confirmed',
+      },
+    });
+    createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
+  } catch (err) {
+    // Roll back slot lock if booking insertion failed
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `doctor_slots?id=eq.${encodeURIComponent(slot.id)}`,
+      method: 'PATCH',
+      body: { is_booked: false, booked_at: null },
+    }).catch(() => {});
+    const status = err.code === '23505' ? 409 : 502;
+    return errorResponse(
+      err.code === '23505'
+        ? 'This time slot was just booked by another patient.'
+        : err.message || 'Unable to confirm doctor consultation.',
+      status
+    );
+  }
+
+  let emailNotification = { attempted: false, sent: false };
+  if (parsed.data.paymentMethod === 'razorpay' && patient.cleanEmail) {
+    const mailRes = await sendPaymentInvoiceEmail({
+      toEmail: patient.cleanEmail,
+      toName: patient.cleanName,
+      customerPhone: patient.cleanPhone,
+      invoiceType: 'Doctor Consultancy',
+      referenceNumber: bookingNumber,
+      razorpayPaymentId: paymentCheck.paymentReference,
+      razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+      items: [
+        {
+          name: `Doctor Consultation — ${doctor.fullName}`,
+          subtitle: `${doctor.specialty} (${doctor.qualification}) • ${slot.slotDate} at ${slot.slotTime}`,
+          quantity: 1,
+          unitPriceInr: doctor.consultationFeeInr,
+          lineTotalInr: doctor.consultationFeeInr,
+        },
+      ],
+      subtotalInr: doctor.consultationFeeInr,
+      extraFeeLabel: consultationMode === 'online' ? 'Video / Phone Consultation' : 'In-Clinic Visit',
+      extraFeeInr: 0,
+      totalInr: doctor.consultationFeeInr,
+      fulfillmentSummary: `${doctor.fullName} (${doctor.specialty}) on ${slot.slotDate} • ${slot.slotTime}`,
+      qrVerifyUrl,
+      qrToken,
+      createdAt: nowIso,
+      env,
+    });
+    emailNotification = mailRes.ok
+      ? { attempted: true, sent: true, fromEmail: mailRes.fromEmail, filename: mailRes.filename }
+      : { attempted: true, sent: false, error: mailRes.error };
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      emailNotification,
+      booking: {
+        id: createdBooking?.id || '',
+        bookingNumber,
+        doctorId: doctor.id,
+        doctorName: doctor.fullName,
+        doctorSpecialty: doctor.specialty,
+        slotId: slot.id,
+        slotDate: slot.slotDate,
+        slotTime: slot.slotTime,
+        patientName: patient.cleanName,
+        patientPhone: patient.cleanPhone,
+        patientEmail: patient.cleanEmail,
+        consultationMode,
+        feeInr: doctor.consultationFeeInr,
+        paymentMethod: parsed.data.paymentMethod,
+        paymentStatus: paymentCheck.paymentStatus,
+        paymentReference: paymentCheck.paymentReference,
+        razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+        bookingStatus: 'confirmed',
+        qrToken,
+        qrVerifyUrl,
+        createdAt: createdBooking?.created_at || nowIso,
+      },
+    },
+    201
+  );
+}
+
+async function handleGetLabTests(env) {
+  const cfg = resolveSupabaseConfig(env);
+  const rzp = resolveRazorpayConfig(env);
+  const basePayment = {
+    razorpayConfigured: rzp.configured,
+    razorpayMode: rzp.mode,
+  };
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      tablesReady: false,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      labTests: [],
+      slots: [],
+      doctors: [],
+    });
+  }
+
+  try {
+    const today = getTodayIsoDate();
+    const [testRows, slotRows, doctorRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
+          today
+        )}&order=slot_date.asc,slot_time.asc`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
+      }).catch(() => []),
+    ]);
+
+    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
+    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+    const labTests = (Array.isArray(testRows) ? testRows : []).map((row) =>
+      serializeLabTestRow(row, doctorMap)
+    );
+    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeLabSlotRow);
+
+    return jsonResponse({
+      ok: true,
+      tablesReady: true,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      labTests,
+      slots,
+      doctors,
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return jsonResponse({
+        ok: true,
+        tablesReady: false,
+        deliveryConfig: DELIVERY_CONFIG,
+        paymentConfig: basePayment,
+        labTests: [],
+        slots: [],
+        doctors: [],
+      });
+    }
+    return errorResponse(err.message || 'Unable to load lab tests.', 502);
+  }
+}
+
+async function validateLabTestBookingInput(payload, env) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck;
+  const { cfg } = writeCheck;
+
+  const labTestId = typeof payload.labTestId === 'string' ? payload.labTestId.trim() : '';
+  const slotId = typeof payload.slotId === 'string' ? payload.slotId.trim() : '';
+  const collectionMode = payload.collectionMode === 'home_collection' ? 'home_collection' : 'lab_visit';
+
+  if (!UUID_REGEX.test(labTestId) || !UUID_REGEX.test(slotId)) {
+    return {
+      ok: false,
+      response: errorResponse('Please select a valid lab test and available time slot.', 400),
+    };
+  }
+
+  const patient = validatePatientDetails(payload);
+  if (!patient.ok) return patient;
+
+  let validatedVillage = DELIVERY_CONFIG.allowedVillage;
+  let validatedAddress = `Medicsys Diagnostic Counter — ${DELIVERY_CONFIG.storeAddress}`;
+  let validatedDistanceKm = 0;
+  let collectionFeeInr = 0;
+
+  if (collectionMode === 'home_collection') {
+    const cleanVillage = normalizeFullName(payload.villageName);
+    if (cleanVillage.toLowerCase() !== DELIVERY_CONFIG.allowedVillage.toLowerCase()) {
+      return {
+        ok: false,
+        response: errorResponse(
+          `Home sample collection is available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose Lab Visit for other areas.`,
+          400
+        ),
+      };
+    }
+    const cleanAddress = typeof payload.addressLine === 'string' ? payload.addressLine.trim().slice(0, 220) : '';
+    if (cleanAddress.length < 5) {
+      return {
+        ok: false,
+        response: errorResponse('Please enter your complete address in Satanpur for sample collection.', 400),
+      };
+    }
+    const numericDistance = Number(payload.distanceKm);
+    if (!Number.isFinite(numericDistance) || numericDistance <= 0 || numericDistance > DELIVERY_CONFIG.maxDistanceKm) {
+      return {
+        ok: false,
+        response: errorResponse(
+          `Home sample collection distance must be between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km in Satanpur.`,
+          400
+        ),
+      };
+    }
+    validatedAddress = cleanAddress;
+    validatedDistanceKm = Math.round(numericDistance * 100) / 100;
+    collectionFeeInr = Math.round(validatedDistanceKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
+  }
+
+  let testRows;
+  let slotRows;
+  try {
+    [testRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_tests?id=eq.${encodeURIComponent(labTestId)}&is_active=eq.true&limit=1`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_test_slots?id=eq.${encodeURIComponent(slotId)}&lab_test_id=eq.${encodeURIComponent(
+          labTestId
+        )}&limit=1`,
+      }),
+    ]);
+  } catch (err) {
+    return {
+      ok: false,
+      response: errorResponse(
+        isMissingRelationError(err) ? 'Lab test database tables are not initialized yet.' : err.message,
+        isMissingRelationError(err) ? 503 : 502
+      ),
+    };
+  }
+
+  const testRow = Array.isArray(testRows) ? testRows[0] : null;
+  if (!testRow) {
+    return { ok: false, response: errorResponse('Selected lab test is unavailable.', 404) };
+  }
+  const slotRow = Array.isArray(slotRows) ? slotRows[0] : null;
+  if (!slotRow) {
+    return { ok: false, response: errorResponse('Selected lab time slot does not exist.', 404) };
+  }
+  if (slotRow.is_booked) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'This lab test time slot is already booked by another patient. Please pick another slot.',
+        409
+      ),
+    };
+  }
+
+  const labTest = serializeLabTestRow(testRow);
+  const slot = serializeLabSlotRow(slotRow);
+  const totalInr = Math.round((labTest.priceInr + collectionFeeInr) * 100) / 100;
+
+  return {
+    ok: true,
+    cfg,
+    labTest,
+    slot,
+    collectionMode,
+    validatedVillage,
+    validatedAddress,
+    validatedDistanceKm,
+    collectionFeeInr,
+    totalInr,
+    patient,
+  };
+}
+
+async function handleLabTestRazorpayOrder(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateLabTestBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  return initiateBookingRazorpayOrder({
+    amountInr: check.totalInr,
+    prefix: 'LAB',
+    notes: {
+      service: 'Lab Test',
+      lab_test: check.labTest.name,
+      slot_date: check.slot.slotDate,
+      slot_time: check.slot.slotTime,
+      patient_phone: check.patient.cleanPhone,
+    },
+    request,
+    env,
+  });
+}
+
+async function handleBookLabTest(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateLabTestBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  const {
+    cfg,
+    labTest,
+    slot,
+    collectionMode,
+    validatedVillage,
+    validatedAddress,
+    validatedDistanceKm,
+    collectionFeeInr,
+    totalInr,
+    patient,
+  } = check;
+
+  const paymentCheck = await verifyBookingPayment({
+    paymentMethod: parsed.data.paymentMethod,
+    razorpayOrderId: parsed.data.razorpayOrderId,
+    razorpayPaymentId: parsed.data.razorpayPaymentId,
+    razorpaySignature: parsed.data.razorpaySignature,
+    checkoutToken: parsed.data.checkoutToken,
+    expectedAmountInr: totalInr,
+    defaultBookingNumber: generateBookingNumber('LAB'),
+    request,
+    env,
+  });
+  if (!paymentCheck.ok) return paymentCheck.response;
+
+  const nowIso = new Date().toISOString();
+  let claimedSlots;
+  try {
+    claimedSlots = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_test_slots?id=eq.${encodeURIComponent(slot.id)}&lab_test_id=eq.${encodeURIComponent(
+        labTest.id
+      )}&is_booked=eq.false`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        is_booked: true,
+        booked_at: nowIso,
+      },
+    });
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to reserve lab test slot.', 502);
+  }
+
+  if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    return errorResponse(
+      'This lab test time slot was just booked by another patient. Please pick another available time slot.',
+      409
+    );
+  }
+
+  const bookingNumber = paymentCheck.bookingNumber;
+  const qrToken = await createQrVerificationToken({
+    kind: 'lab_test',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    env,
+  });
+  const qrVerifyUrl = buildQrScanUrl({
+    origin: resolvePublicOrigin(request),
+    kind: 'lab_test',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    token: qrToken,
+  });
+
+  const doctorId = slot.doctorId || labTest.doctorId || null;
+  let createdBooking;
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'lab_test_bookings',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        booking_number: bookingNumber,
+        lab_test_id: labTest.id,
+        slot_id: slot.id,
+        doctor_id: doctorId,
+        patient_name: patient.cleanName,
+        patient_phone: patient.cleanPhone,
+        patient_email: patient.cleanEmail,
+        patient_age: patient.parsedAge,
+        collection_mode: collectionMode,
+        village_name: validatedVillage,
+        address_line: validatedAddress,
+        distance_km: validatedDistanceKm,
+        test_fee_inr: labTest.priceInr,
+        collection_fee_inr: collectionFeeInr,
+        total_inr: totalInr,
+        notes: patient.cleanNotes,
+        payment_method: parsed.data.paymentMethod,
+        payment_status: paymentCheck.paymentStatus,
+        payment_reference: paymentCheck.paymentReference,
+        razorpay_order_id: paymentCheck.verifiedRazorpayOrderId,
+        qr_token: qrToken,
+        booking_status: 'confirmed',
+      },
+    });
+    createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
+  } catch (err) {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_test_slots?id=eq.${encodeURIComponent(slot.id)}`,
+      method: 'PATCH',
+      body: { is_booked: false, booked_at: null },
+    }).catch(() => {});
+    const status = err.code === '23505' ? 409 : 502;
+    return errorResponse(
+      err.code === '23505'
+        ? 'This lab test slot was just booked by another patient.'
+        : err.message || 'Unable to confirm lab test booking.',
+      status
+    );
+  }
+
+  let emailNotification = { attempted: false, sent: false };
+  if (parsed.data.paymentMethod === 'razorpay' && patient.cleanEmail) {
+    const mailRes = await sendPaymentInvoiceEmail({
+      toEmail: patient.cleanEmail,
+      toName: patient.cleanName,
+      customerPhone: patient.cleanPhone,
+      invoiceType: 'Lab Test Booking',
+      referenceNumber: bookingNumber,
+      razorpayPaymentId: paymentCheck.paymentReference,
+      razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+      items: [
+        {
+          name: labTest.name,
+          subtitle: `${labTest.sampleType} • ${slot.slotDate} at ${slot.slotTime}`,
+          quantity: 1,
+          unitPriceInr: labTest.priceInr,
+          lineTotalInr: labTest.priceInr,
+        },
+      ],
+      subtotalInr: labTest.priceInr,
+      extraFeeLabel:
+        collectionMode === 'home_collection'
+          ? `Home Sample Collection (${validatedDistanceKm} km)`
+          : 'Walk-in Lab Visit',
+      extraFeeInr: collectionFeeInr,
+      totalInr,
+      fulfillmentSummary: `${labTest.name} on ${slot.slotDate} (${slot.slotTime}) — ${validatedAddress}`,
+      qrVerifyUrl,
+      qrToken,
+      createdAt: nowIso,
+      env,
+    });
+    emailNotification = mailRes.ok
+      ? { attempted: true, sent: true, fromEmail: mailRes.fromEmail, filename: mailRes.filename }
+      : { attempted: true, sent: false, error: mailRes.error };
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      emailNotification,
+      booking: {
+        id: createdBooking?.id || '',
+        bookingNumber,
+        labTestId: labTest.id,
+        labTestName: labTest.name,
+        sampleType: labTest.sampleType,
+        slotId: slot.id,
+        slotDate: slot.slotDate,
+        slotTime: slot.slotTime,
+        patientName: patient.cleanName,
+        patientPhone: patient.cleanPhone,
+        patientEmail: patient.cleanEmail,
+        collectionMode,
+        addressLine: validatedAddress,
+        distanceKm: validatedDistanceKm,
+        testFeeInr: labTest.priceInr,
+        collectionFeeInr,
+        totalInr,
+        paymentMethod: parsed.data.paymentMethod,
+        paymentStatus: paymentCheck.paymentStatus,
+        paymentReference: paymentCheck.paymentReference,
+        razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+        bookingStatus: 'confirmed',
+        qrToken,
+        qrVerifyUrl,
+        createdAt: createdBooking?.created_at || nowIso,
+      },
+    },
+    201
+  );
+}
+
+function inferQrRecordType(rawType, refNumber) {
+  if (rawType === 'order' || rawType === 'doctor' || rawType === 'lab_test') {
+    return rawType;
+  }
+  const upper = String(refNumber || '').trim().toUpperCase();
+  if (upper.startsWith('DOC-')) return 'doctor';
+  if (upper.startsWith('LAB-')) return 'lab_test';
+  return 'order';
+}
+
+function normalizeVerifyName(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck;
+  const { cfg } = writeCheck;
+
+  const cleanRef = String(refNumber || '').trim().toUpperCase();
+  const cleanName = normalizeVerifyName(name);
+  if (!cleanRef || cleanName.length < 2) {
+    return {
+      ok: false,
+      response: errorResponse('Please enter both Name and Order / Booking ID.', 400),
+    };
+  }
+
+  const kind = inferQrRecordType(type, cleanRef);
+  const origin = resolvePublicOrigin(request);
+
+  if (kind === 'order') {
+    let rows;
+    try {
+      rows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `orders?order_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        response: errorResponse(err.message || 'Unable to look up order.', 502),
+      };
+    }
+
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row || normalizeVerifyName(row.customer_name) !== cleanName) {
+      return {
+        ok: false,
+        response: errorResponse('No matching delivery order found for that Name and Order ID.', 404),
+      };
+    }
+
+    if (row.fulfillment_type !== 'delivery') {
+      return {
+        ok: false,
+        response: errorResponse(
+          'This order is marked as Store Pickup. QR verification is only required for Home Delivery orders.',
+          400
+        ),
+      };
+    }
+
+    if (token) {
+      const tokenOk = await verifyQrVerificationToken({
+        providedToken: token,
+        storedToken: row.qr_token || '',
+        kind: 'order',
+        refNumber: row.order_number,
+        customerName: row.customer_name,
+        env,
+      });
+      if (!tokenOk) {
+        return { ok: false, response: errorResponse('QR verification token mismatch.', 403) };
+      }
+    }
+
+    const itemRows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `order_items?order_id=eq.${encodeURIComponent(row.id)}&select=product_name,quantity,line_total_inr`,
+    }).catch(() => []);
+
+    const expectedToken =
+      row.qr_token ||
+      (await createQrVerificationToken({
+        kind: 'order',
+        refNumber: row.order_number,
+        customerName: row.customer_name,
+        env,
+      }));
+
+    return {
+      ok: true,
+      cfg,
+      kind,
+      row,
+      record: {
+        type: 'order',
+        typeLabel: 'Home Delivery Order',
+        id: row.id,
+        refNumber: row.order_number,
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone,
+        status: row.order_status,
+        isDone: row.order_status === 'completed',
+        paymentMethod: row.payment_method,
+        paymentStatus: row.payment_status,
+        totalInr: Number(row.total_inr ?? 0),
+        summary: `${row.address_line} (${row.distance_km} km)`,
+        items: (Array.isArray(itemRows) ? itemRows : []).map((it) => ({
+          name: it.product_name,
+          quantity: it.quantity,
+          lineTotalInr: Number(it.line_total_inr ?? 0),
+        })),
+        qrToken: expectedToken,
+        qrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'order',
+          refNumber: row.order_number,
+          customerName: row.customer_name,
+          token: expectedToken,
+        }),
+        verifiedAt: row.delivery_verified_at || null,
+        createdAt: row.created_at,
+      },
+    };
+  }
+
+  if (kind === 'doctor') {
+    let rows;
+    try {
+      rows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctor_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        response: errorResponse(err.message || 'Unable to look up consultation booking.', 502),
+      };
+    }
+
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row || normalizeVerifyName(row.patient_name) !== cleanName) {
+      return {
+        ok: false,
+        response: errorResponse('No matching doctor consultation found for that Name and Booking ID.', 404),
+      };
+    }
+
+    if (token) {
+      const tokenOk = await verifyQrVerificationToken({
+        providedToken: token,
+        storedToken: row.qr_token || '',
+        kind: 'doctor',
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        env,
+      });
+      if (!tokenOk) {
+        return { ok: false, response: errorResponse('QR verification token mismatch.', 403) };
+      }
+    }
+
+    const [docRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctors?id=eq.${encodeURIComponent(row.doctor_id)}&select=full_name,specialty&limit=1`,
+      }).catch(() => []),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctor_slots?id=eq.${encodeURIComponent(row.slot_id)}&select=slot_date,slot_time&limit=1`,
+      }).catch(() => []),
+    ]);
+    const doc = Array.isArray(docRows) ? docRows[0] : null;
+    const slot = Array.isArray(slotRows) ? slotRows[0] : null;
+    const expectedToken =
+      row.qr_token ||
+      (await createQrVerificationToken({
+        kind: 'doctor',
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        env,
+      }));
+
+    return {
+      ok: true,
+      cfg,
+      kind,
+      row,
+      record: {
+        type: 'doctor',
+        typeLabel: 'Doctor Consultancy',
+        id: row.id,
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        customerPhone: row.patient_phone,
+        status: row.booking_status,
+        isDone: row.booking_status === 'completed',
+        paymentMethod: row.payment_method,
+        paymentStatus: row.payment_status,
+        totalInr: Number(row.fee_inr ?? 0),
+        summary: `${doc?.full_name || 'Specialist Doctor'}${
+          doc?.specialty ? ` (${doc.specialty})` : ''
+        } — ${slot?.slot_date || ''} ${slot?.slot_time || ''}`.trim(),
+        slotDate: slot?.slot_date || '',
+        slotTime: slot?.slot_time || '',
+        qrToken: expectedToken,
+        qrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'doctor',
+          refNumber: row.booking_number,
+          customerName: row.patient_name,
+          token: expectedToken,
+        }),
+        verifiedAt: row.verified_at || null,
+        createdAt: row.created_at,
+      },
+    };
+  }
+
+  // kind === 'lab_test'
+  let rows;
+  try {
+    rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_test_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      response: errorResponse(err.message || 'Unable to look up lab test booking.', 502),
+    };
+  }
+
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row || normalizeVerifyName(row.patient_name) !== cleanName) {
+    return {
+      ok: false,
+      response: errorResponse('No matching lab test booking found for that Name and Booking ID.', 404),
+    };
+  }
+
+  if (token) {
+    const tokenOk = await verifyQrVerificationToken({
+      providedToken: token,
+      storedToken: row.qr_token || '',
+      kind: 'lab_test',
+      refNumber: row.booking_number,
+      customerName: row.patient_name,
+      env,
+    });
+    if (!tokenOk) {
+      return { ok: false, response: errorResponse('QR verification token mismatch.', 403) };
+    }
+  }
+
+  const [testRows, slotRows] = await Promise.all([
+    supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_tests?id=eq.${encodeURIComponent(row.lab_test_id)}&select=name,sample_type&limit=1`,
+    }).catch(() => []),
+    supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_test_slots?id=eq.${encodeURIComponent(row.slot_id)}&select=slot_date,slot_time&limit=1`,
+    }).catch(() => []),
+  ]);
+  const test = Array.isArray(testRows) ? testRows[0] : null;
+  const slot = Array.isArray(slotRows) ? slotRows[0] : null;
+  const expectedToken =
+    row.qr_token ||
+    (await createQrVerificationToken({
+      kind: 'lab_test',
+      refNumber: row.booking_number,
+      customerName: row.patient_name,
+      env,
+    }));
+
+  return {
+    ok: true,
+    cfg,
+    kind,
+    row,
+    record: {
+      type: 'lab_test',
+      typeLabel: 'Lab Test Booking',
+      id: row.id,
+      refNumber: row.booking_number,
+      customerName: row.patient_name,
+      customerPhone: row.patient_phone,
+      status: row.booking_status,
+      isDone: row.booking_status === 'completed',
+      paymentMethod: row.payment_method,
+      paymentStatus: row.payment_status,
+      totalInr: Number(row.total_inr ?? 0),
+      summary: `${test?.name || 'Lab Test'} — ${slot?.slot_date || ''} ${slot?.slot_time || ''} (${
+        row.collection_mode === 'home_collection' ? 'Home Sample Collection' : 'Lab Visit'
+      })`.trim(),
+      slotDate: slot?.slot_date || '',
+      slotTime: slot?.slot_time || '',
+      qrToken: expectedToken,
+      qrVerifyUrl: buildQrScanUrl({
+        origin,
+        kind: 'lab_test',
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        token: expectedToken,
+      }),
+      verifiedAt: row.verified_at || null,
+      createdAt: row.created_at,
+    },
+  };
+}
+
+async function handleQrLookup(request, env) {
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const resolved = await resolveQrRecord({
+    type: parsed.data.type,
+    refNumber: parsed.data.refNumber || parsed.data.orderId || parsed.data.id,
+    name: parsed.data.name || parsed.data.customerName,
+    token: parsed.data.token || '',
+    request,
+    env,
+  });
+  if (!resolved.ok) return resolved.response;
+
+  return jsonResponse({
+    ok: true,
+    record: resolved.record,
+  });
+}
+
+async function handleQrComplete(request, env) {
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const resolved = await resolveQrRecord({
+    type: parsed.data.type,
+    refNumber: parsed.data.refNumber || parsed.data.orderId || parsed.data.id,
+    name: parsed.data.name || parsed.data.customerName,
+    token: parsed.data.token || '',
+    request,
+    env,
+  });
+  if (!resolved.ok) return resolved.response;
+
+  const { cfg, kind, row, record } = resolved;
+  if (record.isDone) {
+    return jsonResponse({
+      ok: true,
+      alreadyCompleted: true,
+      record,
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (kind === 'order') {
+    try {
+      await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+        method: 'PATCH',
+        body: {
+          order_status: 'completed',
+          delivery_verified_at: nowIso,
+        },
+      });
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+          method: 'PATCH',
+          body: { order_status: 'completed' },
+        });
+      } else {
+        return errorResponse(err.message || 'Unable to mark order delivery as done.', 502);
+      }
+    }
+  } else if (kind === 'doctor') {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
+      method: 'PATCH',
+      body: {
+        booking_status: 'completed',
+        verified_at: nowIso,
+      },
+    });
+  } else {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
+      method: 'PATCH',
+      body: {
+        booking_status: 'completed',
+        verified_at: nowIso,
+      },
+    });
+  }
+
+  return jsonResponse({
+    ok: true,
+    alreadyCompleted: false,
+    record: {
+      ...record,
+      status: 'completed',
+      isDone: true,
+      verifiedAt: nowIso,
+    },
+  });
+}
+
+/**
+ * Dispatch Doctor Consultancy, Lab Tests, and QR Verification API routes.
+ */
+export async function handleServicesAndQrApi(request, env) {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  const method = request.method.toUpperCase();
+
+  if (pathname === '/api/consultations' && method === 'GET') {
+    return handleGetConsultations(env);
+  }
+  if (pathname === '/api/consultations/razorpay/order' && method === 'POST') {
+    return handleConsultationRazorpayOrder(request, env);
+  }
+  if (pathname === '/api/consultations/book' && method === 'POST') {
+    return handleBookConsultation(request, env);
+  }
+
+  if (pathname === '/api/lab-tests' && method === 'GET') {
+    return handleGetLabTests(env);
+  }
+  if (pathname === '/api/lab-tests/razorpay/order' && method === 'POST') {
+    return handleLabTestRazorpayOrder(request, env);
+  }
+  if (pathname === '/api/lab-tests/book' && method === 'POST') {
+    return handleBookLabTest(request, env);
+  }
+
+  if (pathname === '/api/qr/lookup' && method === 'POST') {
+    return handleQrLookup(request, env);
+  }
+  if (pathname === '/api/qr/complete' && method === 'POST') {
+    return handleQrComplete(request, env);
+  }
+
+  return null;
+}

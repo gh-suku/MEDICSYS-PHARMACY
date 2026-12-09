@@ -2,28 +2,40 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 
 const RouterContext = createContext({
   pathname: '/',
+  search: '',
   navigate: () => {},
 });
 
 function normalizePath(path) {
   if (!path) return '/';
-  const [clean] = path.split('#');
+  const [clean] = path.split(/[?#]/);
   if (!clean || clean === '/') return '/';
   return clean.endsWith('/') ? clean.slice(0, -1) : clean;
 }
 
+function extractSearch(path) {
+  if (!path) return '';
+  const withoutHash = path.split('#')[0];
+  const qIdx = withoutHash.indexOf('?');
+  return qIdx >= 0 ? withoutHash.slice(qIdx) : '';
+}
+
 /**
- * Lightweight dependency-free SPA router supporting clean paths, hash
- * scrolling across routes, and browser back/forward navigation.
+ * Lightweight dependency-free SPA router supporting clean paths, query strings,
+ * hash scrolling across routes, and browser back/forward navigation.
  */
 export function RouterProvider({ children }) {
   const [pathname, setPathname] = useState(() =>
     typeof window !== 'undefined' ? normalizePath(window.location.pathname) : '/'
   );
+  const [search, setSearch] = useState(() =>
+    typeof window !== 'undefined' ? window.location.search || '' : ''
+  );
 
   useEffect(() => {
     const handlePopState = () => {
       setPathname(normalizePath(window.location.pathname));
+      setSearch(window.location.search || '');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -33,15 +45,18 @@ export function RouterProvider({ children }) {
     if (!to) return;
 
     const hashIndex = to.indexOf('#');
-    const targetPath = normalizePath(hashIndex >= 0 ? to.slice(0, hashIndex) || '/' : to);
+    const beforeHash = hashIndex >= 0 ? to.slice(0, hashIndex) : to;
+    const targetPath = normalizePath(beforeHash || '/');
+    const targetSearch = extractSearch(beforeHash);
     const targetHash = hashIndex >= 0 ? to.slice(hashIndex) : '';
 
     if (typeof window !== 'undefined') {
-      const fullUrl = targetPath + targetHash;
-      if (window.location.pathname + window.location.hash !== fullUrl) {
+      const fullUrl = targetPath + targetSearch + targetHash;
+      if (window.location.pathname + window.location.search + window.location.hash !== fullUrl) {
         window.history.pushState({}, '', fullUrl);
       }
       setPathname(targetPath);
+      setSearch(targetSearch);
 
       if (targetHash) {
         const id = targetHash.slice(1);
@@ -60,7 +75,7 @@ export function RouterProvider({ children }) {
   }, []);
 
   return (
-    <RouterContext.Provider value={{ pathname, navigate }}>
+    <RouterContext.Provider value={{ pathname, search, navigate }}>
       {children}
     </RouterContext.Provider>
   );
@@ -81,7 +96,8 @@ export function AppLink({ to, className = '', onClick, children, ...rest }) {
     if (e.defaultPrevented) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
-    const isStaticAsset = /\.(xml|txt|svg|png|jpg)$/i.test(to || '');
+    const cleanTarget = (to || '').split(/[?#]/)[0];
+    const isStaticAsset = /\.(xml|txt|svg|png|jpg)$/i.test(cleanTarget);
     if (isStaticAsset || /^https?:\/\//i.test(to || '') || /^mailto:/i.test(to || '')) {
       return;
     }

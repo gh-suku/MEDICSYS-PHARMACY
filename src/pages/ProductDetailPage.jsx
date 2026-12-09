@@ -12,7 +12,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
-import { DELIVERY_CONFIG, STARTER_CATEGORIES, STARTER_PRODUCTS } from '../data/catalogDefaults';
+import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 
 /**
@@ -22,8 +22,8 @@ import { AppLink } from '../router/RouterContext';
  */
 export function ProductDetailPage({
   productSlug,
-  categories = STARTER_CATEGORIES,
-  products = STARTER_PRODUCTS,
+  categories = [],
+  products = [],
   cartItems = [],
   onAddToCart,
   onUpdateQty,

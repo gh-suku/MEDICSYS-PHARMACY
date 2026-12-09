@@ -1,16 +1,20 @@
 /**
  * Public Storefront Catalog, Razorpay Payment & Checkout Order API routes
  * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/orders`).
- * Reads active categories & products from Supabase (with automatic starter catalog fallback)
- * and enforces Store Pickup vs Satanpur-only Home Delivery (₹20/km, max 5 km).
+ * Reads ONLY Admin-created active categories & products from Supabase
+ * (no hardcoded starter catalog fallback), enforces Store Pickup vs Satanpur-only
+ * Home Delivery (₹20/km, max 5 km), sends themed payment invoice emails with PDF
+ * attachments from `account@medicsyspharmacy.in`, and generates Delivery QR tokens.
  */
 
-import {
-  DELIVERY_CONFIG,
-  STARTER_CATEGORIES,
-  STARTER_PRODUCTS,
-} from '../../src/data/catalogDefaults.js';
+import { DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
 import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
+import {
+  buildQrScanUrl,
+  createQrVerificationToken,
+  resolvePublicOrigin,
+} from '../lib/qr.js';
 import {
   createCheckoutIntegrityToken,
   createRazorpayOrder,
@@ -20,6 +24,7 @@ import {
   verifyRazorpayPaymentSignature,
 } from '../lib/razorpay.js';
 import {
+  isMissingColumnError,
   isMissingRelationError,
   resolveSupabaseConfig,
   serializeCategoryRow,
@@ -62,12 +67,12 @@ async function fetchLiveCatalog(env) {
   const cfg = resolveSupabaseConfig(env);
   if (!cfg.hasReadAccess) {
     return {
-      source: 'starter-fallback',
+      source: 'unconfigured',
       supabaseConfigured: false,
       urlConfigured: Boolean(cfg.url),
       readKeyConfigured: Boolean(cfg.readKey),
-      categories: enrichCategoriesWithCounts(STARTER_CATEGORIES, STARTER_PRODUCTS),
-      products: STARTER_PRODUCTS,
+      categories: [],
+      products: [],
     };
   }
 
@@ -85,17 +90,7 @@ async function fetchLiveCatalog(env) {
       }),
     ]);
 
-    if (!Array.isArray(catRows) || catRows.length === 0) {
-      return {
-        source: 'starter-fallback',
-        supabaseConfigured: true,
-        supabaseTablesReady: true,
-        categories: enrichCategoriesWithCounts(STARTER_CATEGORIES, STARTER_PRODUCTS),
-        products: STARTER_PRODUCTS,
-      };
-    }
-
-    const categories = catRows.map(serializeCategoryRow);
+    const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
     const categoryMap = new Map(categories.map((c) => [c.id, c]));
     const products = (Array.isArray(prodRows) ? prodRows : []).map((row) =>
       serializeProductRow(row, categoryMap)
@@ -111,21 +106,21 @@ async function fetchLiveCatalog(env) {
   } catch (err) {
     if (isMissingRelationError(err)) {
       return {
-        source: 'starter-fallback',
+        source: 'supabase',
         supabaseConfigured: true,
         supabaseTablesReady: false,
-        categories: enrichCategoriesWithCounts(STARTER_CATEGORIES, STARTER_PRODUCTS),
-        products: STARTER_PRODUCTS,
+        categories: [],
+        products: [],
       };
     }
 
     return {
-      source: 'starter-fallback',
+      source: 'supabase',
       supabaseConfigured: true,
       supabaseTablesReady: false,
       warning: err.message,
-      categories: enrichCategoriesWithCounts(STARTER_CATEGORIES, STARTER_PRODUCTS),
-      products: STARTER_PRODUCTS,
+      categories: [],
+      products: [],
     };
   }
 }
@@ -229,9 +224,8 @@ async function validateAndPrepareOrderData(payload, env) {
     deliveryFeeInr = Math.round(validatedDistanceKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
   }
 
-  // Verify authoritative product prices from Supabase (or starter catalog fallback)
+  // Verify authoritative product prices from Admin-added Supabase products
   const cfg = resolveSupabaseConfig(env);
-  const starterById = new Map(STARTER_PRODUCTS.map((p) => [p.id, p]));
   const uuidIds = items
     .map((item) => (typeof item?.id === 'string' && UUID_REGEX.test(item.id) ? item.id : null))
     .filter(Boolean);
@@ -252,7 +246,7 @@ async function validateAndPrepareOrderData(payload, env) {
         }
       }
     } catch {
-      // Handled below via starter fallback if Supabase isn't initialized yet
+      // Handled below
     }
   }
 
@@ -270,13 +264,15 @@ async function validateAndPrepareOrderData(payload, env) {
 
     const itemId = typeof rawItem?.id === 'string' ? rawItem.id.trim() : '';
     const liveMatch = liveProductsById.get(itemId);
-    const starterMatch = starterById.get(itemId);
 
-    const authoritativePrice = liveMatch
-      ? Number(liveMatch.price)
-      : starterMatch
-        ? Number(starterMatch.price)
-        : Number(rawItem?.price);
+    if (cfg.hasReadAccess && liveProductsById.size > 0 && !liveMatch) {
+      return {
+        ok: false,
+        response: errorResponse('One or more selected products are unavailable in our active catalog.', 400),
+      };
+    }
+
+    const authoritativePrice = liveMatch ? Number(liveMatch.price) : Number(rawItem?.price);
 
     if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
       return {
@@ -287,7 +283,6 @@ async function validateAndPrepareOrderData(payload, env) {
 
     const itemName =
       liveMatch?.name ||
-      starterMatch?.name ||
       (typeof rawItem?.name === 'string' ? rawItem.name.trim().slice(0, 120) : '');
     if (!itemName) {
       return {
@@ -303,9 +298,7 @@ async function validateAndPrepareOrderData(payload, env) {
       productId: liveMatch ? liveMatch.id : null,
       productName: itemName,
       categoryName:
-        typeof rawItem?.category === 'string'
-          ? rawItem.category.trim().slice(0, 80)
-          : starterMatch?.categoryName || '',
+        typeof rawItem?.category === 'string' ? rawItem.category.trim().slice(0, 80) : '',
       unitPriceInr: authoritativePrice,
       quantity: qty,
       lineTotalInr: lineTotal,
@@ -509,6 +502,29 @@ async function handleCreateOrder(request, env) {
     verifiedRazorpayOrderId = cleanOrderId;
   }
 
+  const origin = resolvePublicOrigin(request);
+  const qrToken =
+    prepared.fulfillmentType === 'delivery'
+      ? await createQrVerificationToken({
+          kind: 'order',
+          refNumber: orderNumber,
+          customerName: prepared.cleanName,
+          env,
+        })
+      : '';
+  const qrVerifyUrl =
+    prepared.fulfillmentType === 'delivery'
+      ? buildQrScanUrl({
+          origin,
+          kind: 'order',
+          refNumber: orderNumber,
+          customerName: prepared.cleanName,
+          token: qrToken,
+        })
+      : '';
+
+  const createdAt = new Date().toISOString();
+
   const orderSummary = {
     orderNumber,
     customerName: prepared.cleanName,
@@ -519,6 +535,7 @@ async function handleCreateOrder(request, env) {
     paymentStatus,
     paymentReference,
     ...(verifiedRazorpayOrderId ? { razorpayOrderId: verifiedRazorpayOrderId } : {}),
+    ...(qrToken ? { qrToken, qrVerifyUrl } : {}),
     villageName: prepared.validatedVillage,
     addressLine: prepared.validatedAddress,
     landmark: prepared.validatedLandmark,
@@ -528,11 +545,61 @@ async function handleCreateOrder(request, env) {
     totalInr: prepared.totalInr,
     orderStatus: 'placed',
     items: prepared.normalizedItems,
-    createdAt: new Date().toISOString(),
+    createdAt,
+  };
+
+  let emailNotification = { attempted: false, sent: false };
+  const maybeSendInvoice = async () => {
+    if (paymentMethod !== 'razorpay') return;
+    if (!prepared.cleanEmail) {
+      emailNotification = {
+        attempted: false,
+        sent: false,
+        reason: 'No email address was provided at checkout.',
+      };
+      return;
+    }
+    const mailRes = await sendPaymentInvoiceEmail({
+      toEmail: prepared.cleanEmail,
+      toName: prepared.cleanName,
+      customerPhone: prepared.cleanPhone,
+      invoiceType: 'Pharmacy Order',
+      referenceNumber: orderNumber,
+      razorpayPaymentId: paymentReference,
+      razorpayOrderId: verifiedRazorpayOrderId,
+      items: prepared.normalizedItems,
+      subtotalInr: prepared.subtotalInr,
+      extraFeeLabel:
+        prepared.fulfillmentType === 'delivery'
+          ? `Satanpur Home Delivery (${prepared.validatedDistanceKm} km)`
+          : 'Store Pickup',
+      extraFeeInr: prepared.deliveryFeeInr,
+      totalInr: prepared.totalInr,
+      fulfillmentSummary:
+        prepared.fulfillmentType === 'delivery'
+          ? `Home Delivery — ${prepared.validatedAddress} (${prepared.validatedDistanceKm} km)`
+          : `Store Pickup — ${DELIVERY_CONFIG.storeAddress}`,
+      qrVerifyUrl,
+      qrToken,
+      createdAt,
+      env,
+    });
+    emailNotification = mailRes.ok
+      ? {
+          attempted: true,
+          sent: true,
+          fromEmail: mailRes.fromEmail,
+          filename: mailRes.filename,
+        }
+      : {
+          attempted: true,
+          sent: false,
+          error: mailRes.error,
+        };
   };
 
   if (prepared.cfg.hasWriteAccess) {
-    const buildOrderRow = (dbPaymentMethod) => ({
+    const buildOrderRow = (dbPaymentMethod, includeQrCols = true) => ({
       order_number: orderNumber,
       customer_name: prepared.cleanName,
       customer_phone: prepared.cleanPhone,
@@ -541,6 +608,12 @@ async function handleCreateOrder(request, env) {
       payment_method: dbPaymentMethod,
       payment_status: paymentStatus,
       payment_reference: paymentReference,
+      ...(includeQrCols
+        ? {
+            razorpay_order_id: verifiedRazorpayOrderId,
+            qr_token: qrToken,
+          }
+        : {}),
       village_name: prepared.validatedVillage,
       address_line: prepared.validatedAddress,
       landmark: prepared.validatedLandmark,
@@ -552,33 +625,49 @@ async function handleCreateOrder(request, env) {
       notes: prepared.cleanNotes,
     });
 
-    try {
-      let insertedOrders;
+    const insertOrderWithFallbacks = async () => {
       try {
-        insertedOrders = await supabaseRestRequest({
+        return await supabaseRestRequest({
           url: prepared.cfg.url,
           apiKey: prepared.cfg.secretKey,
           path: 'orders',
           method: 'POST',
           prefer: 'return=representation',
-          body: buildOrderRow(paymentMethod),
+          body: buildOrderRow(paymentMethod, true),
         });
       } catch (insertErr) {
-        // Fallback if existing live Supabase table still uses legacy check constraint before SQL migration
-        if (paymentMethod === 'razorpay' && isLegacyPaymentMethodConstraintError(insertErr)) {
-          insertedOrders = await supabaseRestRequest({
+        const legacyPay =
+          paymentMethod === 'razorpay' && isLegacyPaymentMethodConstraintError(insertErr);
+        const missingQrCol = isMissingColumnError(insertErr);
+        if (!legacyPay && !missingQrCol) throw insertErr;
+
+        try {
+          return await supabaseRestRequest({
             url: prepared.cfg.url,
             apiKey: prepared.cfg.secretKey,
             path: 'orders',
             method: 'POST',
             prefer: 'return=representation',
-            body: buildOrderRow('upi_razorpay_mock'),
+            body: buildOrderRow(legacyPay ? 'upi_razorpay_mock' : paymentMethod, !missingQrCol),
           });
-        } else {
-          throw insertErr;
+        } catch (secondErr) {
+          if (isMissingColumnError(secondErr)) {
+            return await supabaseRestRequest({
+              url: prepared.cfg.url,
+              apiKey: prepared.cfg.secretKey,
+              path: 'orders',
+              method: 'POST',
+              prefer: 'return=representation',
+              body: buildOrderRow(legacyPay ? 'upi_razorpay_mock' : paymentMethod, false),
+            });
+          }
+          throw secondErr;
         }
       }
+    };
 
+    try {
+      const insertedOrders = await insertOrderWithFallbacks();
       const createdOrder = Array.isArray(insertedOrders) ? insertedOrders[0] : insertedOrders;
       if (createdOrder?.id) {
         await supabaseRestRequest({
@@ -598,10 +687,13 @@ async function handleCreateOrder(request, env) {
           })),
         });
 
+        await maybeSendInvoice();
+
         return jsonResponse(
           {
             ok: true,
             persistedToSupabase: true,
+            emailNotification,
             order: {
               id: createdOrder.id,
               ...orderSummary,
@@ -617,10 +709,13 @@ async function handleCreateOrder(request, env) {
     }
   }
 
+  await maybeSendInvoice();
+
   return jsonResponse(
     {
       ok: true,
       persistedToSupabase: false,
+      emailNotification,
       notice:
         'Order confirmed in preview mode. Online order history will be saved once store setup is finalized.',
       order: orderSummary,

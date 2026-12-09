@@ -1,25 +1,37 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CalendarPlus,
   CheckCircle2,
   ClipboardList,
   Database,
   ExternalLink,
+  FlaskConical,
   FolderPlus,
   ImagePlus,
   LayoutDashboard,
   LogOut,
   PackagePlus,
+  QrCode,
   ShieldCheck,
+  Stethoscope,
   Store,
   Trash2,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AppLink, useRouter } from '../router/RouterContext';
 import {
+  addDoctorSlotsInSupabase,
+  addLabSlotsInSupabase,
   createCategoryInSupabase,
+  createDoctorInSupabase,
+  createLabTestInSupabase,
   createProductInSupabase,
   deleteCategoryInSupabase,
+  deleteDoctorInSupabase,
+  deleteDoctorSlotInSupabase,
+  deleteLabSlotInSupabase,
+  deleteLabTestInSupabase,
   deleteProductInSupabase,
   fetchAdminOverview,
   logoutAdmin,
@@ -30,7 +42,30 @@ const ADMIN_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, route: '/admin' },
   { id: 'categories', label: 'Categories', icon: FolderPlus, route: '/admin/categories' },
   { id: 'products', label: 'Products & Images', icon: PackagePlus, route: '/admin/products' },
+  { id: 'doctors', label: 'Doctors & Slots', icon: Stethoscope, route: '/admin/doctors' },
+  { id: 'lab-tests', label: 'Lab Tests & Slots', icon: FlaskConical, route: '/admin/lab-tests' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, route: '/admin/orders' },
+];
+
+const DOCTOR_SLOT_PRESETS = [
+  '09:00 AM - 09:30 AM',
+  '09:30 AM - 10:00 AM',
+  '10:00 AM - 10:30 AM',
+  '10:30 AM - 11:00 AM',
+  '11:00 AM - 11:30 AM',
+  '04:00 PM - 04:30 PM',
+  '05:00 PM - 05:30 PM',
+  '06:00 PM - 06:30 PM',
+];
+
+const LAB_SLOT_PRESETS = [
+  '07:00 AM - 07:30 AM',
+  '07:30 AM - 08:00 AM',
+  '08:00 AM - 08:30 AM',
+  '09:00 AM - 09:30 AM',
+  '10:00 AM - 10:30 AM',
+  '11:00 AM - 11:30 AM',
+  '04:00 PM - 04:30 PM',
 ];
 
 const DOSAGE_FORMS = [
@@ -65,8 +100,14 @@ function toSlug(value) {
 function getTabFromPath(pathname) {
   if (pathname === '/admin/categories') return 'categories';
   if (pathname === '/admin/products') return 'products';
+  if (pathname === '/admin/doctors') return 'doctors';
+  if (pathname === '/admin/lab-tests') return 'lab-tests';
   if (pathname === '/admin/orders') return 'orders';
   return 'overview';
+}
+
+function getTodayIso() {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function formatAdminError(err) {
@@ -91,6 +132,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [doctorSlots, setDoctorSlots] = useState([]);
+  const [doctorBookings, setDoctorBookings] = useState([]);
+  const [labTests, setLabTests] = useState([]);
+  const [labSlots, setLabSlots] = useState([]);
+  const [labBookings, setLabBookings] = useState([]);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -132,6 +179,43 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [prodFileInputKey, setProdFileInputKey] = useState(0);
   const [savingProduct, setSavingProduct] = useState(false);
 
+  // Doctor & Daily Slot Form State
+  const [docName, setDocName] = useState('');
+  const [docSpecialty, setDocSpecialty] = useState('General Physician');
+  const [docQual, setDocQual] = useState('MBBS');
+  const [docExp, setDocExp] = useState('5');
+  const [docFee, setDocFee] = useState('300');
+  const [docScope, setDocScope] = useState('both');
+  const [docBio, setDocBio] = useState('');
+  const [docImageFile, setDocImageFile] = useState(null);
+  const [docFileKey, setDocFileKey] = useState(0);
+  const [savingDoctor, setSavingDoctor] = useState(false);
+
+  const [slotDoctorId, setSlotDoctorId] = useState('');
+  const [slotDate, setSlotDate] = useState(() => getTodayIso());
+  const [slotSelectedTimes, setSlotSelectedTimes] = useState(['10:00 AM - 10:30 AM']);
+  const [slotCustomTime, setSlotCustomTime] = useState('');
+  const [savingDocSlots, setSavingDocSlots] = useState(false);
+
+  // Lab Test & Daily Slot Form State
+  const [testName, setTestName] = useState('');
+  const [testCategory, setTestCategory] = useState('Blood Test');
+  const [testSample, setTestSample] = useState('Blood Sample');
+  const [testPrice, setTestPrice] = useState('');
+  const [testMrp, setTestMrp] = useState('');
+  const [testReportTime, setTestReportTime] = useState('Same Day (6-8 hrs)');
+  const [testPrep, setTestPrep] = useState('No special preparation required');
+  const [testDoctorId, setTestDoctorId] = useState('');
+  const [testDesc, setTestDesc] = useState('');
+  const [savingLabTest, setSavingLabTest] = useState(false);
+
+  const [labSlotTestId, setLabSlotTestId] = useState('');
+  const [labSlotDoctorId, setLabSlotDoctorId] = useState('');
+  const [labSlotDate, setLabSlotDate] = useState(() => getTodayIso());
+  const [labSlotSelectedTimes, setLabSlotSelectedTimes] = useState(['08:00 AM - 08:30 AM']);
+  const [labSlotCustomTime, setLabSlotCustomTime] = useState('');
+  const [savingLabSlots, setSavingLabSlots] = useState(false);
+
   const catUploadSeqRef = useRef(0);
   const prodUploadSeqRef = useRef(0);
 
@@ -158,13 +242,35 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       const loadedCats = Array.isArray(res?.categories) ? res.categories : [];
       const loadedProds = Array.isArray(res?.products) ? res.products : [];
       const loadedOrders = Array.isArray(res?.orders) ? res.orders : [];
+      const loadedDocs = Array.isArray(res?.doctors) ? res.doctors : [];
+      const loadedDocSlots = Array.isArray(res?.doctorSlots) ? res.doctorSlots : [];
+      const loadedDocBookings = Array.isArray(res?.doctorBookings) ? res.doctorBookings : [];
+      const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
+      const loadedLabSlots = Array.isArray(res?.labSlots) ? res.labSlots : [];
+      const loadedLabBookings = Array.isArray(res?.labBookings) ? res.labBookings : [];
       setSupabaseStatus(res?.supabase || null);
       setCategories(loadedCats);
       setProducts(loadedProds);
       setOrders(loadedOrders);
+      setDoctors(loadedDocs);
+      setDoctorSlots(loadedDocSlots);
+      setDoctorBookings(loadedDocBookings);
+      setLabTests(loadedTests);
+      setLabSlots(loadedLabSlots);
+      setLabBookings(loadedLabBookings);
       if (loadedCats.length > 0) {
         setProdCategoryId((prev) =>
           loadedCats.some((c) => c.id === prev) ? prev : loadedCats[0].id
+        );
+      }
+      if (loadedDocs.length > 0) {
+        setSlotDoctorId((prev) =>
+          loadedDocs.some((d) => d.id === prev) ? prev : loadedDocs[0].id
+        );
+      }
+      if (loadedTests.length > 0) {
+        setLabSlotTestId((prev) =>
+          loadedTests.some((t) => t.id === prev) ? prev : loadedTests[0].id
         );
       }
     } catch (err) {
@@ -412,6 +518,194 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const handleDoctorSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setSavingDoctor(true);
+    try {
+      const formData = new FormData();
+      formData.append('fullName', docName);
+      formData.append('specialty', docSpecialty);
+      formData.append('qualification', docQual);
+      formData.append('experienceYears', String(docExp || 0));
+      formData.append('consultationFeeInr', docFee);
+      formData.append('serviceScope', docScope);
+      formData.append('bio', docBio);
+      formData.append('isActive', 'true');
+      if (docImageFile) {
+        formData.append('imageFile', docImageFile);
+      }
+      const res = await createDoctorInSupabase(formData);
+      setDoctors((prev) => [res.doctor, ...prev]);
+      setSlotDoctorId((prev) => prev || res.doctor.id);
+      setSuccessMsg(`Added doctor "${res.doctor.fullName}". Now add daily available time slots below.`);
+      setSuccessLink({ label: 'View Doctor Consultancy Page', to: '/doctor-consultancy' });
+      setDocName('');
+      setDocBio('');
+      setDocImageFile(null);
+      setDocFileKey((k) => k + 1);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingDoctor(false);
+    }
+  };
+
+  const handleDeleteDoctor = async (doc) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteDoctorInSupabase(doc.id);
+      setDoctors((prev) => prev.filter((d) => d.id !== doc.id));
+      setDoctorSlots((prev) => prev.filter((s) => s.doctorId !== doc.id));
+      setSuccessMsg(`Removed doctor "${doc.fullName}".`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const toggleDocPreset = (timeLabel) => {
+    setSlotSelectedTimes((prev) =>
+      prev.includes(timeLabel) ? prev.filter((t) => t !== timeLabel) : [...prev, timeLabel]
+    );
+  };
+
+  const handleAddDoctorSlots = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    const times = [...slotSelectedTimes];
+    if (slotCustomTime.trim()) times.push(slotCustomTime.trim());
+    if (!slotDoctorId || times.length === 0) {
+      setErrorMsg('Please select a doctor and at least one time slot.');
+      return;
+    }
+    setSavingDocSlots(true);
+    try {
+      const res = await addDoctorSlotsInSupabase({
+        doctorId: slotDoctorId,
+        slotDate,
+        slotTimes: times,
+      });
+      setDoctorSlots((prev) => [...prev, ...(res.slots || [])]);
+      setSlotCustomTime('');
+      setSuccessMsg(`Added ${res.slots?.length || 0} available time slot(s) for ${slotDate}.`);
+      setSuccessLink({ label: 'View Booking Page', to: '/doctor-consultancy' });
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingDocSlots(false);
+    }
+  };
+
+  const handleDeleteDoctorSlot = async (slotId) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteDoctorSlotInSupabase(slotId);
+      setDoctorSlots((prev) => prev.filter((s) => s.id !== slotId));
+      setSuccessMsg('Removed unbooked doctor slot.');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handleLabTestSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setSavingLabTest(true);
+    try {
+      const res = await createLabTestInSupabase({
+        name: testName,
+        category: testCategory,
+        sampleType: testSample,
+        priceInr: testPrice,
+        mrpInr: testMrp || testPrice,
+        reportTime: testReportTime,
+        preparation: testPrep,
+        doctorId: testDoctorId || undefined,
+        description: testDesc,
+        isActive: true,
+      });
+      setLabTests((prev) => [res.labTest, ...prev]);
+      setLabSlotTestId((prev) => prev || res.labTest.id);
+      setSuccessMsg(`Added lab test "${res.labTest.name}". Now add daily available time slots below.`);
+      setSuccessLink({ label: 'View Lab Tests Page', to: '/lab-tests' });
+      setTestName('');
+      setTestPrice('');
+      setTestMrp('');
+      setTestDesc('');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingLabTest(false);
+    }
+  };
+
+  const handleDeleteLabTest = async (testItem) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteLabTestInSupabase(testItem.id);
+      setLabTests((prev) => prev.filter((t) => t.id !== testItem.id));
+      setLabSlots((prev) => prev.filter((s) => s.labTestId !== testItem.id));
+      setSuccessMsg(`Removed lab test "${testItem.name}".`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const toggleLabPreset = (timeLabel) => {
+    setLabSlotSelectedTimes((prev) =>
+      prev.includes(timeLabel) ? prev.filter((t) => t !== timeLabel) : [...prev, timeLabel]
+    );
+  };
+
+  const handleAddLabSlots = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    const times = [...labSlotSelectedTimes];
+    if (labSlotCustomTime.trim()) times.push(labSlotCustomTime.trim());
+    if (!labSlotTestId || times.length === 0) {
+      setErrorMsg('Please select a lab test and at least one time slot.');
+      return;
+    }
+    setSavingLabSlots(true);
+    try {
+      const res = await addLabSlotsInSupabase({
+        labTestId: labSlotTestId,
+        doctorId: labSlotDoctorId || undefined,
+        slotDate: labSlotDate,
+        slotTimes: times,
+      });
+      setLabSlots((prev) => [...prev, ...(res.slots || [])]);
+      setLabSlotCustomTime('');
+      setSuccessMsg(`Added ${res.slots?.length || 0} lab time slot(s) for ${labSlotDate}.`);
+      setSuccessLink({ label: 'View Lab Tests Page', to: '/lab-tests' });
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingLabSlots(false);
+    }
+  };
+
+  const handleDeleteLabSlot = async (slotId) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteLabSlotInSupabase(slotId);
+      setLabSlots((prev) => prev.filter((s) => s.id !== slotId));
+      setSuccessMsg('Removed unbooked lab slot.');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
   const canWriteSupabase = Boolean(supabaseStatus?.hasWriteAccess && supabaseStatus?.tablesReady);
 
   return (
@@ -430,6 +724,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
           </div>
 
           <div className="admin-topbar__actions">
+            <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
+              <QrCode size={15} aria-hidden="true" />
+              <span>Scan QR</span>
+            </AppLink>
             <AppLink to="/" className="btn btn--secondary btn--sm">
               <Store size={15} aria-hidden="true" />
               <span>Storefront</span>
@@ -571,6 +869,22 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </strong>
                       <span className="card-pill-tag">Satanpur &amp; Pickup</span>
                     </div>
+
+                    <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Doctors &amp; Consults</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview ? '...' : `${doctors.length} / ${doctorBookings.length}`}
+                      </strong>
+                      <span className="card-pill-tag">Daily Schedules</span>
+                    </div>
+
+                    <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Lab Tests &amp; Bookings</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview ? '...' : `${labTests.length} / ${labBookings.length}`}
+                      </strong>
+                      <span className="card-pill-tag">Diagnostics</span>
+                    </div>
                   </div>
 
                   <div className="admin-quick-actions">
@@ -590,6 +904,26 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <PackagePlus size={17} aria-hidden="true" />
                       <span>Add Product + Upload Image</span>
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS[3])}
+                    >
+                      <Stethoscope size={17} aria-hidden="true" />
+                      <span>Manage Doctors &amp; Slots</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS[4])}
+                    >
+                      <FlaskConical size={17} aria-hidden="true" />
+                      <span>Manage Lab Tests &amp; Slots</span>
+                    </button>
+                    <AppLink to="/scan-qr" className="btn btn--secondary">
+                      <QrCode size={17} aria-hidden="true" />
+                      <span>Open Scan QR Desk</span>
+                    </AppLink>
                   </div>
                 </div>
               )}
@@ -1118,6 +1452,653 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                 </div>
               )}
 
+              {activeTab === 'doctors' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 1: Add Doctor</h2>
+                      <p className="benefit-card__desc">
+                        Add doctors first, then publish their daily available consultation slots below.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Doctor Consultancy</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleDoctorSubmit}>
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Doctor Full Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Dr. Ankit Verma"
+                          minLength={2}
+                          value={docName}
+                          onChange={(e) => setDocName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Specialty</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. General Physician"
+                          value={docSpecialty}
+                          onChange={(e) => setDocSpecialty(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Qualification</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={docQual}
+                          onChange={(e) => setDocQual(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Experience (Years)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={80}
+                          className="form-input"
+                          value={docExp}
+                          onChange={(e) => setDocExp(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Consultation Fee (₹)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          value={docFee}
+                          onChange={(e) => setDocFee(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Service Scope</span>
+                        <select
+                          className="form-input"
+                          value={docScope}
+                          onChange={(e) => setDocScope(e.target.value)}
+                        >
+                          <option value="both">Consultations &amp; Lab Tests</option>
+                          <option value="consultation">Doctor Consultancy Only</option>
+                          <option value="lab_test">Lab Tests Supervision Only</option>
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Doctor Photo (Optional)</span>
+                        <input
+                          key={docFileKey}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          className="form-input"
+                          onChange={(e) => setDocImageFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Doctor Bio / Clinic Notes</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Short consultation focus or clinic timing note"
+                        value={docBio}
+                        onChange={(e) => setDocBio(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button type="submit" className="btn btn--primary" disabled={savingDoctor}>
+                        <Stethoscope size={17} aria-hidden="true" />
+                        <span>{savingDoctor ? 'Adding Doctor...' : 'Add Doctor'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <hr className="admin-section-divider" />
+
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 2: Add Daily Available Time Slots</h2>
+                      <p className="benefit-card__desc">
+                        Once booked by one patient, the time slot is automatically blocked.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Daily Schedule</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleAddDoctorSlots}>
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Select Doctor</span>
+                        <select
+                          className="form-input"
+                          value={slotDoctorId}
+                          onChange={(e) => setSlotDoctorId(e.target.value)}
+                          required
+                        >
+                          {doctors.length === 0 ? (
+                            <option value="">Add a doctor first</option>
+                          ) : (
+                            doctors.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.fullName} ({d.specialty})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Available Date</span>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={slotDate}
+                          onChange={(e) => setSlotDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <span className="field-label" style={{ display: 'block', marginBottom: '6px' }}>
+                        Select Time Slots for {slotDate}
+                      </span>
+                      <div className="checkout-distance-pills">
+                        {DOCTOR_SLOT_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`policy-pill-link ${
+                              slotSelectedTimes.includes(preset) ? 'policy-pill-link--active' : ''
+                            }`}
+                            onClick={() => toggleDocPreset(preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Or Custom Time Slot (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 07:00 PM - 07:30 PM"
+                        value={slotCustomTime}
+                        onChange={(e) => setSlotCustomTime(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn--accent"
+                        disabled={savingDocSlots || doctors.length === 0}
+                      >
+                        <CalendarPlus size={17} aria-hidden="true" />
+                        <span>{savingDocSlots ? 'Saving Slots...' : 'Publish Daily Time Slots'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">Doctors ({doctors.length})</h3>
+                    {doctors.length === 0 ? (
+                      <p className="benefit-card__desc">No doctors added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {doctors.map((doc) => (
+                          <div key={doc.id} className="cart-item-row">
+                            <div className="admin-row-with-thumb">
+                              <img src={doc.imageUrl} alt={doc.fullName} className="admin-item-thumb" />
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">{doc.fullName}</span>
+                                  <span className="card-pill-tag">{doc.specialty}</span>
+                                </div>
+                                <div className="tip-row-card__desc">
+                                  {doc.qualification} &bull; Fee: <strong>₹{doc.consultationFeeInr}</strong>
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={`Delete ${doc.fullName}`}
+                              onClick={() => handleDeleteDoctor(doc)}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">Daily Time Slots ({doctorSlots.length})</h3>
+                    {doctorSlots.length === 0 ? (
+                      <p className="benefit-card__desc">No daily slots added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {doctorSlots.map((slot) => {
+                          const doc = doctors.find((d) => d.id === slot.doctorId);
+                          return (
+                            <div key={slot.id} className="cart-item-row">
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">
+                                    {doc?.fullName || 'Doctor'} &bull; {slot.slotDate}
+                                  </span>
+                                  <span className={slot.isBooked ? 'admin-badge-dummy' : 'card-pill-tag'}>
+                                    {slot.isBooked ? 'Booked (Blocked)' : 'Available'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">{slot.slotTime}</div>
+                              </div>
+                              {!slot.isBooked && (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Delete slot ${slot.slotTime}`}
+                                  onClick={() => handleDeleteDoctorSlot(slot.id)}
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Consultation Bookings ({doctorBookings.length})
+                    </h3>
+                    {doctorBookings.length === 0 ? (
+                      <p className="benefit-card__desc">No doctor bookings yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {doctorBookings.map((b) => (
+                          <div key={b.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{b.bookingNumber}</span>
+                                <span className="card-pill-tag">{b.bookingStatus}</span>
+                                <span className="card-pill-tag">{b.paymentStatus}</span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {b.patientName} ({b.patientPhone}) &bull; {b.doctorName} &bull;{' '}
+                                {b.slotDate} {b.slotTime} &bull; <strong>₹{b.feeInr}</strong>
+                              </div>
+                            </div>
+                            <AppLink
+                              to={`/scan-qr?type=doctor&id=${encodeURIComponent(
+                                b.bookingNumber
+                              )}&name=${encodeURIComponent(b.patientName)}`}
+                              className="btn btn--secondary btn--sm"
+                            >
+                              <QrCode size={14} aria-hidden="true" />
+                              <span>Scan QR</span>
+                            </AppLink>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'lab-tests' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 1: Add Lab Test</h2>
+                      <p className="benefit-card__desc">
+                        Create diagnostic lab tests (optionally supervised by a Doctor) and manage daily slots.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Diagnostic Lab</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleLabTestSubmit}>
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Lab Test Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Complete Blood Count (CBC)"
+                          minLength={2}
+                          value={testName}
+                          onChange={(e) => setTestName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Category</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Blood Test"
+                          value={testCategory}
+                          onChange={(e) => setTestCategory(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Price (₹)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="350"
+                          value={testPrice}
+                          onChange={(e) => setTestPrice(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">MRP (₹, Optional)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="450"
+                          value={testMrp}
+                          onChange={(e) => setTestMrp(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Sample Type</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={testSample}
+                          onChange={(e) => setTestSample(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Report Turnaround</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={testReportTime}
+                          onChange={(e) => setTestReportTime(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Assigned Doctor / Pathologist (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={testDoctorId}
+                          onChange={(e) => setTestDoctorId(e.target.value)}
+                        >
+                          <option value="">No specific doctor assigned</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName} ({d.specialty})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Preparation / Fasting Instructions</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={testPrep}
+                        onChange={(e) => setTestPrep(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button type="submit" className="btn btn--primary" disabled={savingLabTest}>
+                        <FlaskConical size={17} aria-hidden="true" />
+                        <span>{savingLabTest ? 'Saving Lab Test...' : 'Add Lab Test'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <hr className="admin-section-divider" />
+
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 2: Add Daily Lab Test Time Slots</h2>
+                      <p className="benefit-card__desc">
+                        Booked lab slots are locked automatically after one patient reserves them.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Daily Lab Schedule</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleAddLabSlots}>
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Select Lab Test</span>
+                        <select
+                          className="form-input"
+                          value={labSlotTestId}
+                          onChange={(e) => setLabSlotTestId(e.target.value)}
+                          required
+                        >
+                          {labTests.length === 0 ? (
+                            <option value="">Add a lab test first</option>
+                          ) : (
+                            labTests.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} (₹{t.priceInr})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Supervising Doctor (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={labSlotDoctorId}
+                          onChange={(e) => setLabSlotDoctorId(e.target.value)}
+                        >
+                          <option value="">Default / Any</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Available Date</span>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={labSlotDate}
+                          onChange={(e) => setLabSlotDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <span className="field-label" style={{ display: 'block', marginBottom: '6px' }}>
+                        Select Lab Time Slots for {labSlotDate}
+                      </span>
+                      <div className="checkout-distance-pills">
+                        {LAB_SLOT_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`policy-pill-link ${
+                              labSlotSelectedTimes.includes(preset)
+                                ? 'policy-pill-link--active'
+                                : ''
+                            }`}
+                            onClick={() => toggleLabPreset(preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Or Custom Time Slot (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 05:30 PM - 06:00 PM"
+                        value={labSlotCustomTime}
+                        onChange={(e) => setLabSlotCustomTime(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn--accent"
+                        disabled={savingLabSlots || labTests.length === 0}
+                      >
+                        <CalendarPlus size={17} aria-hidden="true" />
+                        <span>{savingLabSlots ? 'Saving Lab Slots...' : 'Publish Lab Time Slots'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">Lab Tests ({labTests.length})</h3>
+                    {labTests.length === 0 ? (
+                      <p className="benefit-card__desc">No lab tests added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {labTests.map((t) => (
+                          <div key={t.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{t.name}</span>
+                                <span className="card-pill-tag">{t.category}</span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                <strong>₹{t.priceInr}</strong> &bull; {t.sampleType} &bull; {t.reportTime}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={`Delete ${t.name}`}
+                              onClick={() => handleDeleteLabTest(t)}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">Daily Lab Slots ({labSlots.length})</h3>
+                    {labSlots.length === 0 ? (
+                      <p className="benefit-card__desc">No lab slots added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {labSlots.map((slot) => {
+                          const t = labTests.find((item) => item.id === slot.labTestId);
+                          return (
+                            <div key={slot.id} className="cart-item-row">
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">
+                                    {t?.name || 'Lab Test'} &bull; {slot.slotDate}
+                                  </span>
+                                  <span className={slot.isBooked ? 'admin-badge-dummy' : 'card-pill-tag'}>
+                                    {slot.isBooked ? 'Booked (Blocked)' : 'Available'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">{slot.slotTime}</div>
+                              </div>
+                              {!slot.isBooked && (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Delete lab slot ${slot.slotTime}`}
+                                  onClick={() => handleDeleteLabSlot(slot.id)}
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">Lab Test Bookings ({labBookings.length})</h3>
+                    {labBookings.length === 0 ? (
+                      <p className="benefit-card__desc">No lab bookings yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {labBookings.map((b) => (
+                          <div key={b.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{b.bookingNumber}</span>
+                                <span className="card-pill-tag">{b.bookingStatus}</span>
+                                <span className="card-pill-tag">{b.paymentStatus}</span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {b.patientName} ({b.patientPhone}) &bull; {b.labTestName} &bull;{' '}
+                                {b.slotDate} {b.slotTime} &bull; <strong>₹{b.totalInr}</strong>
+                              </div>
+                            </div>
+                            <AppLink
+                              to={`/scan-qr?type=lab_test&id=${encodeURIComponent(
+                                b.bookingNumber
+                              )}&name=${encodeURIComponent(b.patientName)}`}
+                              className="btn btn--secondary btn--sm"
+                            >
+                              <QrCode size={14} aria-hidden="true" />
+                              <span>Scan QR</span>
+                            </AppLink>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {activeTab === 'orders' && (
                 <div className="auth-form">
                   <div className="auth-row-between">
@@ -1174,7 +2155,22 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               <div className="tip-row-card__desc">{order.address_line}</div>
                             )}
                           </div>
-                          <span className="eyebrow-badge">{order.payment_status}</span>
+                          <div className="qty-controls">
+                            <span className="eyebrow-badge">
+                              {order.order_status === 'completed' ? 'done' : order.payment_status}
+                            </span>
+                            {order.fulfillment_type === 'delivery' && (
+                              <AppLink
+                                to={`/scan-qr?type=order&id=${encodeURIComponent(
+                                  order.order_number
+                                )}&name=${encodeURIComponent(order.customer_name)}`}
+                                className="btn btn--secondary btn--sm"
+                              >
+                                <QrCode size={14} aria-hidden="true" />
+                                <span>Scan QR</span>
+                              </AppLink>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
