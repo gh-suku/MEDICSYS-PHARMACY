@@ -876,11 +876,24 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
       SUPABASE_SECRET_KEY: 'sb_secret_demo',
     };
 
-    // Live Supabase catalog enriches category productCount
+    // Live Supabase catalog enriches category productCount and exposes Razorpay status safely
     const live = await callWorker(supabaseEnv, '/api/catalog');
     assert.equal(live.response.status, 200);
     assert.equal(live.data.source, 'supabase');
     assert.equal(live.data.categories[0].productCount, 1);
+    assert.equal(live.data.paymentConfig.razorpayConfigured, false);
+
+    // Unconfigured Razorpay returns clean 503
+    const unconfiguredRzp = await callWorker(supabaseEnv, '/api/payments/razorpay/order', {
+      method: 'POST',
+      body: {
+        customerName: 'Ramesh Kumar',
+        customerPhone: '9876543210',
+        fulfillmentType: 'pickup',
+        items: [{ id: 'medicsys-daily-multivitamin', quantity: 1, price: 185 }],
+      },
+    });
+    assert.equal(unconfiguredRzp.response.status, 503);
 
     // Empty / missing table / network error fall back to starter catalog
     for (const mode of ['empty', 'missing-table', 'network-err']) {

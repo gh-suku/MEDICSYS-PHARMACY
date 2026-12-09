@@ -142,6 +142,8 @@ function assertNoSensitiveKeysInObject(obj, forbiddenValues = [], path = 'root')
       'SUPABASE_SECRET_KEY',
       'SUPABASE_SERVICE_ROLE_KEY',
       'CLOUDFLARE_API_TOKEN',
+      'RAZORPAY_KEY_SECRET',
+      'razorpay_test_secret',
     ]);
     for (const [key, val] of Object.entries(obj)) {
       assert.equal(bannedKeys.has(key), false, `API response must not expose field "${key}" at ${path}`);
@@ -280,6 +282,8 @@ test('Security: zero secret values from local .env are hardcoded anywhere in rep
       'AUTH_SESSION_SECRET',
       'SUPABASE_SERVICE_ROLE_KEY',
       'CLOUDFLARE_API_TOKEN',
+      'RAZORPAY_KEY_SECRET',
+      'razorpay_test_secret',
     ];
 
     for (const file of bundleFiles) {
@@ -407,6 +411,9 @@ test('Security: client src/ never imports worker/scripts or accesses server-only
       'CLOUDFLARE_D1_DATABASE_ID',
       'supabase_url',
       'supabase_api',
+      'RAZORPAY_KEY_SECRET',
+      'razorpay_test_secret',
+      'razorpay_test_api',
     ]) {
       assert.equal(
         content.includes(token),
@@ -432,6 +439,8 @@ test('Security: worker libs never fall back to hardcoded API secrets and wrangle
     'MAILJET_SECRET_KEY',
     'SUPABASE_SECRET_KEY',
     'CLOUDFLARE_API_TOKEN',
+    'RAZORPAY_KEY_SECRET',
+    'razorpay_test_secret',
   ];
 
   for (const file of workerFiles) {
@@ -525,6 +534,7 @@ test('Security: API responses never leak secret env keys, password hashes, OTP h
     'sb_secret_unit_secret_key_value',
     'secret-cf-token-unit-value',
     'SuperSecretPass!99',
+    'secret-razorpay-unit-value',
   ];
 
   const env = {
@@ -539,6 +549,8 @@ test('Security: API responses never leak secret env keys, password hashes, OTP h
     supabase_api: 'sb_publishable_demo_public_key',
     SUPABASE_SECRET_KEY: forbiddenSecrets[4],
     CLOUDFLARE_API_TOKEN: forbiddenSecrets[5],
+    razorpay_test_api: 'rzp_test_unit_key_public',
+    razorpay_test_secret: forbiddenSecrets[7],
   };
 
   const adminId = crypto.randomUUID();

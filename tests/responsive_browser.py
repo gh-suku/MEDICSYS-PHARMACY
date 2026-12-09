@@ -66,6 +66,42 @@ def install_external_stubs(ctx):
                 """,
             )
             return
+        if "checkout.razorpay.com/v1/checkout.js" in url:
+            route.fulfill(
+                status=200,
+                content_type="application/javascript",
+                body="""
+                window.Razorpay = function(opts) {
+                  this._opts = opts || {};
+                  this._listeners = {};
+                  this.on = function(ev, cb) { this._listeners[ev] = cb; };
+                  this.open = function() {
+                    var existing = document.getElementById('rzp-e2e-stub');
+                    if (existing) existing.remove();
+                    var backdrop = document.createElement('div');
+                    backdrop.id = 'rzp-e2e-stub';
+                    backdrop.className = 'overlay-backdrop';
+                    var panel = document.createElement('div');
+                    panel.className = 'modal-panel';
+                    panel.innerHTML = '<h3 class="modal-title">Razorpay Checkout Stub</h3><button type="button" id="rzp-e2e-pay-btn" class="btn btn--accent">Complete Razorpay Payment</button>';
+                    backdrop.appendChild(panel);
+                    document.body.appendChild(backdrop);
+                    var payBtn = document.getElementById('rzp-e2e-pay-btn');
+                    payBtn.addEventListener('click', function() {
+                      backdrop.remove();
+                      if (opts && opts.handler) {
+                        opts.handler({
+                          razorpay_order_id: opts.order_id,
+                          razorpay_payment_id: 'pay_E2EResponsive01',
+                          razorpay_signature: 'a'.repeat(64)
+                        });
+                      }
+                    });
+                  };
+                };
+                """,
+            )
+            return
         if "fonts.googleapis.com" in url:
             route.fulfill(status=200, content_type="text/css", body="")
             return
@@ -345,13 +381,14 @@ def check_interactive_flows(base_url, browser):
         page.get_by_role("button", name="3 km (₹60)").click()
         assert "₹60.00" in page.locator(".checkout-summary-sidebar").inner_text()
 
-        # Fill contact & address, confirm mock Razorpay modal
+        # Fill contact & address, confirm Razorpay Checkout popup
         page.locator("input[placeholder='Enter your name']").fill("Ramesh Kumar")
         page.locator("input[placeholder='+91 98XXXXXXXX']").fill("9876543210")
         page.locator("input[placeholder*='House No.']").fill("Ward 4, Near Shiv Mandir, Satanpur")
         page.locator("button[type='submit']").click()
+        page.wait_for_selector("#rzp-e2e-pay-btn", timeout=5000)
         assert_box_within_viewport(page, ".modal-panel", f"{vp['name']} RazorpayModal")
-        page.get_by_role("button", name="Simulate UPI Payment Success").click()
+        page.get_by_role("button", name="Complete Razorpay Payment").click()
         page.wait_for_selector(".checkout-confirmation-card")
         assert_no_horizontal_overflow(page, f"{vp['name']} OrderConfirmed")
 

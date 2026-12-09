@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  CreditCard,
   Home,
   Minus,
   Plus,
@@ -19,21 +18,23 @@ import {
 } from 'lucide-react';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
-import { submitCheckoutOrder } from '../services/catalogApi';
+import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/catalogApi';
+import { openRazorpayCheckout } from '../services/razorpayCheckout';
+import { theme } from '../theme/theme';
 
 const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
 
 /**
- * 1mg-inspired Simplified Storefront Checkout Page (/checkout).
- * Keeps the screen calm and uncluttered:
+ * 1mg-inspired Storefront Checkout Page (/checkout).
  * 1. Delivery mode: Store Pickup (₹0) vs Satanpur Home Delivery (₹20/km, max 5 km)
  * 2. Contact details (auto-collapsed summary when logged in) + optional extras toggle
- * 3. Payment method: UPI / Razorpay (Mock) or Offline (Counter / Cash on Delivery)
+ * 3. Payment method: Razorpay Online Payment (UPI, Cards, Netbanking) or Offline
  * Right sticky Bill Summary card with MRP savings & single Pay / Place Order CTA.
  */
 export function CheckoutPage({
   cartItems,
   currentUser,
+  paymentConfig,
   onUpdateQty,
   onClearCart,
 }) {
@@ -52,10 +53,12 @@ export function CheckoutPage({
   const [distanceInput, setDistanceInput] = useState('2');
   const [notes, setNotes] = useState('');
 
-  const [paymentMethod, setPaymentMethod] = useState('upi_razorpay_mock'); // 'upi_razorpay_mock' | 'offline'
-  const [razorpayModalOpen, setRazorpayModalOpen] = useState(false);
+  const razorpayConfigured = paymentConfig?.razorpayConfigured !== false;
+  const isRazorpayTestMode = paymentConfig?.razorpayMode === 'test';
 
+  const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' | 'offline'
   const [submitting, setSubmitting] = useState(false);
+  const [submittingStep, setSubmittingStep] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
 
@@ -70,6 +73,12 @@ export function CheckoutPage({
       }
     }
   }, [currentUser]);
+
+  useEffect(() => {
+    if (paymentConfig && !paymentConfig.razorpayConfigured && paymentMethod === 'razorpay') {
+      setPaymentMethod('offline');
+    }
+  }, [paymentConfig, paymentMethod]);
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + Number(item.price || 0) * item.quantity,
@@ -108,49 +117,24 @@ export function CheckoutPage({
           : ''
     : '';
 
-  const placeOrder = async ({ mockPaymentConfirmed = false } = {}) => {
-    setErrorMsg('');
-    if (deliveryValidationError) {
-      setErrorMsg(deliveryValidationError);
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await submitCheckoutOrder({
-        customerName,
-        customerPhone,
-        customerEmail,
-        fulfillmentType,
-        paymentMethod,
-        villageName: isDelivery ? villageName : DELIVERY_CONFIG.allowedVillage,
-        addressLine: isDelivery ? addressLine : '',
-        landmark: isDelivery ? landmark : '',
-        distanceKm: isDelivery ? Number(parsedDistance.toFixed(2)) : 0,
-        notes,
-        mockPaymentConfirmed,
-        items: cartItems.map((item) => ({
-          id: item.id,
-          name: item.name,
-          category: item.category || item.categoryName || '',
-          price: Number(item.price || 0),
-          quantity: item.quantity,
-        })),
-      });
-
-      setRazorpayModalOpen(false);
-      setCompletedOrder(res);
-      onClearCart?.();
-    } catch (err) {
-      setRazorpayModalOpen(false);
-      if (!customerName.trim() || !customerPhone.trim()) {
-        setEditingContact(true);
-      }
-      setErrorMsg(err.message || 'Unable to place your order. Please verify your details.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const buildOrderPayload = () => ({
+    customerName,
+    customerPhone,
+    customerEmail,
+    fulfillmentType,
+    villageName: isDelivery ? villageName : DELIVERY_CONFIG.allowedVillage,
+    addressLine: isDelivery ? addressLine : '',
+    landmark: isDelivery ? landmark : '',
+    distanceKm: isDelivery ? Number(parsedDistance.toFixed(2)) : 0,
+    notes,
+    items: cartItems.map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category || item.categoryName || '',
+      price: Number(item.price || 0),
+      quantity: item.quantity,
+    })),
+  });
 
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
@@ -167,16 +151,85 @@ export function CheckoutPage({
       return;
     }
 
-    if (paymentMethod === 'upi_razorpay_mock') {
-      setRazorpayModalOpen(true);
+    const basePayload = buildOrderPayload();
+    setSubmitting(true);
+
+    if (paymentMethod === 'offline') {
+      setSubmittingStep('placing');
+      try {
+        const res = await submitCheckoutOrder({
+          ...basePayload,
+          paymentMethod: 'offline',
+        });
+        setCompletedOrder(res);
+        onClearCart?.();
+      } catch (err) {
+        if (!customerName.trim() || !customerPhone.trim()) {
+          setEditingContact(true);
+        }
+        setErrorMsg(err.message || 'Unable to place your order. Please verify your details.');
+      } finally {
+        setSubmitting(false);
+        setSubmittingStep('');
+      }
       return;
     }
 
-    await placeOrder({ mockPaymentConfirmed: false });
+    setSubmittingStep('initiating');
+    let paidPaymentId = '';
+    try {
+      const rzpOrder = await createRazorpayCheckoutOrder(basePayload);
+      const checkoutResult = await openRazorpayCheckout({
+        keyId: rzpOrder.keyId,
+        amountPaise: rzpOrder.amount,
+        currency: rzpOrder.currency || 'INR',
+        orderId: rzpOrder.razorpayOrderId,
+        orderNumber: rzpOrder.orderNumber,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerEmail: customerEmail.trim(),
+        fulfillmentType,
+        themeColor: theme.colors.primary,
+      });
+
+      if (checkoutResult.status !== 'paid') {
+        setErrorMsg(
+          'Payment was cancelled before completion. Your cart is still saved — you can retry or switch to Offline Payment.'
+        );
+        return;
+      }
+
+      const rzpResponse = checkoutResult.response || {};
+      paidPaymentId = String(rzpResponse.razorpay_payment_id || '');
+      setSubmittingStep('verifying');
+
+      const res = await submitCheckoutOrder({
+        ...basePayload,
+        paymentMethod: 'razorpay',
+        razorpayOrderId: rzpResponse.razorpay_order_id,
+        razorpayPaymentId: rzpResponse.razorpay_payment_id,
+        razorpaySignature: rzpResponse.razorpay_signature,
+        checkoutToken: rzpOrder.checkoutToken,
+      });
+
+      setCompletedOrder(res);
+      onClearCart?.();
+    } catch (err) {
+      if (!customerName.trim() || !customerPhone.trim()) {
+        setEditingContact(true);
+      }
+      const baseErr = err?.message || 'Unable to complete Razorpay payment. Please try again.';
+      setErrorMsg(paidPaymentId ? `${baseErr} (Payment Ref: ${paidPaymentId})` : baseErr);
+    } finally {
+      setSubmitting(false);
+      setSubmittingStep('');
+    }
   };
 
   if (completedOrder?.order) {
     const order = completedOrder.order;
+    const isOnlineOrder =
+      order.paymentMethod === 'razorpay' || order.paymentMethod === 'upi_razorpay_mock';
     return (
       <section className="section page-hero-surface checkout-page-section">
         <div className="container">
@@ -222,8 +275,10 @@ export function CheckoutPage({
                 <div>
                   <div className="tip-row-card__title">Payment</div>
                   <div className="tip-row-card__desc">
-                    {order.paymentMethod === 'upi_razorpay_mock'
-                      ? `UPI / Razorpay (Mock Paid • Ref: ${order.paymentReference})`
+                    {isOnlineOrder
+                      ? `Razorpay Online • Ref: ${order.paymentReference}${
+                          order.razorpayOrderId ? ` (${order.razorpayOrderId})` : ''
+                        }`
                       : order.fulfillmentType === 'pickup'
                         ? 'Offline — Pay at Store Counter'
                         : 'Offline — Pay on Delivery'}
@@ -299,6 +354,17 @@ export function CheckoutPage({
     );
   }
 
+  const submitButtonLabel =
+    submittingStep === 'initiating'
+      ? 'Opening Razorpay...'
+      : submittingStep === 'verifying'
+        ? 'Verifying Payment...'
+        : submitting
+          ? 'Placing Order...'
+          : paymentMethod === 'razorpay'
+            ? `Proceed to Pay ₹${grandTotal.toFixed(2)}`
+            : `Place Order (₹${grandTotal.toFixed(2)})`;
+
   return (
     <section className="section page-hero-surface checkout-page-section">
       <div className="container">
@@ -346,6 +412,7 @@ export function CheckoutPage({
               <div className="checkout-option-grid">
                 <button
                   type="button"
+                  disabled={submitting}
                   className={`checkout-option-card ${
                     fulfillmentType === 'pickup' ? 'checkout-option-card--active' : ''
                   }`}
@@ -366,6 +433,7 @@ export function CheckoutPage({
 
                 <button
                   type="button"
+                  disabled={submitting}
                   className={`checkout-option-card ${
                     fulfillmentType === 'delivery' ? 'checkout-option-card--active' : ''
                   }`}
@@ -401,6 +469,7 @@ export function CheckoutPage({
                       <button
                         key={km}
                         type="button"
+                        disabled={submitting}
                         className={`policy-pill-link ${
                           Number(distanceInput) === km ? 'policy-pill-link--active' : ''
                         }`}
@@ -420,6 +489,7 @@ export function CheckoutPage({
                         value={villageName}
                         onChange={(e) => setVillageName(e.target.value)}
                         placeholder="Satanpur"
+                        disabled={submitting}
                         required
                       />
                     </label>
@@ -434,6 +504,7 @@ export function CheckoutPage({
                         value={distanceInput}
                         onChange={(e) => setDistanceInput(e.target.value)}
                         placeholder="e.g. 2"
+                        disabled={submitting}
                         required
                       />
                     </label>
@@ -455,6 +526,7 @@ export function CheckoutPage({
                       minLength={5}
                       value={addressLine}
                       onChange={(e) => setAddressLine(e.target.value)}
+                      disabled={submitting}
                       required={isDelivery}
                     />
                   </label>
@@ -481,6 +553,7 @@ export function CheckoutPage({
                   <button
                     type="button"
                     className="auth-link-btn"
+                    disabled={submitting}
                     onClick={() => setEditingContact((v) => !v)}
                   >
                     {editingContact ? 'Done' : 'Edit'}
@@ -499,6 +572,7 @@ export function CheckoutPage({
                       minLength={2}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
+                      disabled={submitting}
                       required
                     />
                   </label>
@@ -511,6 +585,7 @@ export function CheckoutPage({
                       placeholder="+91 98XXXXXXXX"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
+                      disabled={submitting}
                       required
                     />
                   </label>
@@ -546,6 +621,7 @@ export function CheckoutPage({
                         placeholder="you@example.com"
                         value={customerEmail}
                         onChange={(e) => setCustomerEmail(e.target.value)}
+                        disabled={submitting}
                       />
                     </label>
 
@@ -558,6 +634,7 @@ export function CheckoutPage({
                           placeholder="Near Temple / School / Chowk"
                           value={landmark}
                           onChange={(e) => setLandmark(e.target.value)}
+                          disabled={submitting}
                         />
                       </label>
                     )}
@@ -571,6 +648,7 @@ export function CheckoutPage({
                       placeholder="Any timing or pharmacist instruction"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
+                      disabled={submitting}
                     />
                   </label>
                 </div>
@@ -586,32 +664,50 @@ export function CheckoutPage({
                 </div>
               </div>
 
+              {!razorpayConfigured && (
+                <div className="demo-notice">
+                  Online Razorpay payment is currently unconfigured; choose Offline Payment below.
+                </div>
+              )}
+
               <div className="checkout-pay-list">
                 <button
                   type="button"
+                  disabled={submitting || !razorpayConfigured}
                   className={`checkout-pay-row ${
-                    paymentMethod === 'upi_razorpay_mock' ? 'checkout-pay-row--active' : ''
+                    paymentMethod === 'razorpay' ? 'checkout-pay-row--active' : ''
                   }`}
-                  onClick={() => setPaymentMethod('upi_razorpay_mock')}
+                  onClick={() => {
+                    setPaymentMethod('razorpay');
+                    setErrorMsg('');
+                  }}
                 >
                   <div className="checkout-pay-row__left">
                     <span className="icon-circle">
                       <Smartphone size={17} aria-hidden="true" />
                     </span>
                     <div>
-                      <div className="tip-row-card__title">UPI / Razorpay</div>
-                      <div className="tip-row-card__desc">GPay, PhonePe, Paytm, or UPI ID</div>
+                      <div className="tip-row-card__title">Razorpay Online Payment</div>
+                      <div className="tip-row-card__desc">
+                        UPI (GPay, PhonePe, Paytm), Cards, Netbanking &amp; Wallets
+                      </div>
                     </div>
                   </div>
-                  <span className="card-pill-tag">UPI</span>
+                  <span className="card-pill-tag">
+                    {isRazorpayTestMode ? 'Test Mode' : 'UPI / Cards'}
+                  </span>
                 </button>
 
                 <button
                   type="button"
+                  disabled={submitting}
                   className={`checkout-pay-row ${
                     paymentMethod === 'offline' ? 'checkout-pay-row--active' : ''
                   }`}
-                  onClick={() => setPaymentMethod('offline')}
+                  onClick={() => {
+                    setPaymentMethod('offline');
+                    setErrorMsg('');
+                  }}
                 >
                   <div className="checkout-pay-row__left">
                     <span className="icon-circle">
@@ -674,6 +770,7 @@ export function CheckoutPage({
                       <button
                         type="button"
                         className="sku-card__step-btn"
+                        disabled={submitting}
                         onClick={() => onUpdateQty(item.id, -1)}
                         aria-label={`Decrease ${item.name}`}
                       >
@@ -683,6 +780,7 @@ export function CheckoutPage({
                       <button
                         type="button"
                         className="sku-card__step-btn"
+                        disabled={submitting}
                         onClick={() => onUpdateQty(item.id, 1)}
                         aria-label={`Increase ${item.name}`}
                       >
@@ -731,74 +829,12 @@ export function CheckoutPage({
               style={{ width: '100%' }}
               disabled={submitting || Boolean(deliveryValidationError)}
             >
-              <span>
-                {submitting
-                  ? 'Placing Order...'
-                  : paymentMethod === 'upi_razorpay_mock'
-                    ? `Proceed to Pay ₹${grandTotal.toFixed(2)}`
-                    : `Place Order (₹${grandTotal.toFixed(2)})`}
-              </span>
+              <span>{submitButtonLabel}</span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>
           </aside>
         </form>
       </div>
-
-      {razorpayModalOpen && (
-        <div
-          className="overlay-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Razorpay UPI Mock Payment"
-        >
-          <div className="modal-panel">
-            <div className="modal-header">
-              <h3 className="modal-title">Razorpay UPI (Test Mode)</h3>
-              <span className="admin-badge-dummy">Test Payment</span>
-            </div>
-
-            <div className="demo-notice">
-              Test UPI payment screen for previewing online checkout. No real money is charged.
-            </div>
-
-            <div className="cart-summary-box">
-              <div className="auth-row-between">
-                <span className="benefit-card__desc">Merchant</span>
-                <strong>Medicsys Pharmacy (Satanpur)</strong>
-              </div>
-              <div className="auth-row-between">
-                <span className="benefit-card__desc">Test UPI ID</span>
-                <code>medicsys@razorpay.test</code>
-              </div>
-              <div className="auth-row-between checkout-total-row">
-                <strong>Amount to Pay</strong>
-                <strong>₹{grandTotal.toFixed(2)}</strong>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={() => setRazorpayModalOpen(false)}
-                disabled={submitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn--accent"
-                style={{ flex: 1 }}
-                disabled={submitting}
-                onClick={() => placeOrder({ mockPaymentConfirmed: true })}
-              >
-                <CreditCard size={16} aria-hidden="true" />
-                <span>{submitting ? 'Confirming...' : 'Simulate UPI Payment Success'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

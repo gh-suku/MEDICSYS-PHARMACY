@@ -361,7 +361,7 @@ async function handleAdminOverview(env, session) {
           const orderRows = await supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.secretKey,
-            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=30',
+            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=30',
           });
           orders = Array.isArray(orderRows) ? orderRows : [];
         } catch (orderErr) {

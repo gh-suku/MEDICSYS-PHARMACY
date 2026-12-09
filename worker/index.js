@@ -26,7 +26,11 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/catalog' || url.pathname === '/api/orders') {
+    if (
+      url.pathname === '/api/catalog' ||
+      url.pathname === '/api/orders' ||
+      url.pathname === '/api/payments/razorpay/order'
+    ) {
       try {
         const res = await handleCatalogAndOrderApi(request, env);
         if (res) return res;

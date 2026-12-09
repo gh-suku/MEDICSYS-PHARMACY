@@ -62,6 +62,7 @@ function startStaticAndMockApiServer(clientRootDir) {
           ok: true,
           source: 'starter-fallback',
           deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
           categories: STARTER_CATEGORIES,
           products: STARTER_PRODUCTS,
         });
@@ -101,8 +102,9 @@ function startStaticAndMockApiServer(clientRootDir) {
               customer_phone: '+919876543210',
               fulfillment_type: 'delivery',
               distance_km: 3,
-              payment_method: 'upi_razorpay_mock',
-              payment_status: 'mock_paid',
+              payment_method: 'razorpay',
+              payment_status: 'paid',
+              payment_reference: 'pay_mock_987654',
               total_inr: 245,
               delivery_fee_inr: 60,
               address_line: 'Ward 4, Satanpur',
@@ -111,25 +113,49 @@ function startStaticAndMockApiServer(clientRootDir) {
         });
       }
 
+      if (pathname === '/api/payments/razorpay/order' && req.method === 'POST') {
+        const chunks = [];
+        for await (const c of req) chunks.push(c);
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        const subtotal = (body.items || []).reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0);
+        const deliveryFee = body.fulfillmentType === 'delivery' ? Number(body.distanceKm || 0) * 20 : 0;
+        const total = subtotal + deliveryFee;
+        return sendJson(
+          {
+            ok: true,
+            keyId: 'rzp_test_responsive_e2e',
+            mode: 'test',
+            razorpayOrderId: 'order_ResponsiveE2E01',
+            amount: Math.round(total * 100),
+            currency: 'INR',
+            orderNumber: 'MED-20261209-E2E001',
+            checkoutToken: 'MED-20261209-E2E001.9999999999999.' + 'a'.repeat(64),
+          },
+          201
+        );
+      }
+
       if (pathname === '/api/orders' && req.method === 'POST') {
         const chunks = [];
         for await (const c of req) chunks.push(c);
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
         const subtotal = (body.items || []).reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0);
         const deliveryFee = body.fulfillmentType === 'delivery' ? Number(body.distanceKm || 0) * 20 : 0;
+        const isRazorpay = body.paymentMethod === 'razorpay';
         return sendJson(
           {
             ok: true,
             persistedToSupabase: true,
             order: {
               id: 'order-mock-1',
-              orderNumber: 'MED-20261208-TEST01',
+              orderNumber: 'MED-20261209-E2E001',
               customerName: body.customerName || 'Customer',
               customerPhone: body.customerPhone || '9876543210',
               fulfillmentType: body.fulfillmentType || 'pickup',
               paymentMethod: body.paymentMethod || 'offline',
-              paymentStatus: body.paymentMethod === 'upi_razorpay_mock' ? 'mock_paid' : 'pending',
-              paymentReference: 'pay_mock_123456',
+              paymentStatus: isRazorpay ? 'paid' : 'pending',
+              paymentReference: body.razorpayPaymentId || 'OFFLINE-PAY',
+              razorpayOrderId: body.razorpayOrderId || '',
               addressLine: body.addressLine || `Store Counter Pickup — ${DELIVERY_CONFIG.storeAddress}`,
               landmark: body.landmark || '',
               distanceKm: body.distanceKm || 0,

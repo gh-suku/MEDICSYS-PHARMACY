@@ -322,10 +322,13 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
     // catalogApi endpoints
     calls.length = 0;
     await catalogApi.fetchStorefrontCatalog();
+    await catalogApi.createRazorpayCheckoutOrder({ fulfillmentType: 'pickup' });
     await catalogApi.submitCheckoutOrder({ fulfillmentType: 'pickup' });
     assert.equal(calls[0].url, '/api/catalog');
-    assert.equal(calls[1].url, '/api/orders');
+    assert.equal(calls[1].url, '/api/payments/razorpay/order');
     assert.equal(calls[1].init.method, 'POST');
+    assert.equal(calls[2].url, '/api/orders');
+    assert.equal(calls[2].init.method, 'POST');
 
     // Structured API error handling
     nextMode = 'http-400';

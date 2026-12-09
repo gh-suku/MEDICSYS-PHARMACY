@@ -1153,8 +1153,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                   : `Satanpur (${order.distance_km} km)`}
                               </span>
                               <span className="card-pill-tag">
-                                {order.payment_method === 'upi_razorpay_mock'
-                                  ? 'UPI / Razorpay'
+                                {order.payment_method === 'razorpay' ||
+                                order.payment_method === 'upi_razorpay_mock'
+                                  ? 'Razorpay'
                                   : 'Offline'}
                               </span>
                             </div>
@@ -1162,6 +1163,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               {order.customer_name} ({order.customer_phone}) &bull; Total:{' '}
                               <strong>₹{order.total_inr}</strong> (Delivery ₹
                               {order.delivery_fee_inr})
+                              {order.payment_reference ? (
+                                <>
+                                  {' '}
+                                  &bull; Ref: <code>{order.payment_reference}</code>
+                                </>
+                              ) : null}
                             </div>
                             {order.address_line && (
                               <div className="tip-row-card__desc">{order.address_line}</div>

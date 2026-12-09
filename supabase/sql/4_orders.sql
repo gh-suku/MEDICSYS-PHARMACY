@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   customer_phone text NOT NULL CHECK (char_length(trim(customer_phone)) >= 8),
   customer_email text NOT NULL DEFAULT '',
   fulfillment_type text NOT NULL CHECK (fulfillment_type IN ('pickup', 'delivery')),
-  payment_method text NOT NULL CHECK (payment_method IN ('upi_razorpay_mock', 'offline')),
+  payment_method text NOT NULL CHECK (payment_method IN ('razorpay', 'upi_razorpay_mock', 'offline')),
   payment_status text NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'mock_paid', 'paid', 'failed')),
   payment_reference text NOT NULL DEFAULT '',
   village_name text NOT NULL DEFAULT '',
