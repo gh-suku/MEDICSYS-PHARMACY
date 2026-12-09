@@ -223,7 +223,7 @@ export const faqItems = [
     id: 'payment',
     question: 'What payment methods are supported?',
     answer:
-      'You can pay via UPI / Razorpay preview or choose Offline Payment to pay by cash or UPI at the store counter or upon delivery.',
+      'You can pay online securely via Razorpay (UPI, cards, netbanking, and wallets) or choose Offline Payment to pay by cash or UPI at the store counter or upon delivery.',
   },
 ];
 

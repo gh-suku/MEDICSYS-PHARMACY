@@ -1,14 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
+import { computeRazorpaySignature } from '../worker/lib/razorpay.js';
 
-function createCatalogEnv({ withSupabase = false } = {}) {
+function createCatalogEnv({ withSupabase = false, withRazorpay = true } = {}) {
   return {
     ...(withSupabase
       ? {
           supabase_url: 'https://demo-project.supabase.co',
           supabase_api: 'sb_publishable_demo_public_key',
           SUPABASE_SECRET_KEY: 'sb_secret_demo_secret_key',
+        }
+      : {}),
+    ...(withRazorpay
+      ? {
+          razorpay_test_api: 'rzp_test_demo_catalog_key',
+          razorpay_test_secret: 'demo_razorpay_test_secret_1234',
+          AUTH_SESSION_SECRET: 'unit-checkout-hmac-secret-012345',
         }
       : {}),
   };
@@ -29,14 +37,45 @@ async function callWorker(env, path, { method = 'GET', body } = {}) {
   return { response, data };
 }
 
-test('Catalog returns 16 starter categories fallback and Satanpur checkout enforces pickup vs <=5km ₹20/km delivery', async () => {
+test('Catalog returns 16 starter categories fallback and Satanpur checkout enforces Razorpay verification + <=5km ₹20/km delivery', async () => {
   const originalFetch = globalThis.fetch;
   const savedOrders = [];
   const savedOrderItems = [];
+  const createdRazorpayOrders = [];
+  let simulateLegacyConstraint = false;
 
   globalThis.fetch = async (url, init = {}) => {
     const target = String(url);
     const method = String(init.method || 'GET').toUpperCase();
+
+    if (target === 'https://api.razorpay.com/v1/orders' && method === 'POST') {
+      const body = JSON.parse(init.body);
+      const rzpOrder = {
+        id: `order_Test${createdRazorpayOrders.length + 1}ABC`,
+        entity: 'order',
+        amount: body.amount,
+        currency: body.currency,
+        receipt: body.receipt,
+        status: 'created',
+      };
+      createdRazorpayOrders.push({ auth: init.headers?.Authorization, body, rzpOrder });
+      return new Response(JSON.stringify(rzpOrder), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (target.startsWith('https://api.razorpay.com/v1/orders/') && method === 'GET') {
+      const orderId = target.split('/v1/orders/')[1];
+      const found = createdRazorpayOrders.find((entry) => entry.rzpOrder.id === orderId);
+      if (!found) {
+        return new Response(JSON.stringify({ error: { description: 'Order not found' } }), { status: 404 });
+      }
+      return new Response(JSON.stringify(found.rzpOrder), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
 
     if (target.startsWith('https://demo-project.supabase.co/rest/v1/categories')) {
       return new Response(
@@ -88,7 +127,16 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
 
     if (target.startsWith('https://demo-project.supabase.co/rest/v1/orders') && method === 'POST') {
       const body = JSON.parse(init.body);
-      const created = { id: '33333333-3333-4333-8333-333333333333', ...body };
+      if (simulateLegacyConstraint && body.payment_method === 'razorpay') {
+        return new Response(
+          JSON.stringify({
+            code: '23514',
+            message: 'new row for relation "orders" violates check constraint "orders_payment_method_check"',
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      const created = { id: `33333333-3333-4333-8333-${String(savedOrders.length + 1).padStart(12, '0')}`, ...body };
       savedOrders.push(created);
       return new Response(JSON.stringify([created]), {
         status: 201,
@@ -107,18 +155,20 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
 
   try {
     // 1. Starter fallback exposes 16 pharmacy categories + diagnostic flags
-    const fallbackCatalog = await callWorker(createCatalogEnv({ withSupabase: false }), '/api/catalog');
+    const fallbackCatalog = await callWorker(createCatalogEnv({ withSupabase: false, withRazorpay: true }), '/api/catalog');
     assert.equal(fallbackCatalog.response.status, 200);
     assert.equal(fallbackCatalog.data.source, 'starter-fallback');
     assert.equal(fallbackCatalog.data.urlConfigured, false);
     assert.equal(fallbackCatalog.data.readKeyConfigured, false);
+    assert.equal(fallbackCatalog.data.paymentConfig.razorpayConfigured, true);
+    assert.equal(fallbackCatalog.data.paymentConfig.razorpayMode, 'test');
     assert.equal(fallbackCatalog.data.categories.length, 16);
     assert.equal(fallbackCatalog.data.deliveryConfig.allowedVillage, 'Satanpur');
     assert.equal(fallbackCatalog.data.deliveryConfig.ratePerKmInr, 20);
     assert.equal(fallbackCatalog.data.deliveryConfig.maxDistanceKm, 5);
 
     // 2. Reject delivery outside Satanpur village
-    const env = createCatalogEnv({ withSupabase: true });
+    const env = createCatalogEnv({ withSupabase: true, withRazorpay: true });
     const nonSatanpur = await callWorker(env, '/api/orders', {
       method: 'POST',
       body: {
@@ -152,43 +202,141 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
     assert.equal(tooFar.response.status, 400);
     assert.match(tooFar.data.error, /5 km/);
 
-    // 4. Reject unconfirmed mock UPI payment
-    const unconfirmedUpi = await callWorker(env, '/api/orders', {
+    // 4. Reject legacy mock payment method and missing/invalid Razorpay signature
+    const legacyMockRejected = await callWorker(env, '/api/orders', {
       method: 'POST',
       body: {
         customerName: 'Ramesh Kumar',
         customerPhone: '9876543210',
         fulfillmentType: 'pickup',
         paymentMethod: 'upi_razorpay_mock',
-        mockPaymentConfirmed: false,
+        mockPaymentConfirmed: true,
         items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 150 }],
       },
     });
-    assert.equal(unconfirmedUpi.response.status, 400);
+    assert.equal(legacyMockRejected.response.status, 400);
 
-    // 5. Valid Satanpur home delivery (3.5 km -> ₹70) with tampered client price overridden by DB price (₹150 * 2 = ₹300)
-    const validDelivery = await callWorker(env, '/api/orders', {
+    const missingRzpFields = await callWorker(env, '/api/orders', {
       method: 'POST',
       body: {
         customerName: 'Ramesh Kumar',
         customerPhone: '9876543210',
-        fulfillmentType: 'delivery',
-        paymentMethod: 'upi_razorpay_mock',
-        mockPaymentConfirmed: true,
-        villageName: 'satanpur',
-        addressLine: 'Ward 4, Near Shiv Mandir, Satanpur',
-        distanceKm: 3.5,
-        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 2, price: 1 }],
+        fulfillmentType: 'pickup',
+        paymentMethod: 'razorpay',
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 150 }],
+      },
+    });
+    assert.equal(missingRzpFields.response.status, 400);
+
+    const forgedSig = await callWorker(env, '/api/orders', {
+      method: 'POST',
+      body: {
+        customerName: 'Ramesh Kumar',
+        customerPhone: '9876543210',
+        fulfillmentType: 'pickup',
+        paymentMethod: 'razorpay',
+        razorpayOrderId: 'order_Fake123',
+        razorpayPaymentId: 'pay_Fake123',
+        razorpaySignature: '0'.repeat(64),
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 150 }],
+      },
+    });
+    assert.equal(forgedSig.response.status, 400);
+    assert.match(forgedSig.data.error, /signature verification failed/i);
+
+    // 5. Full Razorpay flow: create order (tampered price=1 overridden to ₹150*2 + 3.5km*₹20 = ₹370 = 37000 paise)
+    const deliveryOrderPayload = {
+      customerName: 'Ramesh Kumar',
+      customerPhone: '9876543210',
+      fulfillmentType: 'delivery',
+      villageName: 'satanpur',
+      addressLine: 'Ward 4, Near Shiv Mandir, Satanpur',
+      distanceKm: 3.5,
+      items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 2, price: 1 }],
+    };
+
+    const rzpInit = await callWorker(env, '/api/payments/razorpay/order', {
+      method: 'POST',
+      body: deliveryOrderPayload,
+    });
+    assert.equal(rzpInit.response.status, 201);
+    assert.equal(rzpInit.data.keyId, 'rzp_test_demo_catalog_key');
+    assert.equal(rzpInit.data.mode, 'test');
+    assert.equal(rzpInit.data.amount, 37000);
+    assert.equal(rzpInit.data.currency, 'INR');
+    assert.equal(rzpInit.data.pricing.subtotalInr, 300);
+    assert.equal(rzpInit.data.pricing.deliveryFeeInr, 70);
+    assert.equal(rzpInit.data.pricing.totalInr, 370);
+    assert.ok(rzpInit.data.checkoutToken);
+
+    const paymentId = 'pay_LiveTestConfirm01';
+    const validSignature = await computeRazorpaySignature({
+      orderId: rzpInit.data.razorpayOrderId,
+      paymentId,
+      keySecret: 'demo_razorpay_test_secret_1234',
+    });
+
+    // Reject cart tampering after Razorpay order creation (trying to add qty=3 for a ₹370 payment)
+    const tamperedCartAfterPay = await callWorker(env, '/api/orders', {
+      method: 'POST',
+      body: {
+        ...deliveryOrderPayload,
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 3, price: 150 }],
+        paymentMethod: 'razorpay',
+        razorpayOrderId: rzpInit.data.razorpayOrderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSignature,
+        checkoutToken: rzpInit.data.checkoutToken,
+      },
+    });
+    assert.equal(tamperedCartAfterPay.response.status, 400);
+
+    // Valid verified Razorpay payment confirmation persists order with 'paid'
+    const validDelivery = await callWorker(env, '/api/orders', {
+      method: 'POST',
+      body: {
+        ...deliveryOrderPayload,
+        paymentMethod: 'razorpay',
+        razorpayOrderId: rzpInit.data.razorpayOrderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSignature,
+        checkoutToken: rzpInit.data.checkoutToken,
       },
     });
     assert.equal(validDelivery.response.status, 201);
     assert.equal(validDelivery.data.persistedToSupabase, true);
+    assert.equal(validDelivery.data.order.orderNumber, rzpInit.data.orderNumber);
     assert.equal(validDelivery.data.order.subtotalInr, 300);
     assert.equal(validDelivery.data.order.deliveryFeeInr, 70);
     assert.equal(validDelivery.data.order.totalInr, 370);
-    assert.equal(validDelivery.data.order.paymentStatus, 'mock_paid');
+    assert.equal(validDelivery.data.order.paymentMethod, 'razorpay');
+    assert.equal(validDelivery.data.order.paymentStatus, 'paid');
+    assert.equal(validDelivery.data.order.paymentReference, paymentId);
+    assert.equal(validDelivery.data.order.razorpayOrderId, rzpInit.data.razorpayOrderId);
     assert.equal(savedOrders.length, 1);
     assert.equal(savedOrderItems.length, 1);
+
+    // 5b. Fallback when existing Supabase table still enforces legacy orders_payment_method_check
+    simulateLegacyConstraint = true;
+    const legacyFallbackOrder = await callWorker(env, '/api/orders', {
+      method: 'POST',
+      body: {
+        ...deliveryOrderPayload,
+        paymentMethod: 'razorpay',
+        razorpayOrderId: rzpInit.data.razorpayOrderId,
+        razorpayPaymentId: 'pay_FallbackCheck02',
+        razorpaySignature: await computeRazorpaySignature({
+          orderId: rzpInit.data.razorpayOrderId,
+          paymentId: 'pay_FallbackCheck02',
+          keySecret: 'demo_razorpay_test_secret_1234',
+        }),
+      },
+    });
+    assert.equal(legacyFallbackOrder.response.status, 201);
+    assert.equal(legacyFallbackOrder.data.order.paymentStatus, 'paid');
+    assert.equal(savedOrders[1].payment_method, 'upi_razorpay_mock');
+    assert.equal(savedOrders[1].payment_status, 'paid');
+    simulateLegacyConstraint = false;
 
     // 6. Valid Store Pickup with Offline payment (₹0 delivery)
     const validPickup = await callWorker(env, '/api/orders', {

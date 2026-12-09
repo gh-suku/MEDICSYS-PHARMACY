@@ -52,6 +52,15 @@ import {
   uploadImageToSupabaseBucket,
 } from '../worker/lib/supabase.js';
 import { sendOtpEmail } from '../worker/lib/mailjet.js';
+import {
+  computeRazorpaySignature,
+  createCheckoutIntegrityToken,
+  createRazorpayOrder,
+  fetchRazorpayOrder,
+  resolveRazorpayConfig,
+  verifyCheckoutIntegrityToken,
+  verifyRazorpayPaymentSignature,
+} from '../worker/lib/razorpay.js';
 import { verifyTurnstileToken } from '../worker/lib/turnstile.js';
 
 function makeJwt(payloadObj) {
@@ -694,6 +703,169 @@ test('Mailjet: escapes HTML in recipient name, sets Basic auth header, and handl
     assert.equal(failRes.ok, false);
     assert.equal(failRes.status, 502);
     assert.match(failRes.error, /Sender rejected/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Razorpay: config precedence, HMAC signature verification, integrity tokens, and REST client', async () => {
+  const unconfigured = resolveRazorpayConfig({});
+  assert.equal(unconfigured.configured, false);
+  assert.equal(unconfigured.mode, 'unconfigured');
+
+  const testCfg = resolveRazorpayConfig({
+    razorpay_test_api: 'rzp_test_unit_key',
+    razorpay_test_secret: 'unit_test_secret',
+  });
+  assert.equal(testCfg.configured, true);
+  assert.equal(testCfg.mode, 'test');
+  assert.equal(testCfg.isTestMode, true);
+  assert.equal(testCfg.keyId, 'rzp_test_unit_key');
+
+  const livePriorityCfg = resolveRazorpayConfig({
+    RAZORPAY_KEY_ID: 'rzp_live_unit_key',
+    RAZORPAY_KEY_SECRET: 'unit_live_secret',
+    razorpay_test_api: 'rzp_test_unit_key',
+    razorpay_test_secret: 'unit_test_secret',
+  });
+  assert.equal(livePriorityCfg.mode, 'live');
+  assert.equal(livePriorityCfg.isTestMode, false);
+  assert.equal(livePriorityCfg.keyId, 'rzp_live_unit_key');
+
+  const sig = await computeRazorpaySignature({
+    orderId: 'order_ABC123',
+    paymentId: 'pay_XYZ789',
+    keySecret: 'unit_test_secret',
+  });
+  assert.match(sig, /^[0-9a-f]{64}$/);
+  assert.equal(
+    await verifyRazorpayPaymentSignature({
+      orderId: 'order_ABC123',
+      paymentId: 'pay_XYZ789',
+      signature: sig.toUpperCase(),
+      keySecret: 'unit_test_secret',
+    }),
+    true
+  );
+  assert.equal(
+    await verifyRazorpayPaymentSignature({
+      orderId: 'order_ABC123',
+      paymentId: 'pay_TAMPERED',
+      signature: sig,
+      keySecret: 'unit_test_secret',
+    }),
+    false
+  );
+  assert.equal(
+    await verifyRazorpayPaymentSignature({
+      orderId: 'order_ABC123',
+      paymentId: 'pay_XYZ789',
+      signature: 'not-hex',
+      keySecret: 'unit_test_secret',
+    }),
+    false
+  );
+
+  const token = await createCheckoutIntegrityToken({
+    razorpayOrderId: 'order_ABC123',
+    amountPaise: 37000,
+    orderNumber: 'MED-20261209-ABCDEF',
+    secret: 'unit-hmac-secret',
+  });
+  const okTok = await verifyCheckoutIntegrityToken({
+    token,
+    razorpayOrderId: 'order_ABC123',
+    amountPaise: 37000,
+    secret: 'unit-hmac-secret',
+  });
+  assert.deepEqual(okTok, { ok: true, orderNumber: 'MED-20261209-ABCDEF' });
+
+  const tamperedAmountTok = await verifyCheckoutIntegrityToken({
+    token,
+    razorpayOrderId: 'order_ABC123',
+    amountPaise: 10000,
+    secret: 'unit-hmac-secret',
+  });
+  assert.equal(tamperedAmountTok.ok, false);
+
+  const expiredTok = await createCheckoutIntegrityToken({
+    razorpayOrderId: 'order_ABC123',
+    amountPaise: 37000,
+    orderNumber: 'MED-20261209-ABCDEF',
+    secret: 'unit-hmac-secret',
+    ttlMs: -1000,
+  });
+  assert.equal(
+    (
+      await verifyCheckoutIntegrityToken({
+        token: expiredTok,
+        razorpayOrderId: 'order_ABC123',
+        amountPaise: 37000,
+        secret: 'unit-hmac-secret',
+      })
+    ).ok,
+    false
+  );
+
+  await assert.rejects(
+    () =>
+      createRazorpayOrder({
+        keyId: 'rzp_test_unit_key',
+        keySecret: 'unit_test_secret',
+        amountPaise: 50,
+        receipt: 'MED-1',
+      }),
+    /Minimum online payment/
+  );
+
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = '';
+  let capturedAuth = '';
+  globalThis.fetch = async (url, init = {}) => {
+    capturedUrl = String(url);
+    capturedAuth = init.headers?.Authorization || '';
+    if (capturedUrl.endsWith('/v1/orders') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({ id: 'order_MockCreated1', amount: body.amount, currency: body.currency, receipt: body.receipt }),
+        { status: 200 }
+      );
+    }
+    if (capturedUrl.endsWith('/v1/orders/order_MockCreated1')) {
+      return new Response(
+        JSON.stringify({ id: 'order_MockCreated1', amount: 37000, currency: 'INR', receipt: 'MED-1' }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected fetch: ${capturedUrl}`);
+  };
+
+  try {
+    const localReq = new Request('http://localhost:5173/api/payments/razorpay/order');
+    const created = await createRazorpayOrder({
+      keyId: 'rzp_test_unit_key',
+      keySecret: 'unit_test_secret',
+      amountPaise: 37000,
+      receipt: 'MED-1',
+      notes: { store: 'Medicsys' },
+      request: localReq,
+      env: { DEV_RAZORPAY_API_BASE: 'http://127.0.0.1:54321/razorpay' },
+    });
+    assert.equal(created.id, 'order_MockCreated1');
+    assert.equal(capturedUrl, 'http://127.0.0.1:54321/razorpay/v1/orders');
+    assert.equal(capturedAuth, `Basic ${Buffer.from('rzp_test_unit_key:unit_test_secret').toString('base64')}`);
+
+    // Non-localhost request must NOT use dev proxy (SSRF protection)
+    const prodReq = new Request('https://medicsyspharmacy.in/api/orders');
+    const fetched = await fetchRazorpayOrder({
+      keyId: 'rzp_test_unit_key',
+      keySecret: 'unit_test_secret',
+      razorpayOrderId: 'order_MockCreated1',
+      request: prodReq,
+      env: { DEV_RAZORPAY_API_BASE: 'http://127.0.0.1:54321/razorpay' },
+    });
+    assert.equal(fetched.amount, 37000);
+    assert.equal(capturedUrl, 'https://api.razorpay.com/v1/orders/order_MockCreated1');
   } finally {
     globalThis.fetch = originalFetch;
   }

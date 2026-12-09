@@ -1,5 +1,6 @@
 /**
- * Public Storefront Catalog & Checkout Order API routes (`/api/catalog`, `/api/orders`).
+ * Public Storefront Catalog, Razorpay Payment & Checkout Order API routes
+ * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/orders`).
  * Reads active categories & products from Supabase (with automatic starter catalog fallback)
  * and enforces Store Pickup vs Satanpur-only Home Delivery (₹20/km, max 5 km).
  */
@@ -10,6 +11,14 @@ import {
   STARTER_PRODUCTS,
 } from '../../src/data/catalogDefaults.js';
 import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import {
+  createCheckoutIntegrityToken,
+  createRazorpayOrder,
+  fetchRazorpayOrder,
+  resolveRazorpayConfig,
+  verifyCheckoutIntegrityToken,
+  verifyRazorpayPaymentSignature,
+} from '../lib/razorpay.js';
 import {
   isMissingRelationError,
   resolveSupabaseConfig,
@@ -31,6 +40,22 @@ function enrichCategoriesWithCounts(categories, products) {
     ...cat,
     productCount: countMap.get(cat.id) ?? countMap.get(cat.slug) ?? 0,
   }));
+}
+
+function generateOrderNumber() {
+  return `MED-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto
+    .randomUUID()
+    .slice(0, 6)
+    .toUpperCase()}`;
+}
+
+function isLegacyPaymentMethodConstraintError(err) {
+  const code = String(err?.code || '');
+  const message = `${err?.message || ''} ${err?.details || ''}`.toLowerCase();
+  return (
+    code === '23514' &&
+    (message.includes('orders_payment_method_check') || message.includes('payment_method'))
+  );
 }
 
 async function fetchLiveCatalog(env) {
@@ -105,56 +130,49 @@ async function fetchLiveCatalog(env) {
   }
 }
 
-async function handleCreateOrder(request, env) {
-  const parsed = await parseJsonBody(request, 64 * 1024);
-  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
-
+async function validateAndPrepareOrderData(payload, env) {
   const {
     customerName,
     customerPhone,
     customerEmail = '',
     fulfillmentType,
-    paymentMethod,
     villageName = '',
     addressLine = '',
     landmark = '',
     distanceKm = 0,
     notes = '',
-    mockPaymentConfirmed = false,
     items,
-  } = parsed.data;
+  } = payload;
 
   const cleanName = normalizeFullName(customerName);
   const cleanPhone = normalizePhone(customerPhone);
   const cleanEmail = customerEmail ? normalizeEmail(customerEmail) : '';
 
   if (cleanName.length < 2 || cleanName.length > 100) {
-    return errorResponse('Please enter your full name (2 to 100 characters).', 400);
+    return { ok: false, response: errorResponse('Please enter your full name (2 to 100 characters).', 400) };
   }
   if (!cleanPhone) {
-    return errorResponse('Please enter a valid 10-digit Indian mobile number.', 400);
+    return { ok: false, response: errorResponse('Please enter a valid 10-digit Indian mobile number.', 400) };
   }
   if (cleanEmail && !isValidEmail(cleanEmail)) {
-    return errorResponse('Please enter a valid email address or leave it blank.', 400);
+    return {
+      ok: false,
+      response: errorResponse('Please enter a valid email address or leave it blank.', 400),
+    };
   }
 
   if (fulfillmentType !== 'pickup' && fulfillmentType !== 'delivery') {
-    return errorResponse('Please select either Pickup from Store or Delivery at Home.', 400);
-  }
-
-  if (paymentMethod !== 'upi_razorpay_mock' && paymentMethod !== 'offline') {
-    return errorResponse('Please select either UPI / Razorpay or Offline payment.', 400);
-  }
-
-  if (paymentMethod === 'upi_razorpay_mock' && !mockPaymentConfirmed) {
-    return errorResponse(
-      'Please complete the Razorpay UPI mock payment prompt before placing the order.',
-      400
-    );
+    return {
+      ok: false,
+      response: errorResponse('Please select either Pickup from Store or Delivery at Home.', 400),
+    };
   }
 
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-    return errorResponse('Your cart must contain at least 1 item to place an order.', 400);
+    return {
+      ok: false,
+      response: errorResponse('Your cart must contain at least 1 item to place an order.', 400),
+    };
   }
 
   let validatedVillage = DELIVERY_CONFIG.allowedVillage;
@@ -166,30 +184,42 @@ async function handleCreateOrder(request, env) {
   if (fulfillmentType === 'delivery') {
     const cleanVillage = normalizeFullName(villageName);
     if (cleanVillage.toLowerCase() !== DELIVERY_CONFIG.allowedVillage.toLowerCase()) {
-      return errorResponse(
-        `Home delivery is currently available exclusively for ${DELIVERY_CONFIG.allowedVillage} village. Please choose Pickup from Store for other locations.`,
-        400
-      );
+      return {
+        ok: false,
+        response: errorResponse(
+          `Home delivery is currently available exclusively for ${DELIVERY_CONFIG.allowedVillage} village. Please choose Pickup from Store for other locations.`,
+          400
+        ),
+      };
     }
 
     const cleanAddress = typeof addressLine === 'string' ? addressLine.trim().slice(0, 220) : '';
     if (cleanAddress.length < 5) {
-      return errorResponse('Please enter your complete house / street address in Satanpur.', 400);
+      return {
+        ok: false,
+        response: errorResponse('Please enter your complete house / street address in Satanpur.', 400),
+      };
     }
 
     const numericDistance = Number(distanceKm);
     if (!Number.isFinite(numericDistance) || numericDistance <= 0) {
-      return errorResponse(
-        'Please enter your distance from our Satanpur pharmacy (greater than 0 km and up to 5 km).',
-        400
-      );
+      return {
+        ok: false,
+        response: errorResponse(
+          'Please enter your distance from our Satanpur pharmacy (greater than 0 km and up to 5 km).',
+          400
+        ),
+      };
     }
 
     if (numericDistance > DELIVERY_CONFIG.maxDistanceKm) {
-      return errorResponse(
-        `Delivery is not available beyond ${DELIVERY_CONFIG.maxDistanceKm} km from our ${DELIVERY_CONFIG.allowedVillage} store. Please select Pickup from Store.`,
-        400
-      );
+      return {
+        ok: false,
+        response: errorResponse(
+          `Delivery is not available beyond ${DELIVERY_CONFIG.maxDistanceKm} km from our ${DELIVERY_CONFIG.allowedVillage} store. Please select Pickup from Store.`,
+          400
+        ),
+      };
     }
 
     validatedVillage = DELIVERY_CONFIG.allowedVillage;
@@ -232,7 +262,10 @@ async function handleCreateOrder(request, env) {
   for (const rawItem of items) {
     const qty = Number.parseInt(String(rawItem?.quantity ?? 0), 10);
     if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
-      return errorResponse('Each cart item quantity must be between 1 and 99.', 400);
+      return {
+        ok: false,
+        response: errorResponse('Each cart item quantity must be between 1 and 99.', 400),
+      };
     }
 
     const itemId = typeof rawItem?.id === 'string' ? rawItem.id.trim() : '';
@@ -246,7 +279,10 @@ async function handleCreateOrder(request, env) {
         : Number(rawItem?.price);
 
     if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
-      return errorResponse('One or more cart items are missing a valid price.', 400);
+      return {
+        ok: false,
+        response: errorResponse('One or more cart items are missing a valid price.', 400),
+      };
     }
 
     const itemName =
@@ -254,7 +290,10 @@ async function handleCreateOrder(request, env) {
       starterMatch?.name ||
       (typeof rawItem?.name === 'string' ? rawItem.name.trim().slice(0, 120) : '');
     if (!itemName) {
-      return errorResponse('Each cart item must include a product name.', 400);
+      return {
+        ok: false,
+        response: errorResponse('Each cart item must include a product name.', 400),
+      };
     }
 
     const lineTotal = Math.round(authoritativePrice * qty * 100) / 100;
@@ -274,75 +313,281 @@ async function handleCreateOrder(request, env) {
   }
 
   const totalInr = Math.round((subtotalInr + deliveryFeeInr) * 100) / 100;
-  const orderNumber = `MED-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto
-    .randomUUID()
-    .slice(0, 6)
-    .toUpperCase()}`;
-  const paymentStatus = paymentMethod === 'upi_razorpay_mock' ? 'mock_paid' : 'pending';
-  const paymentReference =
-    paymentMethod === 'upi_razorpay_mock'
-      ? `pay_mock_${crypto.randomUUID().slice(0, 10)}`
-      : 'OFFLINE-PAY';
+  const amountPaise = Math.round(totalInr * 100);
+
+  return {
+    ok: true,
+    data: {
+      cfg,
+      cleanName,
+      cleanPhone,
+      cleanEmail,
+      fulfillmentType,
+      validatedVillage,
+      validatedAddress,
+      validatedLandmark,
+      validatedDistanceKm,
+      subtotalInr,
+      deliveryFeeInr,
+      totalInr,
+      amountPaise,
+      normalizedItems,
+      cleanNotes: typeof notes === 'string' ? notes.trim().slice(0, 300) : '',
+    },
+  };
+}
+
+async function handleCreateRazorpayOrder(request, env) {
+  const parsed = await parseJsonBody(request, 64 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const rzp = resolveRazorpayConfig(env);
+  if (!rzp.configured) {
+    return errorResponse(
+      'Online Razorpay payments are not configured on the server yet. Please choose Offline Payment or try again later.',
+      503
+    );
+  }
+
+  const preparedResult = await validateAndPrepareOrderData(parsed.data, env);
+  if (!preparedResult.ok) return preparedResult.response;
+  const prepared = preparedResult.data;
+
+  const orderNumber = generateOrderNumber();
+
+  let rzpOrder;
+  try {
+    rzpOrder = await createRazorpayOrder({
+      keyId: rzp.keyId,
+      keySecret: rzp.keySecret,
+      amountPaise: prepared.amountPaise,
+      currency: 'INR',
+      receipt: orderNumber,
+      notes: {
+        store: 'Medicsys Pharmacy (Satanpur)',
+        fulfillment_type: prepared.fulfillmentType,
+        customer_phone: prepared.cleanPhone,
+      },
+      request,
+      env,
+    });
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to initiate Razorpay payment.', err.status || 502);
+  }
+
+  const tokenSecret = String(env?.AUTH_SESSION_SECRET || '').trim() || rzp.keySecret;
+  const checkoutToken = await createCheckoutIntegrityToken({
+    razorpayOrderId: rzpOrder.id,
+    amountPaise: prepared.amountPaise,
+    orderNumber,
+    secret: tokenSecret,
+  });
+
+  return jsonResponse(
+    {
+      ok: true,
+      keyId: rzp.keyId,
+      mode: rzp.mode,
+      razorpayOrderId: rzpOrder.id,
+      amount: Number(rzpOrder.amount ?? prepared.amountPaise),
+      currency: rzpOrder.currency || 'INR',
+      orderNumber,
+      checkoutToken,
+      pricing: {
+        subtotalInr: prepared.subtotalInr,
+        deliveryFeeInr: prepared.deliveryFeeInr,
+        totalInr: prepared.totalInr,
+      },
+    },
+    201
+  );
+}
+
+async function handleCreateOrder(request, env) {
+  const parsed = await parseJsonBody(request, 64 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const {
+    paymentMethod,
+    razorpayOrderId = '',
+    razorpayPaymentId = '',
+    razorpaySignature = '',
+    checkoutToken = '',
+  } = parsed.data;
+
+  if (paymentMethod !== 'razorpay' && paymentMethod !== 'offline') {
+    return errorResponse('Please select either Razorpay Online Payment or Offline payment.', 400);
+  }
+
+  const preparedResult = await validateAndPrepareOrderData(parsed.data, env);
+  if (!preparedResult.ok) return preparedResult.response;
+  const prepared = preparedResult.data;
+
+  let orderNumber = generateOrderNumber();
+  let paymentStatus = 'pending';
+  let paymentReference = 'OFFLINE-PAY';
+  let verifiedRazorpayOrderId = '';
+
+  if (paymentMethod === 'razorpay') {
+    const rzp = resolveRazorpayConfig(env);
+    if (!rzp.configured) {
+      return errorResponse(
+        'Online Razorpay payments are not configured on the server yet.',
+        503
+      );
+    }
+
+    const cleanOrderId = typeof razorpayOrderId === 'string' ? razorpayOrderId.trim() : '';
+    const cleanPaymentId = typeof razorpayPaymentId === 'string' ? razorpayPaymentId.trim() : '';
+    const cleanSignature = typeof razorpaySignature === 'string' ? razorpaySignature.trim() : '';
+
+    if (!cleanOrderId || !cleanPaymentId || !cleanSignature) {
+      return errorResponse(
+        'Please complete the Razorpay payment before placing your order.',
+        400
+      );
+    }
+
+    const sigValid = await verifyRazorpayPaymentSignature({
+      orderId: cleanOrderId,
+      paymentId: cleanPaymentId,
+      signature: cleanSignature,
+      keySecret: rzp.keySecret,
+    });
+    if (!sigValid) {
+      return errorResponse(
+        'Razorpay payment signature verification failed. Order was not confirmed.',
+        400
+      );
+    }
+
+    if (typeof checkoutToken === 'string' && checkoutToken.trim()) {
+      const tokenSecret = String(env?.AUTH_SESSION_SECRET || '').trim() || rzp.keySecret;
+      const tokenCheck = await verifyCheckoutIntegrityToken({
+        token: checkoutToken,
+        razorpayOrderId: cleanOrderId,
+        amountPaise: prepared.amountPaise,
+        secret: tokenSecret,
+      });
+      if (!tokenCheck.ok) {
+        return errorResponse(tokenCheck.error, 400);
+      }
+      orderNumber = tokenCheck.orderNumber;
+    } else {
+      let rzpOrder;
+      try {
+        rzpOrder = await fetchRazorpayOrder({
+          keyId: rzp.keyId,
+          keySecret: rzp.keySecret,
+          razorpayOrderId: cleanOrderId,
+          request,
+          env,
+        });
+      } catch (err) {
+        return errorResponse(
+          err.message || 'Unable to verify Razorpay order amount.',
+          err.status || 502
+        );
+      }
+
+      if (
+        Number(rzpOrder.amount) !== prepared.amountPaise ||
+        String(rzpOrder.currency || '').toUpperCase() !== 'INR'
+      ) {
+        return errorResponse(
+          'Razorpay order amount does not match the current cart total.',
+          400
+        );
+      }
+      if (rzpOrder.receipt && /^[A-Za-z0-9-]+$/.test(String(rzpOrder.receipt))) {
+        orderNumber = String(rzpOrder.receipt);
+      }
+    }
+
+    paymentStatus = 'paid';
+    paymentReference = cleanPaymentId;
+    verifiedRazorpayOrderId = cleanOrderId;
+  }
 
   const orderSummary = {
     orderNumber,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    customerEmail: cleanEmail,
-    fulfillmentType,
+    customerName: prepared.cleanName,
+    customerPhone: prepared.cleanPhone,
+    customerEmail: prepared.cleanEmail,
+    fulfillmentType: prepared.fulfillmentType,
     paymentMethod,
     paymentStatus,
     paymentReference,
-    villageName: validatedVillage,
-    addressLine: validatedAddress,
-    landmark: validatedLandmark,
-    distanceKm: validatedDistanceKm,
-    subtotalInr,
-    deliveryFeeInr,
-    totalInr,
+    ...(verifiedRazorpayOrderId ? { razorpayOrderId: verifiedRazorpayOrderId } : {}),
+    villageName: prepared.validatedVillage,
+    addressLine: prepared.validatedAddress,
+    landmark: prepared.validatedLandmark,
+    distanceKm: prepared.validatedDistanceKm,
+    subtotalInr: prepared.subtotalInr,
+    deliveryFeeInr: prepared.deliveryFeeInr,
+    totalInr: prepared.totalInr,
     orderStatus: 'placed',
-    items: normalizedItems,
+    items: prepared.normalizedItems,
     createdAt: new Date().toISOString(),
   };
 
-  if (cfg.hasWriteAccess) {
+  if (prepared.cfg.hasWriteAccess) {
+    const buildOrderRow = (dbPaymentMethod) => ({
+      order_number: orderNumber,
+      customer_name: prepared.cleanName,
+      customer_phone: prepared.cleanPhone,
+      customer_email: prepared.cleanEmail,
+      fulfillment_type: prepared.fulfillmentType,
+      payment_method: dbPaymentMethod,
+      payment_status: paymentStatus,
+      payment_reference: paymentReference,
+      village_name: prepared.validatedVillage,
+      address_line: prepared.validatedAddress,
+      landmark: prepared.validatedLandmark,
+      distance_km: prepared.validatedDistanceKm,
+      subtotal_inr: prepared.subtotalInr,
+      delivery_fee_inr: prepared.deliveryFeeInr,
+      total_inr: prepared.totalInr,
+      order_status: 'placed',
+      notes: prepared.cleanNotes,
+    });
+
     try {
-      const insertedOrders = await supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.secretKey,
-        path: 'orders',
-        method: 'POST',
-        prefer: 'return=representation',
-        body: {
-          order_number: orderNumber,
-          customer_name: cleanName,
-          customer_phone: cleanPhone,
-          customer_email: cleanEmail,
-          fulfillment_type: fulfillmentType,
-          payment_method: paymentMethod,
-          payment_status: paymentStatus,
-          payment_reference: paymentReference,
-          village_name: validatedVillage,
-          address_line: validatedAddress,
-          landmark: validatedLandmark,
-          distance_km: validatedDistanceKm,
-          subtotal_inr: subtotalInr,
-          delivery_fee_inr: deliveryFeeInr,
-          total_inr: totalInr,
-          order_status: 'placed',
-          notes: typeof notes === 'string' ? notes.trim().slice(0, 300) : '',
-        },
-      });
+      let insertedOrders;
+      try {
+        insertedOrders = await supabaseRestRequest({
+          url: prepared.cfg.url,
+          apiKey: prepared.cfg.secretKey,
+          path: 'orders',
+          method: 'POST',
+          prefer: 'return=representation',
+          body: buildOrderRow(paymentMethod),
+        });
+      } catch (insertErr) {
+        // Fallback if existing live Supabase table still uses legacy check constraint before SQL migration
+        if (paymentMethod === 'razorpay' && isLegacyPaymentMethodConstraintError(insertErr)) {
+          insertedOrders = await supabaseRestRequest({
+            url: prepared.cfg.url,
+            apiKey: prepared.cfg.secretKey,
+            path: 'orders',
+            method: 'POST',
+            prefer: 'return=representation',
+            body: buildOrderRow('upi_razorpay_mock'),
+          });
+        } else {
+          throw insertErr;
+        }
+      }
 
       const createdOrder = Array.isArray(insertedOrders) ? insertedOrders[0] : insertedOrders;
       if (createdOrder?.id) {
         await supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.secretKey,
+          url: prepared.cfg.url,
+          apiKey: prepared.cfg.secretKey,
           path: 'order_items',
           method: 'POST',
           prefer: 'return=minimal',
-          body: normalizedItems.map((item) => ({
+          body: prepared.normalizedItems.map((item) => ({
             order_id: createdOrder.id,
             product_id: item.productId,
             product_name: item.productName,
@@ -385,7 +630,8 @@ async function handleCreateOrder(request, env) {
 }
 
 /**
- * Dispatch public catalog and order checkout requests (`/api/catalog`, `/api/orders`).
+ * Dispatch public catalog, Razorpay order creation, and order checkout requests
+ * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/orders`).
  */
 export async function handleCatalogAndOrderApi(request, env) {
   const url = new URL(request.url);
@@ -394,11 +640,20 @@ export async function handleCatalogAndOrderApi(request, env) {
 
   if (pathname === '/api/catalog' && method === 'GET') {
     const catalog = await fetchLiveCatalog(env);
+    const rzp = resolveRazorpayConfig(env);
     return jsonResponse({
       ok: true,
       deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: {
+        razorpayConfigured: rzp.configured,
+        razorpayMode: rzp.mode,
+      },
       ...catalog,
     });
+  }
+
+  if (pathname === '/api/payments/razorpay/order' && method === 'POST') {
+    return handleCreateRazorpayOrder(request, env);
   }
 
   if (pathname === '/api/orders' && method === 'POST') {

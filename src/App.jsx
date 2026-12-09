@@ -73,6 +73,7 @@ function AppShell() {
   const [cartItems, setCartItems] = useState([]);
   const [catalogCategories, setCatalogCategories] = useState(STARTER_CATEGORIES);
   const [catalogProducts, setCatalogProducts] = useState(STARTER_PRODUCTS);
+  const [paymentConfig, setPaymentConfig] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [currentAdmin, setCurrentAdmin] = useState(null);
@@ -92,6 +93,9 @@ function AppShell() {
         }
         if (Array.isArray(res?.products)) {
           setCatalogProducts(res.products);
+        }
+        if (res?.paymentConfig) {
+          setPaymentConfig(res.paymentConfig);
         }
       })
       .catch(() => {
@@ -260,6 +264,7 @@ function AppShell() {
         <CheckoutPage
           cartItems={cartItems}
           currentUser={currentUser}
+          paymentConfig={paymentConfig}
           onUpdateQty={handleUpdateQty}
           onClearCart={() => setCartItems([])}
         />

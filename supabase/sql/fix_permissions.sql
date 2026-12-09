@@ -54,3 +54,18 @@ CREATE POLICY "Public read medicsys catalog images"
   FOR SELECT
   TO public
   USING (bucket_id = 'medicsys-catalog');
+
+-- 4. Allow 'razorpay' payment_method on existing public.orders tables
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'orders'
+  ) THEN
+    ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
+    ALTER TABLE public.orders
+      ADD CONSTRAINT orders_payment_method_check
+      CHECK (payment_method IN ('razorpay', 'upi_razorpay_mock', 'offline'));
+  END IF;
+END $$;

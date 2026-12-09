@@ -36,6 +36,13 @@ export function fetchStorefrontCatalog() {
   return catalogRequest('/api/catalog');
 }
 
+export function createRazorpayCheckoutOrder(payload) {
+  return catalogRequest('/api/payments/razorpay/order', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function submitCheckoutOrder(payload) {
   return catalogRequest('/api/orders', {
     method: 'POST',
