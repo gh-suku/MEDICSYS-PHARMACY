@@ -6,7 +6,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { STARTER_CATEGORIES, STARTER_PRODUCTS } from '../data/catalogDefaults';
 import {
   companyInfo,
   healthTipsList,
@@ -50,8 +49,8 @@ function OverlayShell({ title, onClose, drawer = false, children }) {
  * Interactive Search Modal across live categories, products, services, and health tips
  */
 export function SearchModal({
-  categories = STARTER_CATEGORIES,
-  products = STARTER_PRODUCTS,
+  categories = [],
+  products = [],
   onClose,
   onSelectCategory,
   onSelectTip,
@@ -304,8 +303,8 @@ export function CartDrawer({
  */
 export function CategoryModal({
   categoryId,
-  categories = STARTER_CATEGORIES,
-  products = STARTER_PRODUCTS,
+  categories = [],
+  products = [],
   onAddToCart,
   onClose,
 }) {

@@ -8,6 +8,7 @@ import { errorResponse } from './lib/http.js';
 import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js';
 import { handleApiRequest } from './routes/auth.js';
 import { handleCatalogAndOrderApi } from './routes/catalog.js';
+import { handleServicesAndQrApi } from './routes/services.js';
 
 function isAdminPagePath(pathname) {
   return pathname === '/admin' || pathname.startsWith('/admin/');
@@ -37,6 +38,22 @@ export default {
       } catch (err) {
         console.error('Worker Catalog/Order API error:', err);
         return errorResponse('An unexpected catalog or checkout error occurred.', 500);
+      }
+    }
+
+    if (
+      url.pathname === '/api/consultations' ||
+      url.pathname.startsWith('/api/consultations/') ||
+      url.pathname === '/api/lab-tests' ||
+      url.pathname.startsWith('/api/lab-tests/') ||
+      url.pathname.startsWith('/api/qr/')
+    ) {
+      try {
+        const res = await handleServicesAndQrApi(request, env);
+        if (res) return res;
+      } catch (err) {
+        console.error('Worker Services/QR API error:', err);
+        return errorResponse('An unexpected services or verification error occurred.', 500);
       }
     }
 

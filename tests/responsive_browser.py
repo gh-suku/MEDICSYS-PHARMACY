@@ -17,6 +17,9 @@ PUBLIC_ROUTES = [
     "/products",
     "/category/tablets-capsules",
     "/product/medicsys-daily-multivitamin",
+    "/doctor-consultancy",
+    "/lab-tests",
+    "/scan-qr",
     "/login",
     "/signup",
     "/account",
@@ -392,13 +395,13 @@ def check_interactive_flows(base_url, browser):
         page.wait_for_selector(".checkout-confirmation-card")
         assert_no_horizontal_overflow(page, f"{vp['name']} OrderConfirmed")
 
-        # 3. Authenticated Admin Console across all 4 tabs
+        # 3. Authenticated Admin Console across all 6 tabs
         ctx.add_cookies([{"name": "mock_admin", "value": "1", "url": base_url}])
         navigate_and_wait(page, f"{base_url}/admin")
         page.wait_for_selector(".admin-kpi-grid")
         assert_no_horizontal_overflow(page, f"{vp['name']} Admin-Overview")
 
-        for tab_label in ["Categories", "Products & Images", "Orders"]:
+        for tab_label in ["Categories", "Products & Images", "Doctors & Slots", "Lab Tests & Slots", "Orders"]:
             page.locator(".account-nav__btn", has_text=tab_label).click()
             assert_no_horizontal_overflow(page, f"{vp['name']} Admin-{tab_label}")
 

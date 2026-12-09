@@ -55,7 +55,7 @@ CREATE POLICY "Public read medicsys catalog images"
   TO public
   USING (bucket_id = 'medicsys-catalog');
 
--- 4. Allow 'razorpay' payment_method on existing public.orders tables
+-- 4. Allow 'razorpay' payment_method & QR columns on existing public.orders tables
 DO $$
 BEGIN
   IF EXISTS (
@@ -67,5 +67,24 @@ BEGIN
     ALTER TABLE public.orders
       ADD CONSTRAINT orders_payment_method_check
       CHECK (payment_method IN ('razorpay', 'upi_razorpay_mock', 'offline'));
+    ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS razorpay_order_id text NOT NULL DEFAULT '';
+    ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS qr_token text NOT NULL DEFAULT '';
+    ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_verified_at timestamptz;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'doctors'
+  ) THEN
+    GRANT SELECT ON TABLE public.doctors, public.doctor_slots TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.doctors, public.doctor_slots, public.doctor_bookings TO service_role;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'lab_tests'
+  ) THEN
+    GRANT SELECT ON TABLE public.lab_tests, public.lab_test_slots TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.lab_tests, public.lab_test_slots, public.lab_test_bookings TO service_role;
   END IF;
 END $$;

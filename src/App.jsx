@@ -20,11 +20,13 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { CategoryPage } from './pages/CategoryPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
+import { DoctorConsultancyPage } from './pages/DoctorConsultancyPage';
+import { LabTestsPage } from './pages/LabTestsPage';
+import { ScanQrPage } from './pages/ScanQrPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { ErrorPage } from './pages/ErrorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { POLICY_PAGES } from './data/policiesData';
-import { STARTER_CATEGORIES, STARTER_PRODUCTS } from './data/catalogDefaults';
 import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
@@ -48,9 +50,15 @@ function AppShell() {
       '/profile': 'Account Settings — Medicsys Pharmacy',
       '/checkout': 'Checkout — Medicsys Pharmacy',
       '/products': 'All Pharmacy Products — Medicsys Pharmacy',
+      '/doctor-consultancy': 'Doctor Consultancy — Medicsys Pharmacy',
+      '/lab-tests': 'Lab Tests & Diagnostics — Medicsys Pharmacy',
+      '/scan-qr': 'Scan QR Verification — Medicsys Pharmacy',
       '/admin': 'Admin Console — Medicsys Pharmacy',
       '/admin/categories': 'Categories (Admin) — Medicsys Pharmacy',
       '/admin/products': 'Products (Admin) — Medicsys Pharmacy',
+      '/admin/doctors': 'Doctors & Schedules (Admin) — Medicsys Pharmacy',
+      '/admin/lab-tests': 'Lab Tests & Slots (Admin) — Medicsys Pharmacy',
+      '/admin/orders': 'Orders (Admin) — Medicsys Pharmacy',
       '/admin/login': 'Admin Sign In — Medicsys Pharmacy',
       '/privacy-policy': 'Privacy Policy — Medicsys Pharmacy',
       '/terms-and-conditions': 'Terms & Conditions — Medicsys Pharmacy',
@@ -71,8 +79,8 @@ function AppShell() {
     document.title = titles[pathname] || (isAdminRoute ? 'Admin Portal — Medicsys Pharmacy' : 'Page Not Found — Medicsys Pharmacy');
   }, [pathname, isAdminRoute]);
   const [cartItems, setCartItems] = useState([]);
-  const [catalogCategories, setCatalogCategories] = useState(STARTER_CATEGORIES);
-  const [catalogProducts, setCatalogProducts] = useState(STARTER_PRODUCTS);
+  const [catalogCategories, setCatalogCategories] = useState([]);
+  const [catalogProducts, setCatalogProducts] = useState([]);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -88,7 +96,7 @@ function AppShell() {
   const loadCatalog = React.useCallback(() => {
     fetchStorefrontCatalog()
       .then((res) => {
-        if (Array.isArray(res?.categories) && res.categories.length > 0) {
+        if (Array.isArray(res?.categories)) {
           setCatalogCategories(res.categories);
         }
         if (Array.isArray(res?.products)) {
@@ -99,7 +107,7 @@ function AppShell() {
         }
       })
       .catch(() => {
-        // Keep starter fallback catalog if request fails
+        // Keep current catalog if request fails
       });
   }, []);
 
@@ -269,6 +277,18 @@ function AppShell() {
           onClearCart={() => setCartItems([])}
         />
       );
+    }
+
+    if (pathname === '/doctor-consultancy') {
+      return <DoctorConsultancyPage currentUser={currentUser} />;
+    }
+
+    if (pathname === '/lab-tests') {
+      return <LabTestsPage currentUser={currentUser} />;
+    }
+
+    if (pathname === '/scan-qr') {
+      return <ScanQrPage />;
     }
 
     if (pathname === '/login') {

@@ -91,6 +91,7 @@ function isPlaceholderValue(value) {
     /^0x4a+y+$/i.test(value) ||
     value === '1x00000000000000000000AA' ||
     value === 'no-reply@medicsyspharmacy.in' ||
+    value === 'account@medicsyspharmacy.in' ||
     value === 'Medicsys Pharmacy'
   ) {
     return true;

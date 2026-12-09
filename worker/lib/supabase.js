@@ -93,6 +93,16 @@ export function isMissingRelationError(err) {
   );
 }
 
+export function isMissingColumnError(err) {
+  const code = String(err?.code || '');
+  const message = String(err?.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (message.includes('could not find') && message.includes('column'))
+  );
+}
+
 /**
  * Execute a Supabase PostgREST JSON request.
  */
@@ -196,7 +206,8 @@ export async function uploadImageToSupabaseBucket({
     throw err;
   }
 
-  const cleanFolder = folder === 'categories' ? 'categories' : 'products';
+  const allowedFolders = new Set(['categories', 'products', 'doctors', 'lab-tests']);
+  const cleanFolder = allowedFolders.has(folder) ? folder : 'products';
   const safeSlug = String(slugHint || 'item')
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
@@ -322,6 +333,139 @@ export function serializeProductRow(row, categoryMap = null) {
     imagePath: row.image_path || '',
     description: row.description || '',
     isActive: row.is_active !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeDoctorRow(row) {
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    slug: row.slug,
+    specialty: row.specialty || 'General Physician',
+    qualification: row.qualification || 'MBBS',
+    experienceYears: Number(row.experience_years ?? 0),
+    consultationFeeInr: Number(row.consultation_fee_inr ?? 0),
+    serviceScope: row.service_scope || 'both',
+    bio: row.bio || '',
+    imageUrl: row.image_url || '/images/doctor.png',
+    imagePath: row.image_path || '',
+    isActive: row.is_active !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeDoctorSlotRow(row) {
+  return {
+    id: row.id,
+    doctorId: row.doctor_id,
+    slotDate: row.slot_date,
+    slotTime: row.slot_time,
+    isBooked: Boolean(row.is_booked),
+    bookedAt: row.booked_at || null,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeDoctorBookingRow(row, doctorMap = null, slotMap = null) {
+  const doctor = doctorMap?.get(row.doctor_id);
+  const slot = slotMap?.get(row.slot_id);
+  return {
+    id: row.id,
+    bookingNumber: row.booking_number,
+    doctorId: row.doctor_id,
+    doctorName: doctor?.fullName || row.doctor_name || '',
+    doctorSpecialty: doctor?.specialty || '',
+    slotId: row.slot_id,
+    slotDate: slot?.slotDate || row.slot_date || '',
+    slotTime: slot?.slotTime || row.slot_time || '',
+    patientName: row.patient_name,
+    patientPhone: row.patient_phone,
+    patientEmail: row.patient_email || '',
+    patientAge: row.patient_age ?? null,
+    consultationMode: row.consultation_mode || 'clinic',
+    notes: row.notes || '',
+    feeInr: Number(row.fee_inr ?? 0),
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    paymentReference: row.payment_reference || '',
+    razorpayOrderId: row.razorpay_order_id || '',
+    qrToken: row.qr_token || '',
+    bookingStatus: row.booking_status || 'confirmed',
+    verifiedAt: row.verified_at || null,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeLabTestRow(row, doctorMap = null) {
+  const doctor = row.doctor_id ? doctorMap?.get(row.doctor_id) : null;
+  return {
+    id: row.id,
+    doctorId: row.doctor_id || null,
+    doctorName: doctor?.fullName || '',
+    name: row.name,
+    slug: row.slug,
+    category: row.category || 'Diagnostic Test',
+    sampleType: row.sample_type || 'Blood Sample',
+    priceInr: Number(row.price_inr ?? 0),
+    mrpInr: Number(row.mrp_inr ?? row.price_inr ?? 0),
+    reportTime: row.report_time || 'Same Day (6-8 hrs)',
+    preparation: row.preparation || 'No special preparation required',
+    description: row.description || '',
+    imageUrl: row.image_url || '/images/products/medical-devices.svg',
+    imagePath: row.image_path || '',
+    isActive: row.is_active !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeLabSlotRow(row) {
+  return {
+    id: row.id,
+    labTestId: row.lab_test_id,
+    doctorId: row.doctor_id || null,
+    slotDate: row.slot_date,
+    slotTime: row.slot_time,
+    isBooked: Boolean(row.is_booked),
+    bookedAt: row.booked_at || null,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeLabBookingRow(row, testMap = null, slotMap = null, doctorMap = null) {
+  const test = testMap?.get(row.lab_test_id);
+  const slot = slotMap?.get(row.slot_id);
+  const doctor = row.doctor_id ? doctorMap?.get(row.doctor_id) : null;
+  return {
+    id: row.id,
+    bookingNumber: row.booking_number,
+    labTestId: row.lab_test_id,
+    labTestName: test?.name || row.lab_test_name || '',
+    sampleType: test?.sampleType || '',
+    slotId: row.slot_id,
+    slotDate: slot?.slotDate || row.slot_date || '',
+    slotTime: slot?.slotTime || row.slot_time || '',
+    doctorId: row.doctor_id || null,
+    doctorName: doctor?.fullName || '',
+    patientName: row.patient_name,
+    patientPhone: row.patient_phone,
+    patientEmail: row.patient_email || '',
+    patientAge: row.patient_age ?? null,
+    collectionMode: row.collection_mode || 'lab_visit',
+    villageName: row.village_name || 'Satanpur',
+    addressLine: row.address_line || '',
+    distanceKm: Number(row.distance_km ?? 0),
+    testFeeInr: Number(row.test_fee_inr ?? 0),
+    collectionFeeInr: Number(row.collection_fee_inr ?? 0),
+    totalInr: Number(row.total_inr ?? 0),
+    notes: row.notes || '',
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    paymentReference: row.payment_reference || '',
+    razorpayOrderId: row.razorpay_order_id || '',
+    qrToken: row.qr_token || '',
+    bookingStatus: row.booking_status || 'confirmed',
+    verifiedAt: row.verified_at || null,
     createdAt: row.created_at,
   };
 }

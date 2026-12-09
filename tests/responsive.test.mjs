@@ -9,11 +9,100 @@ import { fileURLToPath } from 'node:url';
 import { build as viteBuild } from 'vite';
 import react from '@vitejs/plugin-react';
 
-import {
-  DELIVERY_CONFIG,
-  STARTER_CATEGORIES,
-  STARTER_PRODUCTS,
-} from '../src/data/catalogDefaults.js';
+import { DELIVERY_CONFIG } from '../src/data/catalogDefaults.js';
+
+const MOCK_ADMIN_CATEGORIES = Array.from({ length: 16 }, (_, idx) => ({
+  id: `00000000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
+  name: idx === 0 ? 'Tablets & Capsules' : `Admin Category ${idx + 1}`,
+  slug: idx === 0 ? 'tablets-capsules' : `admin-category-${idx + 1}`,
+  badge: 'Essential Care',
+  subtitle: 'Admin-managed pharmacy care',
+  description: 'Added via Admin Console',
+  imageUrl: '/images/products/tablets-capsules.svg',
+  displayOrder: idx + 1,
+  isActive: true,
+}));
+
+const MOCK_ADMIN_PRODUCTS = Array.from({ length: 8 }, (_, idx) => ({
+  id: `10000000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
+  categoryId: MOCK_ADMIN_CATEGORIES[0].id,
+  categorySlug: MOCK_ADMIN_CATEGORIES[0].slug,
+  categoryName: MOCK_ADMIN_CATEGORIES[0].name,
+  name: idx === 0 ? 'Medicsys Daily Multivitamin' : `Admin Product ${idx + 1}`,
+  slug: idx === 0 ? 'medicsys-daily-multivitamin' : `admin-product-${idx + 1}`,
+  sku: `MED-ADM-${idx + 1}`,
+  brand: 'Medicsys Care',
+  dosageForm: 'Tablet',
+  packSize: 'Strip of 15',
+  price: 185 + idx * 10,
+  mrp: 220 + idx * 10,
+  stockCount: 50,
+  requiresPrescription: false,
+  imageUrl: '/images/products/tablets-capsules.svg',
+  description: 'Admin-added pharmacy formulation.',
+}));
+
+const MOCK_DOCTORS = [
+  {
+    id: '20000000-0000-4000-8000-000000000001',
+    fullName: 'Dr. Ankit Verma',
+    slug: 'dr-ankit-verma',
+    specialty: 'General Physician',
+    qualification: 'MBBS, MD',
+    experienceYears: 8,
+    consultationFeeInr: 300,
+    serviceScope: 'both',
+    bio: 'General & family consultation in Satanpur.',
+    imageUrl: '/images/doctor.png',
+    isActive: true,
+  },
+];
+
+const MOCK_DOCTOR_SLOTS = [
+  {
+    id: '30000000-0000-4000-8000-000000000001',
+    doctorId: MOCK_DOCTORS[0].id,
+    slotDate: '2026-12-10',
+    slotTime: '10:00 AM - 10:30 AM',
+    isBooked: false,
+  },
+  {
+    id: '30000000-0000-4000-8000-000000000002',
+    doctorId: MOCK_DOCTORS[0].id,
+    slotDate: '2026-12-10',
+    slotTime: '10:30 AM - 11:00 AM',
+    isBooked: true,
+  },
+];
+
+const MOCK_LAB_TESTS = [
+  {
+    id: '40000000-0000-4000-8000-000000000001',
+    doctorId: MOCK_DOCTORS[0].id,
+    doctorName: MOCK_DOCTORS[0].fullName,
+    name: 'Complete Blood Count (CBC)',
+    slug: 'cbc-test',
+    category: 'Blood Test',
+    sampleType: 'Blood Sample',
+    priceInr: 350,
+    mrpInr: 450,
+    reportTime: 'Same Day (6 hrs)',
+    preparation: 'No special preparation required',
+    imageUrl: '/images/products/medical-devices.svg',
+    isActive: true,
+  },
+];
+
+const MOCK_LAB_SLOTS = [
+  {
+    id: '50000000-0000-4000-8000-000000000001',
+    labTestId: MOCK_LAB_TESTS[0].id,
+    doctorId: MOCK_DOCTORS[0].id,
+    slotDate: '2026-12-10',
+    slotTime: '08:00 AM - 08:30 AM',
+    isBooked: false,
+  },
+];
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -60,11 +149,33 @@ function startStaticAndMockApiServer(clientRootDir) {
       if (pathname === '/api/catalog') {
         return sendJson({
           ok: true,
-          source: 'starter-fallback',
+          source: 'supabase',
           deliveryConfig: DELIVERY_CONFIG,
           paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
-          categories: STARTER_CATEGORIES,
-          products: STARTER_PRODUCTS,
+          categories: MOCK_ADMIN_CATEGORIES,
+          products: MOCK_ADMIN_PRODUCTS,
+        });
+      }
+
+      if (pathname === '/api/consultations') {
+        return sendJson({
+          ok: true,
+          tablesReady: true,
+          paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
+          doctors: MOCK_DOCTORS,
+          slots: MOCK_DOCTOR_SLOTS,
+        });
+      }
+
+      if (pathname === '/api/lab-tests') {
+        return sendJson({
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
+          labTests: MOCK_LAB_TESTS,
+          slots: MOCK_LAB_SLOTS,
+          doctors: MOCK_DOCTORS,
         });
       }
 
@@ -91,9 +202,15 @@ function startStaticAndMockApiServer(clientRootDir) {
         return sendJson({
           ok: true,
           admin: { id: 'admin-1', fullName: 'Raju Kumar', email: 'admin@medicsyspharmacy.in', role: 'admin' },
-          supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, bucketName: 'medicsys-catalog' },
-          categories: STARTER_CATEGORIES,
-          products: STARTER_PRODUCTS,
+          supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, servicesTablesReady: true, bucketName: 'medicsys-catalog' },
+          categories: MOCK_ADMIN_CATEGORIES,
+          products: MOCK_ADMIN_PRODUCTS,
+          doctors: MOCK_DOCTORS,
+          doctorSlots: MOCK_DOCTOR_SLOTS,
+          doctorBookings: [],
+          labTests: MOCK_LAB_TESTS,
+          labSlots: MOCK_LAB_SLOTS,
+          labBookings: [],
           orders: [
             {
               id: 'ord-1',
@@ -108,6 +225,7 @@ function startStaticAndMockApiServer(clientRootDir) {
               total_inr: 245,
               delivery_fee_inr: 60,
               address_line: 'Ward 4, Satanpur',
+              order_status: 'placed',
             },
           ],
         });

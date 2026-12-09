@@ -37,11 +37,12 @@ async function callWorker(env, path, { method = 'GET', body } = {}) {
   return { response, data };
 }
 
-test('Catalog returns 16 starter categories fallback and Satanpur checkout enforces Razorpay verification + <=5km ₹20/km delivery', async () => {
+test('Catalog returns empty admin-only catalog when unconfigured and Satanpur checkout enforces Razorpay verification + invoice email + QR', async () => {
   const originalFetch = globalThis.fetch;
   const savedOrders = [];
   const savedOrderItems = [];
   const createdRazorpayOrders = [];
+  const sentEmails = [];
   let simulateLegacyConstraint = false;
 
   globalThis.fetch = async (url, init = {}) => {
@@ -150,19 +151,29 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
       return new Response(null, { status: 201 });
     }
 
+    if (target === 'https://api.mailjet.com/v3.1/send' && method === 'POST') {
+      const body = JSON.parse(init.body);
+      sentEmails.push(body);
+      return new Response(
+        JSON.stringify({ Messages: [{ Status: 'success', To: [{ MessageID: 555 }] }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     throw new Error(`Unexpected fetch: ${target}`);
   };
 
   try {
-    // 1. Starter fallback exposes 16 pharmacy categories + diagnostic flags
+    // 1. Unconfigured catalog exposes empty admin-only arrays + diagnostic flags
     const fallbackCatalog = await callWorker(createCatalogEnv({ withSupabase: false, withRazorpay: true }), '/api/catalog');
     assert.equal(fallbackCatalog.response.status, 200);
-    assert.equal(fallbackCatalog.data.source, 'starter-fallback');
+    assert.equal(fallbackCatalog.data.source, 'unconfigured');
     assert.equal(fallbackCatalog.data.urlConfigured, false);
     assert.equal(fallbackCatalog.data.readKeyConfigured, false);
     assert.equal(fallbackCatalog.data.paymentConfig.razorpayConfigured, true);
     assert.equal(fallbackCatalog.data.paymentConfig.razorpayMode, 'test');
-    assert.equal(fallbackCatalog.data.categories.length, 16);
+    assert.equal(fallbackCatalog.data.categories.length, 0);
+    assert.equal(fallbackCatalog.data.products.length, 0);
     assert.equal(fallbackCatalog.data.deliveryConfig.allowedVillage, 'Satanpur');
     assert.equal(fallbackCatalog.data.deliveryConfig.ratePerKmInr, 20);
     assert.equal(fallbackCatalog.data.deliveryConfig.maxDistanceKm, 5);
@@ -245,9 +256,15 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
     assert.match(forgedSig.data.error, /signature verification failed/i);
 
     // 5. Full Razorpay flow: create order (tampered price=1 overridden to ₹150*2 + 3.5km*₹20 = ₹370 = 37000 paise)
+    const envWithMail = {
+      ...env,
+      MAILJET_API_KEY: 'test-mj-key',
+      MAILJET_SECRET_KEY: 'test-mj-sec',
+    };
     const deliveryOrderPayload = {
       customerName: 'Ramesh Kumar',
       customerPhone: '9876543210',
+      customerEmail: 'ramesh@example.com',
       fulfillmentType: 'delivery',
       villageName: 'satanpur',
       addressLine: 'Ward 4, Near Shiv Mandir, Satanpur',
@@ -291,8 +308,8 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
     });
     assert.equal(tamperedCartAfterPay.response.status, 400);
 
-    // Valid verified Razorpay payment confirmation persists order with 'paid'
-    const validDelivery = await callWorker(env, '/api/orders', {
+    // Valid verified Razorpay payment confirmation persists order with 'paid', QR pass, and sends invoice email from account@medicsyspharmacy.in
+    const validDelivery = await callWorker(envWithMail, '/api/orders', {
       method: 'POST',
       body: {
         ...deliveryOrderPayload,
@@ -313,6 +330,14 @@ test('Catalog returns 16 starter categories fallback and Satanpur checkout enfor
     assert.equal(validDelivery.data.order.paymentStatus, 'paid');
     assert.equal(validDelivery.data.order.paymentReference, paymentId);
     assert.equal(validDelivery.data.order.razorpayOrderId, rzpInit.data.razorpayOrderId);
+    assert.ok(validDelivery.data.order.qrToken.startsWith('MQR-'));
+    assert.match(validDelivery.data.order.qrVerifyUrl, /\/scan-qr\?type=order/);
+    assert.equal(validDelivery.data.emailNotification.sent, true);
+    assert.equal(validDelivery.data.emailNotification.fromEmail, 'account@medicsyspharmacy.in');
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].Messages[0].From.Email, 'account@medicsyspharmacy.in');
+    assert.equal(sentEmails[0].Messages[0].Attachments[0].ContentType, 'application/pdf');
+    assert.match(sentEmails[0].Messages[0].Attachments[0].Filename, /^Medicsys-Invoice-MED-/);
     assert.equal(savedOrders.length, 1);
     assert.equal(savedOrderItems.length, 1);
 

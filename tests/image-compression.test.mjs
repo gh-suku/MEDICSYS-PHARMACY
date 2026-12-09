@@ -20,11 +20,19 @@ import {
   replaceExtensionForMime,
 } from '../src/utils/imageCompression.js';
 import { uploadImageToSupabaseBucket } from '../worker/lib/supabase.js';
-import {
-  DELIVERY_CONFIG,
-  STARTER_CATEGORIES,
-  STARTER_PRODUCTS,
-} from '../src/data/catalogDefaults.js';
+import { DELIVERY_CONFIG } from '../src/data/catalogDefaults.js';
+
+const MOCK_ADMIN_CATEGORY = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Tablets & Capsules',
+  slug: 'tablets-capsules',
+  badge: 'Essential Care',
+  subtitle: 'Oral formulations',
+  description: 'Admin-added pharmacy category.',
+  imageUrl: '/images/products/tablets-capsules.svg',
+  displayOrder: 1,
+  isActive: true,
+};
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -204,7 +212,7 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
   const tempDist = mkdtempSync(join(tmpdir(), 'medicsys-img-dist-'));
   let server = null;
   const uploadedStorage = new Map();
-  const createdProducts = [...STARTER_PRODUCTS];
+  const createdProducts = [];
   const uploadedProductSizes = [];
 
   try {
@@ -229,7 +237,7 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
             ok: true,
             source: 'supabase',
             deliveryConfig: DELIVERY_CONFIG,
-            categories: STARTER_CATEGORIES,
+            categories: [MOCK_ADMIN_CATEGORY],
             products: createdProducts,
           });
         }
@@ -248,9 +256,15 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
           return sendJson({
             ok: true,
             admin: { id: 'a1', fullName: 'Raju Kumar', email: 'admin@medicsyspharmacy.in', role: 'admin' },
-            supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, bucketName: 'medicsys-catalog' },
-            categories: STARTER_CATEGORIES,
+            supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, servicesTablesReady: true, bucketName: 'medicsys-catalog' },
+            categories: [MOCK_ADMIN_CATEGORY],
             products: createdProducts,
+            doctors: [],
+            doctorSlots: [],
+            doctorBookings: [],
+            labTests: [],
+            labSlots: [],
+            labBookings: [],
             orders: [],
           });
         }
@@ -276,9 +290,9 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
 
           const created = {
             id: `uploaded-${createdProducts.length}`,
-            categoryId: STARTER_CATEGORIES[0].id,
-            categorySlug: STARTER_CATEGORIES[0].slug,
-            categoryName: STARTER_CATEGORIES[0].name,
+            categoryId: MOCK_ADMIN_CATEGORY.id,
+            categorySlug: MOCK_ADMIN_CATEGORY.slug,
+            categoryName: MOCK_ADMIN_CATEGORY.name,
             name,
             slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
             sku: `SKU-${createdProducts.length}`,

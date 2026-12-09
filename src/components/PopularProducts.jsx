@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { STARTER_PRODUCTS } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { ProductCard } from './ProductCard';
 
@@ -10,7 +9,7 @@ import { ProductCard } from './ProductCard';
  * with inline ADD / qty steppers and direct links to Product Detail pages.
  */
 export function PopularProducts({
-  products = STARTER_PRODUCTS,
+  products = [],
   cartItems = [],
   onAddToCart,
   onUpdateQty,

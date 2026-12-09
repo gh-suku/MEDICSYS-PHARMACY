@@ -5019,3 +5019,184 @@
     gap: 8px;
   }
 }
+
+/* ==========================================================================
+   Doctor Consultancy, Lab Tests, Daily Slot Picker & QR Verification
+   ========================================================================== */
+
+.service-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.service-select-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.service-select-card--active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: var(--focus-ring);
+}
+
+.service-select-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  width: 100%;
+  padding-top: var(--space-xs);
+  border-top: var(--divider-subtle);
+}
+
+.slot-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-sm);
+}
+
+.slot-pill-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-subheading);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.slot-pill-btn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+}
+
+.slot-pill-btn--active {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  box-shadow: var(--shadow-primary);
+}
+
+.slot-pill-btn--booked {
+  background-color: var(--color-background-soft);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  opacity: 0.65;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.slot-pill-btn__tag {
+  font-size: 0.68rem;
+  font-weight: var(--font-weight-heading);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.qr-pass-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-alpha-18);
+}
+
+.qr-pass-card__visual {
+  width: 148px;
+  height: 148px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-white);
+  border: 1px solid var(--color-border);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-pass-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-pass-svg__bg {
+  fill: var(--color-white);
+}
+
+.qr-pass-svg__fg {
+  fill: var(--color-text-primary);
+}
+
+.qr-pass-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  flex: 1;
+}
+
+.qr-scanner-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+}
+
+.qr-scanner-video {
+  width: 100%;
+  max-width: 420px;
+  max-height: 300px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-text-primary);
+  object-fit: contain;
+}
+
+.admin-section-divider {
+  border: none;
+  border-top: var(--divider-subtle);
+  margin-block: var(--space-sm);
+}
+
+@media (max-width: 640px) {
+  .service-select-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-sm);
+  }
+
+  .slot-picker-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .qr-pass-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--space-sm);
+    gap: var(--space-sm);
+  }
+
+  .qr-pass-card__visual {
+    width: 132px;
+    height: 132px;
+  }
+}

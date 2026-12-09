@@ -1,23 +1,45 @@
 import React from 'react';
-import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope } from 'lucide-react';
 import { assets } from '../assets/images';
 import { pharmacyServices } from '../data/siteData';
+import { AppLink } from '../router/RouterContext';
 import { IconGlyph } from './IconGlyph';
 
 /**
- * Section 3 — Pharmacy Services
- * Six core healthcare service cards paired with the family wellness image panel.
+ * Section 3 — Pharmacy Services, Doctor Consultancy & Lab Tests
+ * Features quick booking entry points for Doctor Consultancy, Lab Tests, and QR Verification
+ * alongside six core healthcare service cards and the family wellness panel.
  */
 export function Services() {
   return (
     <section id="services" className="section section--soft">
       <div className="container">
-        <div className="section-header">
-          <span className="eyebrow-badge">Our Services</span>
-          <h2 className="section-title">
-            More Than <span className="text-accent">Just a Pharmacy</span>
-          </h2>
-          <p className="section-subtitle">Your Complete Healthcare Partner.</p>
+        <div className="products-top-row">
+          <div className="section-header" style={{ marginBottom: 0 }}>
+            <span className="eyebrow-badge">Our Services</span>
+            <h2 className="section-title">
+              More Than <span className="text-accent">Just a Pharmacy</span>
+            </h2>
+            <p className="section-subtitle">
+              Your Complete Healthcare Partner — medicines, specialist doctor consultations, and
+              diagnostic lab tests in Satanpur.
+            </p>
+          </div>
+
+          <div className="hero-cta-group" style={{ marginTop: 0 }}>
+            <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
+              <Stethoscope size={16} aria-hidden="true" />
+              <span>Book Doctor Consultancy</span>
+            </AppLink>
+            <AppLink to="/lab-tests" className="btn btn--accent btn--sm">
+              <FlaskConical size={16} aria-hidden="true" />
+              <span>Book Lab Tests</span>
+            </AppLink>
+            <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
+              <QrCode size={16} aria-hidden="true" />
+              <span>Scan QR</span>
+            </AppLink>
+          </div>
         </div>
 
         <div className="services-layout">
@@ -32,10 +54,10 @@ export function Services() {
                 </div>
                 <h3 className="service-card__title">{service.title}</h3>
                 <p className="service-card__desc">{service.description}</p>
-                <a href="#products" className="service-card__link">
+                <AppLink to="/products" className="service-card__link">
                   <span>Explore service</span>
                   <ArrowUpRight size={14} aria-hidden="true" />
-                </a>
+                </AppLink>
               </article>
             ))}
           </div>

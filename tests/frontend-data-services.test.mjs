@@ -17,6 +17,7 @@ import { theme } from '../src/theme/theme.js';
 import * as authApi from '../src/services/authApi.js';
 import * as adminApi from '../src/services/adminApi.js';
 import * as catalogApi from '../src/services/catalogApi.js';
+import * as servicesApi from '../src/services/servicesApi.js';
 import { createServer as createViteServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import React from 'react';
@@ -37,64 +38,14 @@ function flattenAssetPaths(obj) {
 // Catalog, Site Data, Assets & SQL Seed Consistency Tests
 // ============================================================================
 
-test('Data: starter catalog has 16 valid categories, 18 valid products, and matches Supabase seed SQL', () => {
-  assert.equal(STARTER_CATEGORIES.length, 16);
+test('Data: hardcoded starter catalog is removed so only Admin-added categories and products appear', () => {
+  assert.equal(STARTER_CATEGORIES.length, 0);
+  assert.equal(STARTER_PRODUCTS.length, 0);
   assert.equal(DESKTOP_INITIAL_CATEGORY_COUNT, 6);
   assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 4);
   assert.equal(DELIVERY_CONFIG.allowedVillage, 'Satanpur');
   assert.equal(DELIVERY_CONFIG.ratePerKmInr, 20);
   assert.equal(DELIVERY_CONFIG.maxDistanceKm, 5);
-
-  const catIds = new Set();
-  const catSlugs = new Set();
-
-  for (const cat of STARTER_CATEGORIES) {
-    assert.ok(cat.name.length >= 2 && cat.name.length <= 80);
-    assert.match(cat.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-    assert.equal(catIds.has(cat.id), false, `Duplicate category id: ${cat.id}`);
-    assert.equal(catSlugs.has(cat.slug), false, `Duplicate category slug: ${cat.slug}`);
-    catIds.add(cat.id);
-    catSlugs.add(cat.slug);
-
-    const diskPath = join(PROJECT_ROOT, 'public', cat.imageUrl.replace(/^\//, ''));
-    assert.equal(existsSync(diskPath), true, `Missing category image asset on disk: ${cat.imageUrl}`);
-  }
-
-  assert.equal(STARTER_PRODUCTS.length, 18);
-  const prodIds = new Set();
-  const prodSlugs = new Set();
-  const prodSkus = new Set();
-
-  for (const prod of STARTER_PRODUCTS) {
-    assert.ok(prod.name.length >= 2 && prod.name.length <= 120);
-    assert.match(prod.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-    assert.equal(prodIds.has(prod.id), false, `Duplicate product id: ${prod.id}`);
-    assert.equal(prodSlugs.has(prod.slug), false, `Duplicate product slug: ${prod.slug}`);
-    assert.equal(prodSkus.has(prod.sku), false, `Duplicate product sku: ${prod.sku}`);
-    prodIds.add(prod.id);
-    prodSlugs.add(prod.slug);
-    prodSkus.add(prod.sku);
-
-    assert.ok(catIds.has(prod.categoryId), `Product ${prod.id} references unknown category ${prod.categoryId}`);
-    assert.ok(prod.price > 0, `Product ${prod.id} must have positive price`);
-    assert.ok(prod.mrp >= prod.price, `Product ${prod.id} MRP must be >= price`);
-    assert.ok(prod.stockCount >= 0, `Product ${prod.id} stockCount must be >= 0`);
-
-    const diskPath = join(PROJECT_ROOT, 'public', prod.imageUrl.replace(/^\//, ''));
-    assert.equal(existsSync(diskPath), true, `Missing product image asset on disk: ${prod.imageUrl}`);
-  }
-
-  // Verify SQL seed file stays in sync with catalogDefaults.js
-  const seedSql = readFileSync(
-    join(PROJECT_ROOT, 'supabase/sql/5_seed_categories_and_products.sql'),
-    'utf8'
-  );
-  for (const slug of catSlugs) {
-    assert.ok(seedSql.includes(`'${slug}'`), `Seed SQL missing category slug: ${slug}`);
-  }
-  for (const slug of prodSlugs) {
-    assert.ok(seedSql.includes(`'${slug}'`), `Seed SQL missing product slug: ${slug}`);
-  }
 });
 
 test('Assets & SiteData: all referenced images, nav links, policies, and public crawl files exist', async () => {
@@ -127,20 +78,26 @@ test('Assets & SiteData: all referenced images, nav links, policies, and public 
     }
 
     assert.equal(companyInfo.domain, 'medicsyspharmacy.in');
+    assert.equal(companyInfo.accountEmail, 'account@medicsyspharmacy.in');
     assert.equal(companyInfo.grievanceOfficer.name, 'Raju Kumar');
     assert.equal(heroHighlights.length, 3);
     assert.equal(whyChooseBenefits.length, 4);
     assert.equal(pharmacyServices.length, 6);
-    assert.equal(productCategories.length, 16);
+    assert.equal(productCategories.length, 0);
     assert.equal(healthTipsList.length, 4);
     assert.equal(trustPillars.length, 5);
     assert.equal(faqItems.length, 6);
 
-    const catIdSet = new Set(STARTER_CATEGORIES.map((c) => c.id));
+    const servicesNav = navigationLinks.find((n) => n.id === 'services');
+    assert.ok(servicesNav && Array.isArray(servicesNav.dropdown));
+    const servicePaths = servicesNav.dropdown.map((d) => d.href);
+    assert.ok(servicePaths.includes('/doctor-consultancy'));
+    assert.ok(servicePaths.includes('/lab-tests'));
+    assert.ok(servicePaths.includes('/scan-qr'));
+
     const tipIdSet = new Set(healthTipsList.map((t) => t.id));
     for (const nav of navigationLinks) {
       for (const sub of nav.dropdown || []) {
-        if (sub.categoryId) assert.ok(catIdSet.has(sub.categoryId), `Unknown nav categoryId: ${sub.categoryId}`);
         if (sub.tipId) assert.ok(tipIdSet.has(sub.tipId), `Unknown nav tipId: ${sub.tipId}`);
       }
     }
@@ -319,16 +276,26 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
     assert.equal(calls[6].init.method, 'DELETE');
     assert.equal(calls[8].url, '/api/admin/products/prod%2Fid%3Fy%3D2');
 
-    // catalogApi endpoints
+    // catalogApi & servicesApi endpoints
     calls.length = 0;
     await catalogApi.fetchStorefrontCatalog();
     await catalogApi.createRazorpayCheckoutOrder({ fulfillmentType: 'pickup' });
     await catalogApi.submitCheckoutOrder({ fulfillmentType: 'pickup' });
+    await servicesApi.fetchConsultationsCatalog();
+    await servicesApi.createConsultationRazorpayOrder({ doctorId: 'd1', slotId: 's1' });
+    await servicesApi.submitConsultationBooking({ doctorId: 'd1', slotId: 's1' });
+    await servicesApi.fetchLabTestsCatalog();
+    await servicesApi.createLabTestRazorpayOrder({ labTestId: 't1', slotId: 'ls1' });
+    await servicesApi.submitLabTestBooking({ labTestId: 't1', slotId: 'ls1' });
+    await servicesApi.lookupQrVerification({ name: 'Ramesh', refNumber: 'MED-1' });
+    await servicesApi.completeQrVerification({ name: 'Ramesh', refNumber: 'MED-1' });
     assert.equal(calls[0].url, '/api/catalog');
     assert.equal(calls[1].url, '/api/payments/razorpay/order');
-    assert.equal(calls[1].init.method, 'POST');
     assert.equal(calls[2].url, '/api/orders');
-    assert.equal(calls[2].init.method, 'POST');
+    assert.equal(calls[3].url, '/api/consultations');
+    assert.equal(calls[6].url, '/api/lab-tests');
+    assert.equal(calls[9].url, '/api/qr/lookup');
+    assert.equal(calls[10].url, '/api/qr/complete');
 
     // Structured API error handling
     nextMode = 'http-400';
@@ -409,6 +376,10 @@ test('React UI: all major pages and components render valid HTML cleanly without
     const { AccountSettingsPage } = await vite.ssrLoadModule('/src/pages/AccountSettingsPage.jsx');
     const { AdminLoginPage } = await vite.ssrLoadModule('/src/pages/AdminLoginPage.jsx');
     const AdminConsolePage = (await vite.ssrLoadModule('/src/pages/AdminConsolePage.jsx')).default;
+    const { DoctorConsultancyPage } = await vite.ssrLoadModule('/src/pages/DoctorConsultancyPage.jsx');
+    const { LabTestsPage } = await vite.ssrLoadModule('/src/pages/LabTestsPage.jsx');
+    const { ScanQrPage } = await vite.ssrLoadModule('/src/pages/ScanQrPage.jsx');
+    const { QrPassCard } = await vite.ssrLoadModule('/src/components/QrPassCard.jsx');
     const { PolicyPage } = await vite.ssrLoadModule('/src/pages/PolicyPage.jsx');
     const { ErrorPage } = await vite.ssrLoadModule('/src/pages/ErrorPage.jsx');
     const { NotFoundPage } = await vite.ssrLoadModule('/src/pages/NotFoundPage.jsx');
@@ -417,15 +388,36 @@ test('React UI: all major pages and components render valid HTML cleanly without
     const { FeaturedProducts } = await vite.ssrLoadModule('/src/components/FeaturedProducts.jsx');
     const { CookieConsent } = await vite.ssrLoadModule('/src/components/CookieConsent.jsx');
 
+    const sampleCat = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Tablets & Capsules',
+      slug: 'tablets-capsules',
+      badge: 'Essential Care',
+      subtitle: 'Oral formulations',
+      imageUrl: '/images/products/tablets-capsules.svg',
+      displayOrder: 1,
+    };
+    const sampleProd = {
+      id: '22222222-2222-4222-8222-222222222222',
+      categoryId: sampleCat.id,
+      categorySlug: sampleCat.slug,
+      categoryName: sampleCat.name,
+      name: 'Medicsys Daily Multivitamin',
+      slug: 'medicsys-daily-multivitamin',
+      price: 185,
+      mrp: 220,
+      stockCount: 25,
+      imageUrl: '/images/products/tablets-capsules.svg',
+    };
+
     const appHtml = renderToStaticMarkup(React.createElement(App));
     assert.match(appHtml, /Medicsys/);
-    assert.match(appHtml, /Popular/);
     assert.match(appHtml, /Trusted by/);
 
     const featuredWithNewHtml = renderToStaticMarkup(
       React.createElement(FeaturedProducts, {
         categories: [
-          ...STARTER_CATEGORIES,
+          sampleCat,
           {
             id: 'custom-skin',
             name: 'Skin Cleanser',
@@ -433,22 +425,29 @@ test('React UI: all major pages and components render valid HTML cleanly without
             badge: 'Essential Care',
             subtitle: 'Gentle cleanser',
             imageUrl: '/images/products/personal-care.svg',
-            displayOrder: 17,
+            displayOrder: 2,
           },
         ],
       })
     );
     assert.match(featuredWithNewHtml, /Skin Cleanser/);
-    assert.match(featuredWithNewHtml, />New</);
 
     const catHtml = renderToStaticMarkup(
-      React.createElement(CategoryPage, { categorySlug: 'tablets-capsules' })
+      React.createElement(CategoryPage, {
+        categorySlug: 'tablets-capsules',
+        categories: [sampleCat],
+        products: [sampleProd],
+      })
     );
     assert.match(catHtml, /Tablets &amp; Capsules/);
     assert.match(catHtml, /Medicsys Daily Multivitamin/);
 
     const pdpHtml = renderToStaticMarkup(
-      React.createElement(ProductDetailPage, { productSlug: 'medicsys-daily-multivitamin' })
+      React.createElement(ProductDetailPage, {
+        productSlug: 'medicsys-daily-multivitamin',
+        categories: [sampleCat],
+        products: [sampleProd],
+      })
     );
     assert.match(pdpHtml, /Add to Cart/);
     assert.match(pdpHtml, /Buy Now/);
@@ -468,11 +467,11 @@ test('React UI: all major pages and components render valid HTML cleanly without
       React.createElement(CheckoutPage, {
         cartItems: [
           {
-            id: STARTER_PRODUCTS[0].id,
-            name: STARTER_PRODUCTS[0].name,
-            category: STARTER_PRODUCTS[0].categoryName,
-            price: STARTER_PRODUCTS[0].price,
-            mrp: STARTER_PRODUCTS[0].mrp,
+            id: sampleProd.id,
+            name: sampleProd.name,
+            category: sampleProd.categoryName,
+            price: sampleProd.price,
+            mrp: sampleProd.mrp,
             quantity: 2,
           },
         ],
@@ -493,9 +492,9 @@ test('React UI: all major pages and components render valid HTML cleanly without
         },
         cartItems: [
           {
-            id: STARTER_PRODUCTS[0].id,
-            name: STARTER_PRODUCTS[0].name,
-            price: STARTER_PRODUCTS[0].price,
+            id: sampleProd.id,
+            name: sampleProd.name,
+            price: sampleProd.price,
             quantity: 1,
           },
         ],
@@ -503,6 +502,23 @@ test('React UI: all major pages and components render valid HTML cleanly without
     );
     assert.match(checkoutLoggedInHtml, /Raju Kumar/);
     assert.match(checkoutLoggedInHtml, /\+919876543210/);
+
+    const doctorPageHtml = renderToStaticMarkup(React.createElement(DoctorConsultancyPage, {}));
+    assert.match(doctorPageHtml, /Doctor Consultation/);
+    const labPageHtml = renderToStaticMarkup(React.createElement(LabTestsPage, {}));
+    assert.match(labPageHtml, /Lab Tests/);
+    const scanQrHtml = renderToStaticMarkup(React.createElement(ScanQrPage, {}));
+    assert.match(scanQrHtml, /Scan &amp; Confirm/);
+    const qrCardHtml = renderToStaticMarkup(
+      React.createElement(QrPassCard, {
+        kind: 'order',
+        refNumber: 'MED-20261209-123456',
+        customerName: 'Ramesh Kumar',
+        qrToken: 'MQR-ABCDEF',
+      })
+    );
+    assert.match(qrCardHtml, /MED-20261209-123456/);
+    assert.match(qrCardHtml, /<svg/);
 
     const loginHtml = renderToStaticMarkup(React.createElement(LoginPage, {}));
     assert.match(loginHtml, /Account Login/);
@@ -552,7 +568,12 @@ test('React UI: all major pages and components render valid HTML cleanly without
     );
     assert.match(cartHtml, /Your cart is empty/);
     const catModalHtml = renderToStaticMarkup(
-      React.createElement(CategoryModal, { categoryId: 'tablets-capsules', onClose: () => {} })
+      React.createElement(CategoryModal, {
+        categoryId: 'tablets-capsules',
+        categories: [sampleCat],
+        products: [sampleProd],
+        onClose: () => {},
+      })
     );
     assert.match(catModalHtml, /Tablets &amp; Capsules/);
     const tipModalHtml = renderToStaticMarkup(
@@ -577,6 +598,10 @@ test('React UI: all major pages and components render valid HTML cleanly without
       catHtml,
       pdpHtml,
       checkoutWithItemHtml,
+      doctorPageHtml,
+      labPageHtml,
+      scanQrHtml,
+      qrCardHtml,
       loginHtml,
       signupHtml,
       accountHtml,

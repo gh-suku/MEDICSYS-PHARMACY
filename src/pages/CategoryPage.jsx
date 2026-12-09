@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, Filter, Search, ShieldCheck, Truck } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
-import { DELIVERY_CONFIG, STARTER_CATEGORIES, STARTER_PRODUCTS } from '../data/catalogDefaults';
+import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 
 /**
@@ -11,8 +11,8 @@ import { AppLink } from '../router/RouterContext';
  */
 export function CategoryPage({
   categorySlug = '',
-  categories = STARTER_CATEGORIES,
-  products = STARTER_PRODUCTS,
+  categories = [],
+  products = [],
   cartItems = [],
   onAddToCart,
   onUpdateQty,
@@ -210,21 +210,27 @@ export function CategoryPage({
 
         {filteredProducts.length === 0 ? (
           <div className="card catalog-empty-card">
-            <h2 className="auth-card__title">No Matching Products Found</h2>
+            <h2 className="auth-card__title">
+              {products.length === 0 ? 'No Products Added Yet' : 'No Matching Products Found'}
+            </h2>
             <p className="benefit-card__desc">
-              Try clearing your filter or browsing another category.
+              {products.length === 0
+                ? 'Products added from our Admin portal will appear here automatically.'
+                : 'Try clearing your filter or browsing another category.'}
             </p>
             <div className="hero-cta-group">
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setRxFilter('all');
-                }}
-              >
-                Reset Filters
-              </button>
+              {(searchQuery || rxFilter !== 'all') && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setRxFilter('all');
+                  }}
+                >
+                  Reset Filters
+                </button>
+              )}
               <AppLink to="/products" className="btn btn--primary btn--sm">
                 View All Products
               </AppLink>

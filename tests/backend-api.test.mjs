@@ -828,6 +828,10 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
     }
 
     if (target.includes('/rest/v1/products')) {
+      if (supabaseMode === 'empty') return new Response(JSON.stringify([]), { status: 200 });
+      if (supabaseMode === 'missing-table') {
+        return new Response(JSON.stringify({ code: '42P01', message: 'relation does not exist' }), { status: 404 });
+      }
       if (supabaseMode === 'network-err') throw new Error('Connection refused');
       return new Response(
         JSON.stringify([
@@ -895,13 +899,14 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
     });
     assert.equal(unconfiguredRzp.response.status, 503);
 
-    // Empty / missing table / network error fall back to starter catalog
+    // Empty / missing table / network error return empty admin-only catalog without hardcoded starter items
     for (const mode of ['empty', 'missing-table', 'network-err']) {
       supabaseMode = mode;
       const fb = await callWorker(supabaseEnv, '/api/catalog');
       assert.equal(fb.response.status, 200);
-      assert.equal(fb.data.source, 'starter-fallback');
-      assert.equal(fb.data.categories.length, 16);
+      assert.equal(fb.data.source, 'supabase');
+      assert.equal(fb.data.categories.length, 0);
+      assert.equal(fb.data.products.length, 0);
     }
 
     supabaseMode = 'live';
@@ -927,7 +932,7 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
       assert.equal(bad.response.status, 400);
     }
 
-    // Exact 5.0 km boundary in SATANPUR succeeds with ₹100 delivery fee
+    // Exact 5.0 km boundary in SATANPUR succeeds with ₹100 delivery fee and authoritative Supabase price (₹125)
     const exact5Km = await callWorker(supabaseEnv, '/api/orders', {
       method: 'POST',
       body: {
@@ -938,13 +943,13 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
         villageName: '  SATANPUR  ',
         addressLine: 'Ward 10, Satanpur',
         distanceKm: 5,
-        items: [{ id: 'medicsys-daily-multivitamin', quantity: 1, price: 1 }],
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 1 }],
       },
     });
     assert.equal(exact5Km.response.status, 201);
-    assert.equal(exact5Km.data.order.subtotalInr, 185); // Authoritative starter price overrides tampered price=1!
+    assert.equal(exact5Km.data.order.subtotalInr, 125); // Authoritative Supabase price overrides tampered price=1!
     assert.equal(exact5Km.data.order.deliveryFeeInr, 100);
-    assert.equal(exact5Km.data.order.totalInr, 285);
+    assert.equal(exact5Km.data.order.totalInr, 225);
 
     // Preview mode when orders table not created yet
     supabaseMode = 'missing-orders-table';
@@ -955,7 +960,7 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
         customerPhone: '9876543210',
         fulfillmentType: 'pickup',
         paymentMethod: 'offline',
-        items: [{ id: 'medicsys-daily-multivitamin', quantity: 1, price: 185 }],
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 125 }],
       },
     });
     assert.equal(previewRes.response.status, 201);
@@ -970,7 +975,7 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
         customerPhone: '9876543210',
         fulfillmentType: 'pickup',
         paymentMethod: 'offline',
-        items: [{ id: 'medicsys-daily-multivitamin', quantity: 1, price: 185 }],
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 125 }],
       },
     });
     assert.equal(errRes.response.status, 502);

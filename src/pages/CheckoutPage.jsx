@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Home,
+  Mail,
   Minus,
   Plus,
   ShieldCheck,
@@ -16,6 +17,7 @@ import {
   Tag,
   Wallet,
 } from 'lucide-react';
+import { QrPassCard } from '../components/QrPassCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/catalogApi';
@@ -257,6 +259,19 @@ export function CheckoutPage({
               <div className="demo-notice">{completedOrder.notice}</div>
             )}
 
+            {completedOrder.emailNotification?.sent && (
+              <div className="auth-success-box" role="status">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <Mail size={16} aria-hidden="true" />
+                  <span>
+                    Payment invoice PDF emailed from{' '}
+                    <strong>{completedOrder.emailNotification.fromEmail}</strong> to{' '}
+                    <strong>{order.customerEmail}</strong>.
+                  </span>
+                </span>
+              </div>
+            )}
+
             <div className="checkout-receipt-grid">
               <div className="cart-item-row">
                 <div>
@@ -311,6 +326,18 @@ export function CheckoutPage({
                 <strong>₹{Number(order.totalInr).toFixed(2)}</strong>
               </div>
             </div>
+
+            {order.fulfillmentType === 'delivery' && (
+              <QrPassCard
+                kind="order"
+                refNumber={order.orderNumber}
+                customerName={order.customerName}
+                qrToken={order.qrToken || ''}
+                qrVerifyUrl={order.qrVerifyUrl || ''}
+                title="Delivery Confirmation QR Pass"
+                subtitle="Scan or open this QR pass with Customer Name & Order ID upon Satanpur delivery to mark it Done."
+              />
+            )}
 
             <div className="hero-cta-group">
               <AppLink to="/" className="btn btn--primary">
@@ -562,34 +589,50 @@ export function CheckoutPage({
               </div>
 
               {editingContact && (
-                <div className="auth-two-col">
-                  <label className="field-group">
-                    <span className="field-label">Full Name</span>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Enter your name"
-                      minLength={2}
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      disabled={submitting}
-                      required
-                    />
-                  </label>
+                <>
+                  <div className="auth-two-col">
+                    <label className="field-group">
+                      <span className="field-label">Full Name</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Enter your name"
+                        minLength={2}
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        disabled={submitting}
+                        required
+                      />
+                    </label>
+
+                    <label className="field-group">
+                      <span className="field-label">Mobile Number</span>
+                      <input
+                        type="tel"
+                        className="form-input"
+                        placeholder="+91 98XXXXXXXX"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        disabled={submitting}
+                        required
+                      />
+                    </label>
+                  </div>
 
                   <label className="field-group">
-                    <span className="field-label">Mobile Number</span>
+                    <span className="field-label">
+                      Email (for Razorpay Invoice PDF from account@medicsyspharmacy.in)
+                    </span>
                     <input
-                      type="tel"
+                      type="email"
                       className="form-input"
-                      placeholder="+91 98XXXXXXXX"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="you@example.com"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
                       disabled={submitting}
-                      required
                     />
                   </label>
-                </div>
+                </>
               )}
 
               <button
@@ -600,8 +643,8 @@ export function CheckoutPage({
               >
                 <span>
                   {showOptionalExtras
-                    ? 'Hide optional landmark, email & note'
-                    : '+ Add landmark, email or delivery note (optional)'}
+                    ? 'Hide optional landmark & delivery note'
+                    : '+ Add landmark or delivery note (optional)'}
                 </span>
                 {showOptionalExtras ? (
                   <ChevronUp size={15} aria-hidden="true" />
@@ -613,17 +656,19 @@ export function CheckoutPage({
               {showOptionalExtras && (
                 <div className="auth-form">
                   <div className="auth-two-col">
-                    <label className="field-group">
-                      <span className="field-label">Email (Optional)</span>
-                      <input
-                        type="email"
-                        className="form-input"
-                        placeholder="you@example.com"
-                        value={customerEmail}
-                        onChange={(e) => setCustomerEmail(e.target.value)}
-                        disabled={submitting}
-                      />
-                    </label>
+                    {!editingContact && (
+                      <label className="field-group">
+                        <span className="field-label">Email (Invoice Receipt)</span>
+                        <input
+                          type="email"
+                          className="form-input"
+                          placeholder="you@example.com"
+                          value={customerEmail}
+                          onChange={(e) => setCustomerEmail(e.target.value)}
+                          disabled={submitting}
+                        />
+                      </label>
+                    )}
 
                     {isDelivery && (
                       <label className="field-group">
