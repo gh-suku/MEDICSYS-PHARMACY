@@ -136,3 +136,43 @@ export function deleteLabSlotInSupabase(slotId) {
     method: 'DELETE',
   });
 }
+
+export function updatePrescriptionInSupabase(prescriptionId, payload) {
+  return adminApiRequest(`/api/admin/prescriptions/${encodeURIComponent(prescriptionId)}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export function deletePrescriptionInSupabase(prescriptionId) {
+  return adminApiRequest(`/api/admin/prescriptions/${encodeURIComponent(prescriptionId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function assignDeliveryStaffInSupabase(payload) {
+  return adminApiRequest('/api/admin/delivery-staff', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function updateDeliveryStaffInSupabase(staffId, payload) {
+  return adminApiRequest(`/api/admin/delivery-staff/${encodeURIComponent(staffId)}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export function deleteDeliveryStaffInSupabase(staffId) {
+  return adminApiRequest(`/api/admin/delivery-staff/${encodeURIComponent(staffId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function updateOrderDeliveryInSupabase(orderId, payload) {
+  return adminApiRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/delivery`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}

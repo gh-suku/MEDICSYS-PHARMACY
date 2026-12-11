@@ -37,8 +37,8 @@ export function QrPassCard({
   qrToken = '',
   qrVerifyUrl = '',
   title = 'Verification QR Pass',
-  subtitle = 'Scan or open this QR pass with Name & ID to mark it as Done.',
-  showScanLink = true,
+  subtitle = 'Show or save this QR pass for Medicsys delivery or clinic verification.',
+  showScanLink = false,
 }) {
   const scanPath = useMemo(() => {
     const params = new URLSearchParams();

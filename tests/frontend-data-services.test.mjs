@@ -91,9 +91,17 @@ test('Assets & SiteData: all referenced images, nav links, policies, and public 
     const servicesNav = navigationLinks.find((n) => n.id === 'services');
     assert.ok(servicesNav && Array.isArray(servicesNav.dropdown));
     const servicePaths = servicesNav.dropdown.map((d) => d.href);
+    assert.ok(servicePaths.includes('/prescription-medicines'));
     assert.ok(servicePaths.includes('/doctor-consultancy'));
     assert.ok(servicePaths.includes('/lab-tests'));
-    assert.ok(servicePaths.includes('/scan-qr'));
+    assert.ok(servicePaths.includes('/otc-health-products'));
+    assert.ok(servicePaths.includes('/wellness-nutrition'));
+    assert.ok(servicePaths.includes('/baby-care-products'));
+    assert.equal(servicePaths.includes('/scan-qr'), false, 'Scan QR must not be publicly exposed in navigation');
+
+    for (const svc of pharmacyServices) {
+      assert.ok(typeof svc.href === 'string' && svc.href.startsWith('/'), `Service ${svc.id} missing href`);
+    }
 
     const tipIdSet = new Set(healthTipsList.map((t) => t.id));
     for (const nav of navigationLinks) {
@@ -287,15 +295,22 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
     await servicesApi.fetchLabTestsCatalog();
     await servicesApi.createLabTestRazorpayOrder({ labTestId: 't1', slotId: 'ls1' });
     await servicesApi.submitLabTestBooking({ labTestId: 't1', slotId: 'ls1' });
+    await servicesApi.fetchQrDeliveries();
     await servicesApi.lookupQrVerification({ name: 'Ramesh', refNumber: 'MED-1' });
     await servicesApi.completeQrVerification({ name: 'Ramesh', refNumber: 'MED-1' });
+    await servicesApi.submitPrescriptionRequest(fd);
+    await servicesApi.fetchMyPrescriptions();
     assert.equal(calls[0].url, '/api/catalog');
     assert.equal(calls[1].url, '/api/payments/razorpay/order');
     assert.equal(calls[2].url, '/api/orders');
     assert.equal(calls[3].url, '/api/consultations');
     assert.equal(calls[6].url, '/api/lab-tests');
-    assert.equal(calls[9].url, '/api/qr/lookup');
-    assert.equal(calls[10].url, '/api/qr/complete');
+    assert.equal(calls[9].url, '/api/qr/deliveries');
+    assert.equal(calls[10].url, '/api/qr/lookup');
+    assert.equal(calls[11].url, '/api/qr/complete');
+    assert.equal(calls[12].url, '/api/prescriptions');
+    assert.ok(calls[12].init.body instanceof FormData);
+    assert.equal(calls[13].url, '/api/prescriptions/my');
 
     // Structured API error handling
     nextMode = 'http-400';
@@ -378,6 +393,10 @@ test('React UI: all major pages and components render valid HTML cleanly without
     const AdminConsolePage = (await vite.ssrLoadModule('/src/pages/AdminConsolePage.jsx')).default;
     const { DoctorConsultancyPage } = await vite.ssrLoadModule('/src/pages/DoctorConsultancyPage.jsx');
     const { LabTestsPage } = await vite.ssrLoadModule('/src/pages/LabTestsPage.jsx');
+    const { PrescriptionMedicinesPage } = await vite.ssrLoadModule('/src/pages/PrescriptionMedicinesPage.jsx');
+    const { ServiceGuidePage } = await vite.ssrLoadModule('/src/pages/ServiceGuidePage.jsx');
+    const { SERVICE_GUIDES } = await vite.ssrLoadModule('/src/data/serviceGuidesData.js');
+    const { Services } = await vite.ssrLoadModule('/src/components/Services.jsx');
     const { ScanQrPage } = await vite.ssrLoadModule('/src/pages/ScanQrPage.jsx');
     const { QrPassCard } = await vite.ssrLoadModule('/src/components/QrPassCard.jsx');
     const { PolicyPage } = await vite.ssrLoadModule('/src/pages/PolicyPage.jsx');
@@ -507,8 +526,29 @@ test('React UI: all major pages and components render valid HTML cleanly without
     assert.match(doctorPageHtml, /Doctor Consultation/);
     const labPageHtml = renderToStaticMarkup(React.createElement(LabTestsPage, {}));
     assert.match(labPageHtml, /Lab Tests/);
+    const rxPageHtml = renderToStaticMarkup(React.createElement(PrescriptionMedicinesPage, {}));
+    assert.match(rxPageHtml, /Upload.*Prescription Medicines/);
+
+    const guideHtmlList = [];
+    for (const guideRoute of Object.keys(SERVICE_GUIDES)) {
+      const gHtml = renderToStaticMarkup(
+        React.createElement(ServiceGuidePage, {
+          routePath: guideRoute,
+          products: [sampleProd],
+        })
+      );
+      assert.match(gHtml, /Quick Safety Self-Check/);
+      guideHtmlList.push(gHtml);
+    }
+
+    const servicesPublicHtml = renderToStaticMarkup(React.createElement(Services, { canScanQr: false }));
+    assert.doesNotMatch(servicesPublicHtml, /Delivery QR Desk/);
+    assert.doesNotMatch(servicesPublicHtml, /\/scan-qr/);
+    const servicesStaffHtml = renderToStaticMarkup(React.createElement(Services, { canScanQr: true }));
+    assert.match(servicesStaffHtml, /Delivery QR Desk/);
+
     const scanQrHtml = renderToStaticMarkup(React.createElement(ScanQrPage, {}));
-    assert.match(scanQrHtml, /Scan &amp; Confirm/);
+    assert.match(scanQrHtml, /Delivery &amp; QR Desk/);
     const qrCardHtml = renderToStaticMarkup(
       React.createElement(QrPassCard, {
         kind: 'order',
@@ -600,6 +640,9 @@ test('React UI: all major pages and components render valid HTML cleanly without
       checkoutWithItemHtml,
       doctorPageHtml,
       labPageHtml,
+      rxPageHtml,
+      servicesPublicHtml,
+      servicesStaffHtml,
       scanQrHtml,
       qrCardHtml,
       loginHtml,
@@ -609,6 +652,7 @@ test('React UI: all major pages and components render valid HTML cleanly without
       adminConsoleHtml,
       authNoticeHtml,
       catModalHtml,
+      ...guideHtmlList,
       ...policyHtmlList,
     ];
     for (const html of renderedViews) {

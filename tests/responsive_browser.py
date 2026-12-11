@@ -19,6 +19,12 @@ PUBLIC_ROUTES = [
     "/product/medicsys-daily-multivitamin",
     "/doctor-consultancy",
     "/lab-tests",
+    "/prescription-medicines",
+    "/otc-health-products",
+    "/wellness-nutrition",
+    "/baby-care-products",
+    "/personal-care",
+    "/health-devices",
     "/scan-qr",
     "/login",
     "/signup",
@@ -268,6 +274,60 @@ def assert_box_within_viewport(page, selector, label):
     assert box["width"] > 0 and box["height"] > 0, f"[{label}] Element {selector} has zero dimensions"
 
 
+def assert_services_cta_no_overlap(page, label, expect_scan_button=False):
+    info = page.evaluate(
+        """() => {
+            const group = document.querySelector('#services .services-cta-group');
+            const header = document.querySelector('#services .section-header');
+            if (!group || !header) return null;
+            const btns = Array.from(group.querySelectorAll('.btn')).map((btn) => {
+                const r = btn.getBoundingClientRect();
+                return {
+                    text: (btn.innerText || '').trim(),
+                    left: r.left,
+                    right: r.right,
+                    top: r.top,
+                    bottom: r.bottom,
+                    width: r.width,
+                    height: r.height,
+                    scrollWidth: btn.scrollWidth,
+                    clientWidth: btn.clientWidth,
+                };
+            });
+            const hRect = header.getBoundingClientRect();
+            return {
+                vw: window.innerWidth,
+                headerRect: { left: hRect.left, right: hRect.right, top: hRect.top, bottom: hRect.bottom },
+                btns,
+            };
+        }"""
+    )
+    assert info is not None, f"[{label}] Missing #services .services-cta-group or .section-header"
+    vw = info["vw"]
+    btns = info["btns"]
+    has_scan = any("QR" in b["text"] for b in btns)
+    assert has_scan == expect_scan_button, (
+        f"[{label}] Expected QR button presence={expect_scan_button}, got buttons={[b['text'] for b in btns]}"
+    )
+
+    h = info["headerRect"]
+    for i, b in enumerate(btns):
+        assert b["left"] >= 0 and b["right"] <= vw + 1, (
+            f"[{label}] Button '{b['text']}' clipped/outside viewport: left={b['left']}, right={b['right']}, vw={vw}"
+        )
+        assert b["scrollWidth"] <= b["clientWidth"] + 2, (
+            f"[{label}] Button '{b['text']}' horizontal text clipped: scrollWidth={b['scrollWidth']} > clientWidth={b['clientWidth']}"
+        )
+        # Must not overlap section header
+        overlap_h = min(b["right"], h["right"]) - max(b["left"], h["left"]) > 2 and min(b["bottom"], h["bottom"]) - max(b["top"], h["top"]) > 2
+        assert not overlap_h, f"[{label}] Button '{b['text']}' overlaps section header"
+        # Must not overlap sibling buttons
+        for j in range(i + 1, len(btns)):
+            b2 = btns[j]
+            overlap = min(b["right"], b2["right"]) - max(b["left"], b2["left"]) > 2 and min(b["bottom"], b2["bottom"]) - max(b["top"], b2["top"]) > 2
+            assert not overlap, f"[{label}] Buttons '{b['text']}' and '{b2['text']}' overlap"
+
+
 def check_homepage_layout_by_viewport(page, vp):
     w = vp["width"]
     label = f"{vp['name']} /"
@@ -283,6 +343,8 @@ def check_homepage_layout_by_viewport(page, vp):
 
     visible_categories = page.locator("#products .product-card:visible").count()
     visible_popular = page.locator("#popular-products .sku-card:visible").count()
+
+    assert_services_cta_no_overlap(page, label, expect_scan_button=False)
 
     if w <= 640:
         assert nav_display == "none", f"[{label}] Desktop nav must be hidden on mobile"
@@ -395,15 +457,32 @@ def check_interactive_flows(base_url, browser):
         page.wait_for_selector(".checkout-confirmation-card")
         assert_no_horizontal_overflow(page, f"{vp['name']} OrderConfirmed")
 
-        # 3. Authenticated Admin Console across all 6 tabs
+        # 3. Authenticated Admin Console across all 8 tabs
         ctx.add_cookies([{"name": "mock_admin", "value": "1", "url": base_url}])
         navigate_and_wait(page, f"{base_url}/admin")
         page.wait_for_selector(".admin-kpi-grid")
         assert_no_horizontal_overflow(page, f"{vp['name']} Admin-Overview")
 
-        for tab_label in ["Categories", "Products & Images", "Doctors & Slots", "Lab Tests & Slots", "Orders"]:
+        for tab_label in [
+            "Categories",
+            "Products & Images",
+            "Prescriptions (Rx)",
+            "Doctors & Slots",
+            "Lab Tests & Slots",
+            "Orders",
+            "Delivery & QR Staff",
+        ]:
             page.locator(".account-nav__btn", has_text=tab_label).click()
             assert_no_horizontal_overflow(page, f"{vp['name']} Admin-{tab_label}")
+
+        # 4. Assigned Delivery Staff sees Delivery QR Desk without overlap & can open /scan-qr
+        ctx.clear_cookies()
+        ctx.add_cookies([{"name": "mock_staff", "value": "1", "url": base_url}])
+        navigate_and_wait(page, f"{base_url}/")
+        assert_services_cta_no_overlap(page, f"{vp['name']} Staff-Home", expect_scan_button=True)
+        navigate_and_wait(page, f"{base_url}/scan-qr")
+        assert "Scan & Confirm" in page.locator("h1").inner_text()
+        assert_no_horizontal_overflow(page, f"{vp['name']} Staff-ScanQR")
 
         assert len(errors) == 0, f"[{vp['name']}] Uncaught pageerrors: {errors}"
         ctx.close()

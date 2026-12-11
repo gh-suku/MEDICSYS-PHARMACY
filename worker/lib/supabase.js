@@ -5,6 +5,7 @@
  */
 
 export const SUPABASE_CATALOG_BUCKET = 'medicsys-catalog';
+export const SUPABASE_PRESCRIPTIONS_BUCKET = 'medicsys-prescriptions';
 export const MAX_CATALOG_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const ALLOWED_IMAGE_MIME_TO_EXT = {
@@ -206,7 +207,7 @@ export async function uploadImageToSupabaseBucket({
     throw err;
   }
 
-  const allowedFolders = new Set(['categories', 'products', 'doctors', 'lab-tests']);
+  const allowedFolders = new Set(['categories', 'products', 'doctors', 'lab-tests', 'prescriptions']);
   const cleanFolder = allowedFolders.has(folder) ? folder : 'products';
   const safeSlug = String(slugHint || 'item')
     .toLowerCase()
@@ -269,8 +270,47 @@ export async function uploadImageToSupabaseBucket({
 
   const publicUrl = `${url}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodedPath}`;
   return {
+    bucket,
     objectPath,
     publicUrl,
+  };
+}
+
+/**
+ * Fetch an image/object from a Supabase Storage bucket using the server secret key.
+ */
+export async function fetchObjectFromSupabaseBucket({
+  url,
+  secretKey,
+  bucket = SUPABASE_PRESCRIPTIONS_BUCKET,
+  objectPath,
+}) {
+  if (!url || !secretKey || !objectPath) {
+    const err = new Error('Storage object path is missing.');
+    err.status = 404;
+    throw err;
+  }
+  const encodedPath = encodeObjectPath(objectPath);
+  const objectUrl = `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
+  let response;
+  try {
+    response = await fetch(objectUrl, {
+      method: 'GET',
+      headers: buildSupabaseHeaders(secretKey),
+    });
+  } catch {
+    const err = new Error('Unable to reach Supabase Storage service.');
+    err.status = 502;
+    throw err;
+  }
+  if (!response.ok) {
+    const err = new Error('Unable to load stored prescription image.');
+    err.status = response.status === 404 ? 404 : 502;
+    throw err;
+  }
+  return {
+    body: response.body,
+    contentType: response.headers.get('Content-Type') || 'application/octet-stream',
   };
 }
 
@@ -393,6 +433,7 @@ export function serializeDoctorBookingRow(row, doctorMap = null, slotMap = null)
     qrToken: row.qr_token || '',
     bookingStatus: row.booking_status || 'confirmed',
     verifiedAt: row.verified_at || null,
+    verifiedBy: row.verified_by || '',
     createdAt: row.created_at,
   };
 }
@@ -466,6 +507,87 @@ export function serializeLabBookingRow(row, testMap = null, slotMap = null, doct
     qrToken: row.qr_token || '',
     bookingStatus: row.booking_status || 'confirmed',
     verifiedAt: row.verified_at || null,
+    verifiedBy: row.verified_by || '',
     createdAt: row.created_at,
   };
+}
+
+export function serializePrescriptionRow(row) {
+  return {
+    id: row.id,
+    referenceNumber: row.reference_number,
+    userId: row.user_id || '',
+    patientName: row.patient_name,
+    patientPhone: row.patient_phone,
+    patientEmail: row.patient_email || '',
+    fulfillmentType: row.fulfillment_type || 'pickup',
+    villageName: row.village_name || 'Satanpur',
+    addressLine: row.address_line || '',
+    distanceKm: Number(row.distance_km ?? 0),
+    notes: row.notes || '',
+    imageBucket: row.image_bucket || SUPABASE_PRESCRIPTIONS_BUCKET,
+    imagePath: row.image_path || '',
+    status: row.status || 'submitted',
+    quotedTotalInr:
+      row.quoted_total_inr !== null && row.quoted_total_inr !== undefined
+        ? Number(row.quoted_total_inr)
+        : null,
+    adminNotes: row.admin_notes || '',
+    reviewedBy: row.reviewed_by || '',
+    reviewedAt: row.reviewed_at || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
+  };
+}
+
+export function serializeDeliveryStaffRow(row) {
+  return {
+    id: row.id,
+    userId: row.user_id || '',
+    email: row.email,
+    fullName: row.full_name || '',
+    phone: row.phone || '',
+    role: row.role || 'delivery_partner',
+    canScanQr: row.can_scan_qr !== false,
+    isActive: row.is_active !== false,
+    assignedBy: row.assigned_by || '',
+    notes: row.notes || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
+  };
+}
+
+/**
+ * Check Supabase `delivery_staff` to determine whether a registered user
+ * has Admin-assigned QR verification & delivery privileges.
+ */
+export async function resolveDeliveryStaffAccess(email, env) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return { canScanQr: false, deliveryRole: '', staffRow: null };
+  }
+
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasWriteAccess) {
+    return { canScanQr: false, deliveryRole: '', staffRow: null };
+  }
+
+  try {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `delivery_staff?email=eq.${encodeURIComponent(cleanEmail)}&is_active=eq.true&can_scan_qr=eq.true&limit=1`,
+    });
+    const staffRow = Array.isArray(rows) ? rows[0] : null;
+    if (!staffRow) {
+      return { canScanQr: false, deliveryRole: '', staffRow: null };
+    }
+    return {
+      canScanQr: true,
+      deliveryRole: staffRow.role || 'delivery_partner',
+      staffRow: serializeDeliveryStaffRow(staffRow),
+    };
+  } catch {
+    return { canScanQr: false, deliveryRole: '', staffRow: null };
+  }
 }

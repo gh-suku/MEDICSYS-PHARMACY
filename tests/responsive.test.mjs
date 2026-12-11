@@ -184,7 +184,72 @@ function startStaticAndMockApiServer(clientRootDir) {
       }
 
       if (pathname === '/api/auth/me') {
+        if (cookies.includes('mock_staff=1')) {
+          return sendJson({
+            ok: true,
+            authenticated: true,
+            user: {
+              id: 'staff-user-1',
+              fullName: 'Raju Rider',
+              email: 'rider@example.com',
+              phone: '+919876500001',
+              canScanQr: true,
+              deliveryRole: 'delivery_partner',
+            },
+          });
+        }
         return sendJson({ ok: true, authenticated: false, user: null });
+      }
+
+      if (pathname === '/api/qr/deliveries') {
+        if (cookies.includes('mock_admin=1') || cookies.includes('mock_staff=1')) {
+          return sendJson({
+            ok: true,
+            actor: { type: 'delivery_staff', fullName: 'Raju Rider', email: 'rider@example.com' },
+            deliveries: [
+              {
+                id: 'ord-1',
+                orderNumber: 'MED-20261208-ABC123',
+                customerName: 'Ramesh Kumar',
+                customerPhone: '+919876543210',
+                paymentMethod: 'razorpay',
+                paymentStatus: 'paid',
+                addressLine: 'Ward 4, Satanpur',
+                distanceKm: 3,
+                totalInr: 245,
+                orderStatus: 'placed',
+                assignedToMe: true,
+              },
+            ],
+          });
+        }
+        return sendJson({ ok: false, error: 'Unauthorized' }, 401);
+      }
+
+      if (pathname === '/api/prescriptions' && req.method === 'POST') {
+        return sendJson(
+          {
+            ok: true,
+            prescription: {
+              id: 'rx-mock-1',
+              referenceNumber: 'RX-20261211-E2E001',
+              patientName: 'Ramesh Kumar',
+              patientPhone: '+919876543210',
+              fulfillmentType: 'pickup',
+              status: 'submitted',
+            },
+          },
+          201
+        );
+      }
+
+      if (pathname.startsWith('/api/admin/prescriptions/') && pathname.endsWith('/image')) {
+        const tinyPng = Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64'
+        );
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        return res.end(tinyPng);
       }
 
       if (pathname === '/api/admin/me') {
@@ -202,7 +267,16 @@ function startStaticAndMockApiServer(clientRootDir) {
         return sendJson({
           ok: true,
           admin: { id: 'admin-1', fullName: 'Raju Kumar', email: 'admin@medicsyspharmacy.in', role: 'admin' },
-          supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, servicesTablesReady: true, bucketName: 'medicsys-catalog' },
+          supabase: {
+            urlConfigured: true,
+            hasReadAccess: true,
+            hasWriteAccess: true,
+            tablesReady: true,
+            servicesTablesReady: true,
+            prescriptionsTablesReady: true,
+            deliveryStaffTablesReady: true,
+            bucketName: 'medicsys-catalog',
+          },
           categories: MOCK_ADMIN_CATEGORIES,
           products: MOCK_ADMIN_PRODUCTS,
           doctors: MOCK_DOCTORS,
@@ -211,6 +285,44 @@ function startStaticAndMockApiServer(clientRootDir) {
           labTests: MOCK_LAB_TESTS,
           labSlots: MOCK_LAB_SLOTS,
           labBookings: [],
+          prescriptions: [
+            {
+              id: 'rx-1',
+              referenceNumber: 'RX-20261211-0001',
+              patientName: 'Sita Devi',
+              patientPhone: '+919876543211',
+              patientEmail: 'sita@example.com',
+              fulfillmentType: 'delivery',
+              addressLine: 'Ward 2, Satanpur',
+              distanceKm: 2,
+              notes: 'Morning strip',
+              status: 'submitted',
+              quotedTotalInr: null,
+              adminNotes: '',
+            },
+          ],
+          deliveryStaff: [
+            {
+              id: 'staff-1',
+              userId: 'staff-user-1',
+              email: 'rider@example.com',
+              fullName: 'Raju Rider',
+              phone: '+919876500001',
+              role: 'delivery_partner',
+              canScanQr: true,
+              isActive: true,
+              notes: 'Morning route',
+            },
+          ],
+          registeredUsers: [
+            {
+              id: 'staff-user-1',
+              fullName: 'Raju Rider',
+              email: 'rider@example.com',
+              phone: '+919876500001',
+              emailVerified: true,
+            },
+          ],
           orders: [
             {
               id: 'ord-1',
@@ -390,6 +502,8 @@ test('Responsiveness: HTML viewport meta, balanced CSS braces, overflow protecti
     '.hero-grid',
     '.benefits-grid',
     '.services-layout',
+    '.services-top-row',
+    '.services-cta-group',
     '.services-grid',
     '.products-grid',
     '.sku-grid',

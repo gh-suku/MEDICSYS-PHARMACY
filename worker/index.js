@@ -46,6 +46,8 @@ export default {
       url.pathname.startsWith('/api/consultations/') ||
       url.pathname === '/api/lab-tests' ||
       url.pathname.startsWith('/api/lab-tests/') ||
+      url.pathname === '/api/prescriptions' ||
+      url.pathname.startsWith('/api/prescriptions/') ||
       url.pathname.startsWith('/api/qr/')
     ) {
       try {

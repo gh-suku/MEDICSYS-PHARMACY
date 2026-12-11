@@ -11,6 +11,7 @@ Execute the numbered `.sql` files inside `supabase/sql/` **in exact order** insi
 7. `8_orders_qr_verification.sql` — Upgrades existing `public.orders` tables with delivery QR verification columns.
 8. `9_clear_seeded_catalog.sql` — *(Optional)* Removes previously seeded starter categories/products so only Admin-added catalog entries remain.
    *(Note: `5_seed_categories_and_products.sql` is kept for reference only; the live storefront strictly displays Admin-added categories and products.)*
+9. `10_prescriptions_and_delivery_staff.sql` — Creates the private `medicsys-prescriptions` bucket, `public.prescriptions`, `public.delivery_staff` (Admin-assigned QR/delivery permissions), and delivery assignment/verification columns on `orders`, `doctor_bookings`, and `lab_test_bookings`.
 
 ## Environment Keys Required for Full Admin & Order Persistence
 

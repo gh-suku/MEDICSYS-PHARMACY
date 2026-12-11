@@ -214,7 +214,7 @@ export async function ensureSchema(db) {
 /**
  * Convert a D1 `users` row into a safe client-facing user object (never includes password_hash).
  */
-export function serializeUser(row) {
+export function serializeUser(row, deliveryAccess = null) {
   if (!row) return null;
   return {
     id: row.id,
@@ -228,6 +228,8 @@ export function serializeUser(row) {
     pincode: row.pincode || '',
     orderAlerts: Boolean(row.order_alerts),
     healthTipsDigest: Boolean(row.health_tips_digest),
+    canScanQr: Boolean(deliveryAccess?.canScanQr),
+    deliveryRole: deliveryAccess?.deliveryRole || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

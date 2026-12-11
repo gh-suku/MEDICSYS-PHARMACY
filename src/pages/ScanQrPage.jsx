@@ -4,15 +4,22 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  Lock,
   QrCode,
+  RefreshCw,
   Search,
   ShieldCheck,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
 import { QrPassCard } from '../components/QrPassCard';
 import { AppLink, useRouter } from '../router/RouterContext';
-import { completeQrVerification, lookupQrVerification } from '../services/servicesApi';
+import {
+  completeQrVerification,
+  fetchQrDeliveries,
+  lookupQrVerification,
+} from '../services/servicesApi';
 
 function parseQrScannedString(rawValue) {
   const raw = String(rawValue || '').trim();
@@ -53,14 +60,21 @@ function parseQrScannedString(rawValue) {
 }
 
 /**
- * QR Delivery, Doctor Consultancy & Lab Test Verification Page (`/scan-qr`).
+ * Role-Gated Delivery & QR Verification Desk (`/scan-qr`).
+ * Accessible ONLY to Admin-assigned delivery/staff user accounts and signed-in Admins.
  * Supports:
- * 1. Opening a QR verification pass by entering Name + Order/Booking ID (or opening a QR URL).
- * 2. Live camera QR scan or QR screenshot upload via `jsQR`.
- * 3. Confirming & marking the delivery / consultation / lab test as Done (`completed`).
+ * 1. Live list of assigned & pending Satanpur Home Delivery orders.
+ * 2. Opening a QR verification pass by Name + Order/Booking ID (or QR URL).
+ * 3. Live camera QR scan or QR image upload via `jsQR`.
+ * 4. Confirming & marking the delivery / consultation / lab test as Done (`completed`).
  */
-export function ScanQrPage() {
+export function ScanQrPage({ currentUser = null }) {
   const { search } = useRouter();
+  const [authState, setAuthState] = useState('checking'); // 'checking' | 'authorized' | 'denied'
+  const [authMessage, setAuthMessage] = useState('');
+  const [actor, setActor] = useState(null);
+  const [deliveries, setDeliveries] = useState([]);
+
   const [recordType, setRecordType] = useState('auto');
   const [customerName, setCustomerName] = useState('');
   const [refNumber, setRefNumber] = useState('');
@@ -91,6 +105,34 @@ export function ScanQrPage() {
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
+  const loadDeliveryDesk = useCallback(async () => {
+    setAuthState('checking');
+    setAuthMessage('');
+    try {
+      const res = await fetchQrDeliveries();
+      setActor(res?.actor || null);
+      setDeliveries(Array.isArray(res?.deliveries) ? res.deliveries : []);
+      setAuthState('authorized');
+    } catch (err) {
+      setDeliveries([]);
+      setActor(null);
+      if (err.status === 401 || err.status === 403) {
+        setAuthState('denied');
+        setAuthMessage(
+          err.message ||
+            'Only Admin-assigned delivery staff accounts can access the Delivery & QR Desk.'
+        );
+      } else {
+        setAuthState('authorized');
+        setErrorMsg(err.message || 'Unable to load pending deliveries.');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDeliveryDesk();
+  }, [loadDeliveryDesk, currentUser?.id, currentUser?.canScanQr]);
+
   const runLookup = useCallback(async ({ type, name, id, token = '' }) => {
     setErrorMsg('');
     setStatusMsg('');
@@ -115,6 +157,7 @@ export function ScanQrPage() {
   }, []);
 
   useEffect(() => {
+    if (authState !== 'authorized') return;
     const params = new URLSearchParams(search || '');
     const id = params.get('id') || '';
     const name = params.get('name') || '';
@@ -129,7 +172,7 @@ export function ScanQrPage() {
         runLookup({ type, name, id, token });
       }
     }
-  }, [search, runLookup]);
+  }, [search, authState, runLookup]);
 
   const handleDecodedQr = useCallback(
     async (rawText) => {
@@ -265,6 +308,7 @@ export function ScanQrPage() {
           ? `${res.record.typeLabel} ${res.record.refNumber} was already marked as Done.`
           : `${res.record.typeLabel} ${res.record.refNumber} has been verified and marked as Done!`
       );
+      await loadDeliveryDesk();
     } catch (err) {
       setErrorMsg(err.message || 'Unable to confirm QR completion.');
     } finally {
@@ -272,20 +316,79 @@ export function ScanQrPage() {
     }
   };
 
+  if (authState === 'checking') {
+    return (
+      <section className="section page-hero-surface catalog-page-section">
+        <div className="container">
+          <div className="card catalog-empty-card">
+            <span className="eyebrow-badge">
+              <QrCode size={15} aria-hidden="true" />
+              Delivery &amp; QR Desk
+            </span>
+            <h1 className="page-title">Verifying Delivery Staff Access...</h1>
+            <p className="benefit-card__desc">
+              Checking whether your account is assigned for delivery QR verification.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (authState === 'denied') {
+    return (
+      <section className="section page-hero-surface catalog-page-section">
+        <div className="container">
+          <div className="card catalog-empty-card">
+            <span className="eyebrow-badge">
+              <Lock size={15} aria-hidden="true" />
+              Authorized Delivery Staff Only
+            </span>
+            <h1 className="page-title">
+              Delivery &amp; <span className="text-accent">QR Verification Desk</span>
+            </h1>
+            <p className="section-subtitle">
+              {authMessage ||
+                'This delivery verification desk is restricted to users assigned by the Medicsys Pharmacy administrator.'}
+            </p>
+            <div className="services-cta-group">
+              {currentUser ? (
+                <AppLink to="/account" className="btn btn--primary btn--sm">
+                  Go to Account Settings
+                </AppLink>
+              ) : (
+                <AppLink to="/login" className="btn btn--primary btn--sm">
+                  Sign In as Assigned Staff
+                </AppLink>
+              )}
+              <AppLink to="/" className="btn btn--secondary btn--sm">
+                Back to Homepage
+              </AppLink>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const pendingDeliveries = deliveries.filter((d) => d.orderStatus !== 'completed' && d.orderStatus !== 'cancelled');
+  const completedDeliveries = deliveries.filter((d) => d.orderStatus === 'completed');
+
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
         <div className="section-header">
           <span className="eyebrow-badge">
             <QrCode size={15} aria-hidden="true" />
-            QR Verification Desk
+            Delivery &amp; QR Verification Desk
           </span>
           <h1 className="page-title">
             Scan &amp; Confirm <span className="text-accent">Delivery or Booking QR</span>
           </h1>
           <p className="section-subtitle">
-            Enter Customer/Patient Name and Order or Booking ID (or scan the QR pass) to verify and
-            mark Home Deliveries, Doctor Consultancies, and Lab Tests as Done.
+            {actor?.fullName ? `Signed in as ${actor.fullName} (${actor.email}). ` : ''}
+            Verify customer Name and Order/Booking ID or scan the QR pass to mark Home Deliveries,
+            Doctor Consultancies, and Lab Tests as Done.
           </p>
         </div>
 
@@ -368,7 +471,7 @@ export function ScanQrPage() {
                   </label>
                 </div>
 
-                <div className="hero-cta-group">
+                <div className="services-cta-group">
                   <button type="submit" className="btn btn--primary" disabled={loading}>
                     <Search size={16} aria-hidden="true" />
                     <span>{loading ? 'Opening QR...' : 'Open QR & Details'}</span>
@@ -478,7 +581,7 @@ export function ScanQrPage() {
                   showScanLink={false}
                 />
 
-                <div className="hero-cta-group">
+                <div className="services-cta-group">
                   <button
                     type="button"
                     className="btn btn--accent"
@@ -500,6 +603,80 @@ export function ScanQrPage() {
                 </div>
               </div>
             )}
+
+            <div className="card checkout-step-card">
+              <div className="auth-row-between">
+                <div>
+                  <span className="eyebrow-badge">
+                    <Truck size={14} aria-hidden="true" />
+                    Satanpur Home Delivery Queue
+                  </span>
+                  <h2 className="auth-card__title" style={{ marginTop: 'var(--space-xs)' }}>
+                    Pending Deliveries ({pendingDeliveries.length})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={loadDeliveryDesk}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {pendingDeliveries.length === 0 ? (
+                <p className="benefit-card__desc">
+                  All assigned Satanpur Home Delivery orders are currently completed.
+                </p>
+              ) : (
+                <div className="admin-item-list">
+                  {pendingDeliveries.map((del) => (
+                    <div key={del.id} className="cart-item-row">
+                      <div>
+                        <div className="admin-item-row__title">
+                          <span className="tip-row-card__title">{del.orderNumber}</span>
+                          <span className="card-pill-tag">{del.orderStatus}</span>
+                          {del.assignedToMe && (
+                            <span className="eyebrow-badge">Assigned to You</span>
+                          )}
+                        </div>
+                        <div className="tip-row-card__desc">
+                          {del.customerName} ({del.customerPhone}) &bull;{' '}
+                          <strong>₹{Number(del.totalInr).toFixed(2)}</strong> ({del.paymentStatus})
+                        </div>
+                        <div className="benefit-card__desc">
+                          {del.addressLine} ({del.distanceKm} km)
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => {
+                          setRecordType('order');
+                          setCustomerName(del.customerName);
+                          setRefNumber(del.orderNumber);
+                          runLookup({
+                            type: 'order',
+                            name: del.customerName,
+                            id: del.orderNumber,
+                          });
+                        }}
+                      >
+                        <QrCode size={14} aria-hidden="true" />
+                        <span>Verify &amp; Deliver</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {completedDeliveries.length > 0 && (
+                <p className="benefit-card__desc">
+                  Recently completed deliveries: <strong>{completedDeliveries.length}</strong>
+                </p>
+              )}
+            </div>
           </div>
 
           <aside className="card account-sidebar">
@@ -509,8 +686,8 @@ export function ScanQrPage() {
                 <div>
                   <div className="tip-row-card__title">1. Home Delivery Orders</div>
                   <div className="tip-row-card__desc">
-                    Every Satanpur home delivery generates a unique <code>MED-...</code> QR pass.
-                    Confirm it upon doorstep handover.
+                    Select any pending <code>MED-...</code> order or scan the customer&apos;s QR
+                    pass upon doorstep handover.
                   </div>
                 </div>
               </div>

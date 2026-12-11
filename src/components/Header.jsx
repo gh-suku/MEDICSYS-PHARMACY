@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Menu, Search, ShoppingCart, User, X } from 'lucide-react';
+import { ChevronDown, Menu, QrCode, Search, ShoppingCart, User, X } from 'lucide-react';
 import { navigationLinks } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { BrandLogo } from './BrandLogo';
@@ -64,7 +64,20 @@ export function Header({
     }
   };
 
+  const canScanQr = Boolean(currentUser?.canScanQr);
+
   const liveNavLinks = navigationLinks.map((item) => {
+    if (item.id === 'services') {
+      return {
+        ...item,
+        dropdown: [
+          ...item.dropdown,
+          ...(canScanQr
+            ? [{ label: 'Delivery & QR Desk', href: '/scan-qr', routeTo: '/scan-qr' }]
+            : []),
+        ],
+      };
+    }
     if (item.id !== 'products') return item;
     const catList = Array.isArray(categories) ? categories : [];
     return {
@@ -99,7 +112,16 @@ export function Header({
               const isOpen = openDropdown === item.id;
               const isRouteActive =
                 (item.id === 'products' && (pathname === '/products' || pathname.startsWith('/category/') || pathname.startsWith('/product/'))) ||
-                (item.id === 'services' && (pathname === '/doctor-consultancy' || pathname === '/lab-tests' || pathname === '/scan-qr')) ||
+                (item.id === 'services' &&
+                  (pathname === '/doctor-consultancy' ||
+                    pathname === '/lab-tests' ||
+                    pathname === '/scan-qr' ||
+                    pathname === '/prescription-medicines' ||
+                    pathname === '/otc-health-products' ||
+                    pathname === '/wellness-nutrition' ||
+                    pathname === '/baby-care-products' ||
+                    pathname === '/personal-care' ||
+                    pathname === '/health-devices')) ||
                 (pathname === '/' && activeNav === item.id);
               const isActive = isRouteActive;
 
@@ -182,6 +204,17 @@ export function Header({
               <ShoppingCart size={18} aria-hidden="true" />
               <span className="cart-badge">{cartCount}</span>
             </button>
+
+            {canScanQr && (
+              <AppLink
+                to="/scan-qr"
+                className="btn btn--secondary btn--sm header-auth-desktop"
+                aria-label="Delivery & QR Verification Desk"
+              >
+                <QrCode size={15} aria-hidden="true" />
+                <span>QR Desk</span>
+              </AppLink>
+            )}
 
             {currentUser ? (
               <AppLink
@@ -278,6 +311,17 @@ export function Header({
             })}
 
             <div className="mobile-auth-actions">
+              {canScanQr && (
+                <AppLink
+                  to="/scan-qr"
+                  className="btn btn--accent btn--sm"
+                  style={{ marginBottom: 'var(--space-sm)' }}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <QrCode size={15} aria-hidden="true" />
+                  <span>Delivery &amp; QR Desk</span>
+                </AppLink>
+              )}
               {currentUser ? (
                 <AppLink
                   to="/account"

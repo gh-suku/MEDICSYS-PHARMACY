@@ -15,6 +15,7 @@ export function Home({
   categories,
   products,
   cartItems,
+  canScanQr = false,
   onAddToCart,
   onUpdateQty,
   onOpenContact,
@@ -26,7 +27,7 @@ export function Home({
     <>
       <Hero />
       <WhyChooseUs onOpenContact={onOpenContact} />
-      <Services />
+      <Services canScanQr={canScanQr} />
       <FeaturedProducts
         categories={categories}
         products={products}

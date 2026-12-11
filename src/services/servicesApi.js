@@ -9,7 +9,9 @@ async function serviceRequest(path, { method = 'GET', body } = {}) {
     headers: {},
   };
 
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    options.body = body;
+  } else if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
@@ -68,6 +70,10 @@ export function submitLabTestBooking(payload) {
   });
 }
 
+export function fetchQrDeliveries() {
+  return serviceRequest('/api/qr/deliveries');
+}
+
 export function lookupQrVerification(payload) {
   return serviceRequest('/api/qr/lookup', {
     method: 'POST',
@@ -80,4 +86,15 @@ export function completeQrVerification(payload) {
     method: 'POST',
     body: payload,
   });
+}
+
+export function submitPrescriptionRequest(formData) {
+  return serviceRequest('/api/prescriptions', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function fetchMyPrescriptions() {
+  return serviceRequest('/api/prescriptions/my');
 }

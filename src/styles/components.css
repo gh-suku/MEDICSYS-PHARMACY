@@ -1343,6 +1343,27 @@
    Section 3 — Pharmacy Services + Family Visual
    ========================================================================== */
 
+.services-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+
+.services-top-row .section-header {
+  margin-bottom: 0;
+  max-width: 560px;
+}
+
+.services-cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .services-layout {
   display: grid;
   grid-template-columns: 1.35fr 0.85fr;
@@ -5198,5 +5219,160 @@
   .qr-pass-card__visual {
     width: 132px;
     height: 132px;
+  }
+}
+
+/* ==========================================================================
+   Service Guidelines, Prescriptions & Admin Delivery Staff Layouts
+   ========================================================================== */
+
+.guide-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.guide-compare-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+
+.guide-bullet-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-bullet-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  font-size: var(--text-small);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.guide-bullet-list li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.admin-rx-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+
+.admin-rx-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.admin-rx-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-rx-thumb-btn {
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-soft);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-rx-thumb-img {
+  width: auto;
+  height: auto;
+  max-width: 96px;
+  max-height: 96px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.admin-rx-full-img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 62vh;
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-soft);
+}
+
+@media (max-width: 960px) {
+  .services-top-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+  }
+
+  .services-top-row .section-header {
+    max-width: 100%;
+  }
+
+  .guide-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .services-top-row {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .services-cta-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .services-cta-group .btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .services-cta-group .btn svg {
+    flex-shrink: 0;
+  }
+
+  .services-cta-group .btn:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-rx-card__top {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 360px) {
+  .services-cta-group {
+    grid-template-columns: 1fr;
   }
 }

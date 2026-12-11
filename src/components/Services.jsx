@@ -7,26 +7,26 @@ import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 3 — Pharmacy Services, Doctor Consultancy & Lab Tests
- * Features quick booking entry points for Doctor Consultancy, Lab Tests, and QR Verification
- * alongside six core healthcare service cards and the family wellness panel.
+ * Features responsive quick booking entry points (with role-gated Delivery QR Desk),
+ * interactive Prescription upload entry, and dedicated service guideline pages.
  */
-export function Services() {
+export function Services({ canScanQr = false }) {
   return (
     <section id="services" className="section section--soft">
       <div className="container">
-        <div className="products-top-row">
+        <div className="services-top-row">
           <div className="section-header" style={{ marginBottom: 0 }}>
             <span className="eyebrow-badge">Our Services</span>
             <h2 className="section-title">
               More Than <span className="text-accent">Just a Pharmacy</span>
             </h2>
             <p className="section-subtitle">
-              Your Complete Healthcare Partner — medicines, specialist doctor consultations, and
-              diagnostic lab tests in Satanpur.
+              Your Complete Healthcare Partner — prescription fulfillment, specialist doctor
+              consultations, and diagnostic lab tests in Satanpur.
             </p>
           </div>
 
-          <div className="hero-cta-group" style={{ marginTop: 0 }}>
+          <div className="services-cta-group">
             <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
               <Stethoscope size={16} aria-hidden="true" />
               <span>Book Doctor Consultancy</span>
@@ -35,10 +35,12 @@ export function Services() {
               <FlaskConical size={16} aria-hidden="true" />
               <span>Book Lab Tests</span>
             </AppLink>
-            <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
-              <QrCode size={16} aria-hidden="true" />
-              <span>Scan QR</span>
-            </AppLink>
+            {canScanQr && (
+              <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
+                <QrCode size={16} aria-hidden="true" />
+                <span>Delivery QR Desk</span>
+              </AppLink>
+            )}
           </div>
         </div>
 
@@ -54,8 +56,8 @@ export function Services() {
                 </div>
                 <h3 className="service-card__title">{service.title}</h3>
                 <p className="service-card__desc">{service.description}</p>
-                <AppLink to="/products" className="service-card__link">
-                  <span>Explore service</span>
+                <AppLink to={service.href || '/products'} className="service-card__link">
+                  <span>{service.ctaLabel || 'Explore service'}</span>
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </AppLink>
               </article>
