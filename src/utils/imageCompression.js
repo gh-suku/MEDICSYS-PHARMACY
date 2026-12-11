@@ -24,6 +24,13 @@ export const IMAGE_COMPRESSION_PRESETS = {
     initialQuality: 0.88,
     minQuality: 0.62,
   },
+  prescription: {
+    maxDimension: 1800,
+    targetMaxBytes: 750 * 1024, // Keep handwritten Rx text crisp & readable
+    hardMaxBytes: 4.5 * 1024 * 1024,
+    initialQuality: 0.9,
+    minQuality: 0.72,
+  },
 };
 
 const SUPPORTED_RASTER_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);

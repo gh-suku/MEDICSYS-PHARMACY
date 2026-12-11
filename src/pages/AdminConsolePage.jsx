@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Database,
   ExternalLink,
+  FileText,
   FlaskConical,
   FolderPlus,
   ImagePlus,
@@ -17,24 +18,33 @@ import {
   Stethoscope,
   Store,
   Trash2,
+  Truck,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AppLink, useRouter } from '../router/RouterContext';
 import {
   addDoctorSlotsInSupabase,
   addLabSlotsInSupabase,
+  assignDeliveryStaffInSupabase,
   createCategoryInSupabase,
   createDoctorInSupabase,
   createLabTestInSupabase,
   createProductInSupabase,
   deleteCategoryInSupabase,
+  deleteDeliveryStaffInSupabase,
   deleteDoctorInSupabase,
   deleteDoctorSlotInSupabase,
   deleteLabSlotInSupabase,
   deleteLabTestInSupabase,
+  deletePrescriptionInSupabase,
   deleteProductInSupabase,
   fetchAdminOverview,
   logoutAdmin,
+  updateDeliveryStaffInSupabase,
+  updateOrderDeliveryInSupabase,
+  updatePrescriptionInSupabase,
 } from '../services/adminApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
 
@@ -42,9 +52,29 @@ const ADMIN_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, route: '/admin' },
   { id: 'categories', label: 'Categories', icon: FolderPlus, route: '/admin/categories' },
   { id: 'products', label: 'Products & Images', icon: PackagePlus, route: '/admin/products' },
+  { id: 'prescriptions', label: 'Prescriptions (Rx)', icon: FileText, route: '/admin/prescriptions' },
   { id: 'doctors', label: 'Doctors & Slots', icon: Stethoscope, route: '/admin/doctors' },
   { id: 'lab-tests', label: 'Lab Tests & Slots', icon: FlaskConical, route: '/admin/lab-tests' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, route: '/admin/orders' },
+  { id: 'delivery-staff', label: 'Delivery & QR Staff', icon: Truck, route: '/admin/delivery-staff' },
+];
+
+const PRESCRIPTION_STATUSES = [
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'under_review', label: 'Under Review' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'ready', label: 'Ready for Pickup / Dispatch' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'rejected', label: 'Rejected / Clarify' },
+];
+
+const ORDER_STATUS_OPTIONS = [
+  { value: 'placed', label: 'Placed' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'ready_for_pickup', label: 'Ready for Pickup' },
+  { value: 'out_for_delivery', label: 'Out for Delivery' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
 ];
 
 const DOCTOR_SLOT_PRESETS = [
@@ -100,9 +130,11 @@ function toSlug(value) {
 function getTabFromPath(pathname) {
   if (pathname === '/admin/categories') return 'categories';
   if (pathname === '/admin/products') return 'products';
+  if (pathname === '/admin/prescriptions') return 'prescriptions';
   if (pathname === '/admin/doctors') return 'doctors';
   if (pathname === '/admin/lab-tests') return 'lab-tests';
   if (pathname === '/admin/orders') return 'orders';
+  if (pathname === '/admin/delivery-staff') return 'delivery-staff';
   return 'overview';
 }
 
@@ -138,6 +170,22 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [labTests, setLabTests] = useState([]);
   const [labSlots, setLabSlots] = useState([]);
   const [labBookings, setLabBookings] = useState([]);
+  const [prescriptions, setPrescriptions] = useState([]);
+  const [deliveryStaff, setDeliveryStaff] = useState([]);
+  const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [rxEdits, setRxEdits] = useState({});
+  const [previewRx, setPreviewRx] = useState(null);
+  const [savingRxId, setSavingRxId] = useState('');
+
+  // Delivery Staff Form State
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [staffPhone, setStaffPhone] = useState('');
+  const [staffRole, setStaffRole] = useState('delivery_partner');
+  const [staffNotes, setStaffNotes] = useState('');
+  const [savingStaff, setSavingStaff] = useState(false);
+  const [savingOrderId, setSavingOrderId] = useState('');
 
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -248,6 +296,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
       const loadedLabSlots = Array.isArray(res?.labSlots) ? res.labSlots : [];
       const loadedLabBookings = Array.isArray(res?.labBookings) ? res.labBookings : [];
+      const loadedRx = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
+      const loadedStaff = Array.isArray(res?.deliveryStaff) ? res.deliveryStaff : [];
+      const loadedUsers = Array.isArray(res?.registeredUsers) ? res.registeredUsers : [];
       setSupabaseStatus(res?.supabase || null);
       setCategories(loadedCats);
       setProducts(loadedProds);
@@ -258,6 +309,24 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setLabTests(loadedTests);
       setLabSlots(loadedLabSlots);
       setLabBookings(loadedLabBookings);
+      setPrescriptions(loadedRx);
+      setDeliveryStaff(loadedStaff);
+      setRegisteredUsers(loadedUsers);
+      setRxEdits(
+        Object.fromEntries(
+          loadedRx.map((rx) => [
+            rx.id,
+            {
+              status: rx.status || 'submitted',
+              quotedTotalInr:
+                rx.quotedTotalInr !== null && rx.quotedTotalInr !== undefined
+                  ? String(rx.quotedTotalInr)
+                  : '',
+              adminNotes: rx.adminNotes || '',
+            },
+          ])
+        )
+      );
       if (loadedCats.length > 0) {
         setProdCategoryId((prev) =>
           loadedCats.some((c) => c.id === prev) ? prev : loadedCats[0].id
@@ -706,6 +775,140 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const handleSavePrescriptionReview = async (rx) => {
+    const draft = rxEdits[rx.id] || {
+      status: rx.status,
+      quotedTotalInr: rx.quotedTotalInr ?? '',
+      adminNotes: rx.adminNotes || '',
+    };
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingRxId(rx.id);
+    try {
+      const res = await updatePrescriptionInSupabase(rx.id, {
+        status: draft.status,
+        quotedTotalInr: draft.quotedTotalInr === '' ? null : Number(draft.quotedTotalInr),
+        adminNotes: draft.adminNotes,
+      });
+      setPrescriptions((prev) => prev.map((item) => (item.id === rx.id ? res.prescription : item)));
+      setSuccessMsg(`Updated prescription ${rx.referenceNumber} to "${res.prescription.status}".`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingRxId('');
+    }
+  };
+
+  const handleDeletePrescription = async (rx) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deletePrescriptionInSupabase(rx.id);
+      setPrescriptions((prev) => prev.filter((item) => item.id !== rx.id));
+      if (previewRx?.id === rx.id) setPreviewRx(null);
+      setSuccessMsg(`Removed prescription ${rx.referenceNumber}.`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handlePickRegisteredUser = (userId) => {
+    setSelectedUserId(userId);
+    const matched = registeredUsers.find((u) => u.id === userId);
+    if (matched) {
+      setStaffEmail(matched.email || '');
+      setStaffName(matched.fullName || '');
+      setStaffPhone(matched.phone || '');
+    }
+  };
+
+  const handleAssignDeliveryStaff = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingStaff(true);
+    try {
+      const res = await assignDeliveryStaffInSupabase({
+        userId: selectedUserId || undefined,
+        email: staffEmail,
+        fullName: staffName,
+        phone: staffPhone,
+        role: staffRole,
+        notes: staffNotes,
+      });
+      setDeliveryStaff((prev) => {
+        const exists = prev.some((item) => item.id === res.staff.id);
+        return exists
+          ? prev.map((item) => (item.id === res.staff.id ? res.staff : item))
+          : [res.staff, ...prev];
+      });
+      setSuccessMsg(
+        `Assigned Delivery & QR Desk access to ${res.staff.fullName} (${res.staff.email}).`
+      );
+      setSelectedUserId('');
+      setStaffEmail('');
+      setStaffName('');
+      setStaffPhone('');
+      setStaffNotes('');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingStaff(false);
+    }
+  };
+
+  const handleToggleStaffActive = async (staffItem) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const nextActive = !staffItem.isActive;
+      const res = await updateDeliveryStaffInSupabase(staffItem.id, {
+        isActive: nextActive,
+        canScanQr: nextActive,
+      });
+      setDeliveryStaff((prev) => prev.map((item) => (item.id === staffItem.id ? res.staff : item)));
+      setSuccessMsg(
+        `${staffItem.fullName} QR & delivery access ${nextActive ? 'enabled' : 'paused'}.`
+      );
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handleDeleteStaff = async (staffItem) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteDeliveryStaffInSupabase(staffItem.id);
+      setDeliveryStaff((prev) => prev.filter((item) => item.id !== staffItem.id));
+      setSuccessMsg(`Revoked Delivery & QR access for ${staffItem.email}.`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handleOrderDeliveryUpdate = async (order, nextStatus, nextEmail) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingOrderId(order.id);
+    const matchedStaff = deliveryStaff.find(
+      (s) => s.email.toLowerCase() === String(nextEmail || '').toLowerCase()
+    );
+    try {
+      const res = await updateOrderDeliveryInSupabase(order.id, {
+        orderStatus: nextStatus,
+        assignedDeliveryEmail: nextEmail,
+        assignedDeliveryName: matchedStaff?.fullName || '',
+      });
+      setOrders((prev) => prev.map((item) => (item.id === order.id ? res.order : item)));
+      setSuccessMsg(`Updated delivery assignment for order ${order.order_number}.`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingOrderId('');
+    }
+  };
+
   const canWriteSupabase = Boolean(supabaseStatus?.hasWriteAccess && supabaseStatus?.tablesReady);
 
   return (
@@ -885,6 +1088,26 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </strong>
                       <span className="card-pill-tag">Diagnostics</span>
                     </div>
+
+                    <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Prescriptions (Rx)</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview ? '...' : prescriptions.length}
+                      </strong>
+                      <span className="card-pill-tag">
+                        {prescriptions.filter((rx) => rx.status === 'submitted').length} New
+                      </span>
+                    </div>
+
+                    <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Delivery &amp; QR Staff</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview
+                          ? '...'
+                          : deliveryStaff.filter((s) => s.isActive && s.canScanQr).length}
+                      </strong>
+                      <span className="card-pill-tag">Assigned Users</span>
+                    </div>
                   </div>
 
                   <div className="admin-quick-actions">
@@ -909,16 +1132,32 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       className="btn btn--secondary"
                       onClick={() => switchTab(ADMIN_TABS[3])}
                     >
-                      <Stethoscope size={17} aria-hidden="true" />
-                      <span>Manage Doctors &amp; Slots</span>
+                      <FileText size={17} aria-hidden="true" />
+                      <span>Review Prescriptions ({prescriptions.length})</span>
                     </button>
                     <button
                       type="button"
                       className="btn btn--secondary"
                       onClick={() => switchTab(ADMIN_TABS[4])}
                     >
+                      <Stethoscope size={17} aria-hidden="true" />
+                      <span>Manage Doctors &amp; Slots</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS[5])}
+                    >
                       <FlaskConical size={17} aria-hidden="true" />
                       <span>Manage Lab Tests &amp; Slots</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS[7])}
+                    >
+                      <Truck size={17} aria-hidden="true" />
+                      <span>Assign Delivery &amp; QR Staff</span>
                     </button>
                     <AppLink to="/scan-qr" className="btn btn--secondary">
                       <QrCode size={17} aria-hidden="true" />
@@ -2099,13 +2338,189 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                 </div>
               )}
 
+              {activeTab === 'prescriptions' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Customer Prescriptions (Rx)</h2>
+                      <p className="benefit-card__desc">
+                        Inspect uploaded prescription images, verify medicines, quote billing, and
+                        update fulfillment status.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={loadOverview}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+
+                  {!loadingOverview && supabaseStatus && !supabaseStatus.prescriptionsTablesReady && (
+                    <div className="demo-notice">
+                      Prescription storage tables are not initialized yet. Contact your site
+                      administrator to run the latest database setup script.
+                    </div>
+                  )}
+
+                  {prescriptions.length === 0 ? (
+                    <p className="benefit-card__desc">
+                      No customer prescriptions have been uploaded yet.
+                    </p>
+                  ) : (
+                    <div className="admin-item-list">
+                      {prescriptions.map((rx) => {
+                        const draft = rxEdits[rx.id] || {
+                          status: rx.status,
+                          quotedTotalInr: rx.quotedTotalInr ?? '',
+                          adminNotes: rx.adminNotes || '',
+                        };
+                        const imgSrc = `/api/admin/prescriptions/${encodeURIComponent(rx.id)}/image`;
+                        return (
+                          <div key={rx.id} className="card admin-rx-card">
+                            <div className="admin-rx-card__top">
+                              <button
+                                type="button"
+                                className="admin-rx-thumb-btn"
+                                onClick={() => setPreviewRx(rx)}
+                                aria-label={`View full prescription ${rx.referenceNumber}`}
+                              >
+                                <img
+                                  src={imgSrc}
+                                  alt={`Prescription ${rx.referenceNumber}`}
+                                  className="admin-rx-thumb-img"
+                                />
+                              </button>
+
+                              <div className="admin-rx-card__meta">
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">{rx.referenceNumber}</span>
+                                  <span className="card-pill-tag">{rx.status}</span>
+                                  <span className="card-pill-tag">
+                                    {rx.fulfillmentType === 'delivery'
+                                      ? `Satanpur (${rx.distanceKm} km)`
+                                      : 'Store Pickup'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">
+                                  <strong>{rx.patientName}</strong> ({rx.patientPhone})
+                                  {rx.patientEmail ? ` • ${rx.patientEmail}` : ''}
+                                </div>
+                                {rx.addressLine && (
+                                  <div className="benefit-card__desc">Address: {rx.addressLine}</div>
+                                )}
+                                {rx.notes && (
+                                  <div className="benefit-card__desc">
+                                    Customer Notes: {rx.notes}
+                                  </div>
+                                )}
+                                <div className="services-cta-group" style={{ marginTop: '6px' }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn--secondary btn--sm"
+                                    onClick={() => setPreviewRx(rx)}
+                                  >
+                                    <ExternalLink size={14} aria-hidden="true" />
+                                    <span>View Full Prescription</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label={`Delete prescription ${rx.referenceNumber}`}
+                                    onClick={() => handleDeletePrescription(rx)}
+                                  >
+                                    <Trash2 size={16} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="admin-three-col">
+                              <label className="field-group">
+                                <span className="field-label">Review Status</span>
+                                <select
+                                  className="form-input"
+                                  value={draft.status}
+                                  onChange={(e) =>
+                                    setRxEdits((prev) => ({
+                                      ...prev,
+                                      [rx.id]: { ...draft, status: e.target.value },
+                                    }))
+                                  }
+                                >
+                                  {PRESCRIPTION_STATUSES.map((st) => (
+                                    <option key={st.value} value={st.value}>
+                                      {st.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+
+                              <label className="field-group">
+                                <span className="field-label">Quoted Total (₹, Optional)</span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  className="form-input"
+                                  placeholder="e.g. 420.00"
+                                  value={draft.quotedTotalInr}
+                                  onChange={(e) =>
+                                    setRxEdits((prev) => ({
+                                      ...prev,
+                                      [rx.id]: { ...draft, quotedTotalInr: e.target.value },
+                                    }))
+                                  }
+                                />
+                              </label>
+
+                              <label className="field-group">
+                                <span className="field-label">Pharmacist Note</span>
+                                <input
+                                  type="text"
+                                  className="form-input"
+                                  placeholder="Availability, substitutes, or pickup note"
+                                  value={draft.adminNotes}
+                                  onChange={(e) =>
+                                    setRxEdits((prev) => ({
+                                      ...prev,
+                                      [rx.id]: { ...draft, adminNotes: e.target.value },
+                                    }))
+                                  }
+                                />
+                              </label>
+                            </div>
+
+                            <div>
+                              <button
+                                type="button"
+                                className="btn btn--primary btn--sm"
+                                disabled={savingRxId === rx.id}
+                                onClick={() => handleSavePrescriptionReview(rx)}
+                              >
+                                <CheckCircle2 size={15} aria-hidden="true" />
+                                <span>
+                                  {savingRxId === rx.id ? 'Saving...' : 'Save Pharmacist Review'}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeTab === 'orders' && (
                 <div className="auth-form">
                   <div className="auth-row-between">
                     <div>
                       <h2 className="auth-card__title">Recent Storefront Orders</h2>
                       <p className="benefit-card__desc">
-                        Store Pickup &amp; Satanpur Home Delivery orders.
+                        Store Pickup &amp; Satanpur Home Delivery orders. Assign delivery staff and
+                        update delivery status.
                       </p>
                     </div>
                     <button
@@ -2124,57 +2539,337 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                   ) : (
                     <div className="admin-item-list">
                       {orders.map((order) => (
-                        <div key={order.id} className="cart-item-row">
-                          <div>
-                            <div className="admin-item-row__title">
-                              <span className="tip-row-card__title">{order.order_number}</span>
-                              <span className="card-pill-tag">
-                                {order.fulfillment_type === 'pickup'
-                                  ? 'Store Pickup'
-                                  : `Satanpur (${order.distance_km} km)`}
-                              </span>
-                              <span className="card-pill-tag">
-                                {order.payment_method === 'razorpay' ||
-                                order.payment_method === 'upi_razorpay_mock'
-                                  ? 'Razorpay'
-                                  : 'Offline'}
-                              </span>
+                        <div key={order.id} className="card admin-rx-card">
+                          <div className="cart-item-row" style={{ border: 'none', padding: 0, background: 'transparent' }}>
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{order.order_number}</span>
+                                <span className="card-pill-tag">
+                                  {order.fulfillment_type === 'pickup'
+                                    ? 'Store Pickup'
+                                    : `Satanpur (${order.distance_km} km)`}
+                                </span>
+                                <span className="card-pill-tag">
+                                  {order.payment_method === 'razorpay' ||
+                                  order.payment_method === 'upi_razorpay_mock'
+                                    ? 'Razorpay'
+                                    : 'Offline'}
+                                </span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {order.customer_name} ({order.customer_phone}) &bull; Total:{' '}
+                                <strong>₹{order.total_inr}</strong> (Delivery ₹
+                                {order.delivery_fee_inr})
+                                {order.payment_reference ? (
+                                  <>
+                                    {' '}
+                                    &bull; Ref: <code>{order.payment_reference}</code>
+                                  </>
+                                ) : null}
+                              </div>
+                              {order.address_line && (
+                                <div className="tip-row-card__desc">{order.address_line}</div>
+                              )}
+                              {order.assigned_delivery_email && (
+                                <div className="benefit-card__desc">
+                                  Assigned Rider: <strong>{order.assigned_delivery_name || order.assigned_delivery_email}</strong> ({order.assigned_delivery_email})
+                                </div>
+                              )}
                             </div>
-                            <div className="tip-row-card__desc">
-                              {order.customer_name} ({order.customer_phone}) &bull; Total:{' '}
-                              <strong>₹{order.total_inr}</strong> (Delivery ₹
-                              {order.delivery_fee_inr})
-                              {order.payment_reference ? (
-                                <>
-                                  {' '}
-                                  &bull; Ref: <code>{order.payment_reference}</code>
-                                </>
-                              ) : null}
+                            <div className="qty-controls">
+                              <span className="eyebrow-badge">
+                                {order.order_status === 'completed' ? 'done' : order.order_status || order.payment_status}
+                              </span>
+                              {order.fulfillment_type === 'delivery' && (
+                                <AppLink
+                                  to={`/scan-qr?type=order&id=${encodeURIComponent(
+                                    order.order_number
+                                  )}&name=${encodeURIComponent(order.customer_name)}`}
+                                  className="btn btn--secondary btn--sm"
+                                >
+                                  <QrCode size={14} aria-hidden="true" />
+                                  <span>Scan QR</span>
+                                </AppLink>
+                              )}
                             </div>
-                            {order.address_line && (
-                              <div className="tip-row-card__desc">{order.address_line}</div>
-                            )}
                           </div>
-                          <div className="qty-controls">
-                            <span className="eyebrow-badge">
-                              {order.order_status === 'completed' ? 'done' : order.payment_status}
-                            </span>
-                            {order.fulfillment_type === 'delivery' && (
-                              <AppLink
-                                to={`/scan-qr?type=order&id=${encodeURIComponent(
-                                  order.order_number
-                                )}&name=${encodeURIComponent(order.customer_name)}`}
-                                className="btn btn--secondary btn--sm"
-                              >
-                                <QrCode size={14} aria-hidden="true" />
-                                <span>Scan QR</span>
-                              </AppLink>
-                            )}
-                          </div>
+
+                          {order.fulfillment_type === 'delivery' && (
+                            <div className="auth-two-col">
+                              <label className="field-group">
+                                <span className="field-label">Assign Delivery Staff</span>
+                                <select
+                                  className="form-input"
+                                  disabled={savingOrderId === order.id}
+                                  value={order.assigned_delivery_email || ''}
+                                  onChange={(e) =>
+                                    handleOrderDeliveryUpdate(
+                                      order,
+                                      order.order_status || 'placed',
+                                      e.target.value
+                                    )
+                                  }
+                                >
+                                  <option value="">Any Assigned Delivery Staff</option>
+                                  {deliveryStaff
+                                    .filter((s) => s.isActive && s.canScanQr)
+                                    .map((s) => (
+                                      <option key={s.id} value={s.email}>
+                                        {s.fullName} ({s.email})
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+
+                              <label className="field-group">
+                                <span className="field-label">Order Status</span>
+                                <select
+                                  className="form-input"
+                                  disabled={savingOrderId === order.id}
+                                  value={order.order_status || 'placed'}
+                                  onChange={(e) =>
+                                    handleOrderDeliveryUpdate(
+                                      order,
+                                      e.target.value,
+                                      order.assigned_delivery_email || ''
+                                    )
+                                  }
+                                >
+                                  {ORDER_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+
+              {activeTab === 'delivery-staff' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Assign Delivery &amp; QR Scanner Users</h2>
+                      <p className="benefit-card__desc">
+                        Only users assigned here receive the Delivery &amp; QR Desk option in their
+                        interface to scan passes and complete Satanpur deliveries.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Role-Based Access</span>
+                  </div>
+
+                  {!loadingOverview && supabaseStatus && !supabaseStatus.deliveryStaffTablesReady && (
+                    <div className="demo-notice">
+                      Delivery staff table is not initialized yet. Contact your site administrator
+                      to run the latest database setup script.
+                    </div>
+                  )}
+
+                  <form className="auth-form" onSubmit={handleAssignDeliveryStaff}>
+                    {registeredUsers.length > 0 && (
+                      <label className="field-group">
+                        <span className="field-label">
+                          Quick Select Registered User ({registeredUsers.length})
+                        </span>
+                        <select
+                          className="form-input"
+                          value={selectedUserId}
+                          onChange={(e) => handlePickRegisteredUser(e.target.value)}
+                        >
+                          <option value="">Choose a signed-up user (or enter email below)</option>
+                          {registeredUsers.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.fullName} — {u.email} ({u.phone})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">User Email</span>
+                        <input
+                          type="email"
+                          className="form-input"
+                          placeholder="staff@example.com"
+                          value={staffEmail}
+                          onChange={(e) => setStaffEmail(e.target.value)}
+                          required
+                        />
+                      </label>
+
+                      <label className="field-group">
+                        <span className="field-label">Full Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Delivery Partner Name"
+                          value={staffName}
+                          onChange={(e) => setStaffName(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Phone (Optional)</span>
+                        <input
+                          type="tel"
+                          className="form-input"
+                          placeholder="+91 98XXXXXXXX"
+                          value={staffPhone}
+                          onChange={(e) => setStaffPhone(e.target.value)}
+                        />
+                      </label>
+
+                      <label className="field-group">
+                        <span className="field-label">Assigned Role</span>
+                        <select
+                          className="form-input"
+                          value={staffRole}
+                          onChange={(e) => setStaffRole(e.target.value)}
+                        >
+                          <option value="delivery_partner">Delivery Partner</option>
+                          <option value="clinic_staff">Clinic / Lab Staff</option>
+                          <option value="manager">Store Manager</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Assignment Notes (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Satanpur East Ward morning route"
+                        value={staffNotes}
+                        onChange={(e) => setStaffNotes(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button type="submit" className="btn btn--primary" disabled={savingStaff}>
+                        <UserCheck size={17} aria-hidden="true" />
+                        <span>
+                          {savingStaff ? 'Assigning Access...' : 'Assign Delivery & QR Access'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Assigned Delivery &amp; QR Users ({deliveryStaff.length})
+                    </h3>
+                    {deliveryStaff.length === 0 ? (
+                      <p className="benefit-card__desc">
+                        No users assigned yet. Assign a registered user above so they see the QR
+                        Desk in their UI.
+                      </p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {deliveryStaff.map((staff) => (
+                          <div key={staff.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">
+                                  {staff.fullName || staff.email}
+                                </span>
+                                <span className="card-pill-tag">{staff.role}</span>
+                                <span
+                                  className={
+                                    staff.isActive && staff.canScanQr
+                                      ? 'eyebrow-badge'
+                                      : 'admin-badge-dummy'
+                                  }
+                                >
+                                  {staff.isActive && staff.canScanQr ? 'QR Enabled' : 'Paused'}
+                                </span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {staff.email}
+                                {staff.phone ? ` • ${staff.phone}` : ''}
+                                {staff.notes ? ` • ${staff.notes}` : ''}
+                              </div>
+                            </div>
+                            <div className="qty-controls">
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                onClick={() => handleToggleStaffActive(staff)}
+                              >
+                                {staff.isActive ? 'Pause' : 'Enable'}
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label={`Remove ${staff.email}`}
+                                onClick={() => handleDeleteStaff(staff)}
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {previewRx && (
+                <div
+                  className="overlay-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Prescription ${previewRx.referenceNumber}`}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setPreviewRx(null);
+                  }}
+                >
+                  <div className="modal-panel">
+                    <div className="modal-header">
+                      <h3 className="modal-title">
+                        {previewRx.referenceNumber} &mdash; {previewRx.patientName}
+                      </h3>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Close prescription preview"
+                        onClick={() => setPreviewRx(null)}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <img
+                      src={`/api/admin/prescriptions/${encodeURIComponent(previewRx.id)}/image`}
+                      alt={`Full prescription ${previewRx.referenceNumber}`}
+                      className="admin-rx-full-img"
+                    />
+                    <div className="cart-summary-box">
+                      <div className="tip-row-card__desc">
+                        Phone: <strong>{previewRx.patientPhone}</strong> &bull; Mode:{' '}
+                        <strong>
+                          {previewRx.fulfillmentType === 'delivery'
+                            ? `Satanpur Delivery (${previewRx.distanceKm} km)`
+                            : 'Store Pickup'}
+                        </strong>
+                      </div>
+                      {previewRx.addressLine && (
+                        <div className="benefit-card__desc">{previewRx.addressLine}</div>
+                      )}
+                      {previewRx.notes && (
+                        <div className="benefit-card__desc">Notes: {previewRx.notes}</div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

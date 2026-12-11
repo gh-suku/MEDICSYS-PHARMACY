@@ -29,22 +29,27 @@ import {
 } from '../lib/http.js';
 import {
   deleteImageFromSupabaseBucket,
+  fetchObjectFromSupabaseBucket,
+  isMissingColumnError,
   isMissingRelationError,
   resolveSupabaseConfig,
   serializeCategoryRow,
+  serializeDeliveryStaffRow,
   serializeDoctorBookingRow,
   serializeDoctorRow,
   serializeDoctorSlotRow,
   serializeLabBookingRow,
   serializeLabSlotRow,
   serializeLabTestRow,
+  serializePrescriptionRow,
   serializeProductRow,
   SUPABASE_CATALOG_BUCKET,
+  SUPABASE_PRESCRIPTIONS_BUCKET,
   supabaseRestRequest,
   uploadImageToSupabaseBucket,
 } from '../lib/supabase.js';
 import { verifyTurnstileToken } from '../lib/turnstile.js';
-import { isValidEmail, normalizeEmail } from '../lib/validation.js';
+import { isValidEmail, normalizeEmail, normalizeFullName, normalizePhone } from '../lib/validation.js';
 
 const ADMIN_MAX_FAILED_ATTEMPTS = 5;
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000;
@@ -332,7 +337,7 @@ async function handleAdminLogout(request, db, env) {
   return adminJsonResponse({ ok: true }, 200, { 'Set-Cookie': clearCookie });
 }
 
-async function handleAdminOverview(env, session) {
+async function handleAdminOverview(env, session, db) {
   const cfg = resolveSupabaseConfig(env);
   let categories = [];
   let products = [];
@@ -343,9 +348,37 @@ async function handleAdminOverview(env, session) {
   let labTests = [];
   let labSlots = [];
   let labBookings = [];
+  let prescriptions = [];
+  let deliveryStaff = [];
+  let registeredUsers = [];
   let tablesReady = false;
   let servicesTablesReady = false;
+  let prescriptionsTablesReady = false;
+  let deliveryStaffTablesReady = false;
   let supabaseError = '';
+
+  if (db) {
+    try {
+      const userRes = await db
+        .prepare(
+          `SELECT id, full_name, email, phone, email_verified, created_at
+           FROM users
+           ORDER BY created_at DESC
+           LIMIT 200`
+        )
+        .all();
+      registeredUsers = (Array.isArray(userRes?.results) ? userRes.results : []).map((u) => ({
+        id: u.id,
+        fullName: u.full_name,
+        email: u.email,
+        phone: u.phone,
+        emailVerified: Boolean(u.email_verified),
+        createdAt: u.created_at,
+      }));
+    } catch {
+      registeredUsers = [];
+    }
+  }
 
   if (cfg.hasReadAccess) {
     try {
@@ -374,11 +407,18 @@ async function handleAdminOverview(env, session) {
           const orderRows = await supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.secretKey,
-            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=50',
+            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=50',
           });
           orders = Array.isArray(orderRows) ? orderRows : [];
         } catch (orderErr) {
-          if (!isMissingRelationError(orderErr)) {
+          if (isMissingColumnError(orderErr)) {
+            const fallbackOrderRows = await supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.secretKey,
+              path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,created_at&order=created_at.desc&limit=50',
+            }).catch(() => []);
+            orders = Array.isArray(fallbackOrderRows) ? fallbackOrderRows : [];
+          } else if (!isMissingRelationError(orderErr)) {
             supabaseError = orderErr.message;
           }
         }
@@ -444,6 +484,32 @@ async function handleAdminOverview(env, session) {
       } catch {
         servicesTablesReady = false;
       }
+
+      if (cfg.hasWriteAccess) {
+        try {
+          const rxRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: 'prescriptions?select=id,reference_number,user_id,patient_name,patient_phone,patient_email,fulfillment_type,village_name,address_line,distance_km,notes,image_bucket,image_path,status,quoted_total_inr,admin_notes,reviewed_by,reviewed_at,created_at,updated_at&order=created_at.desc&limit=100',
+          });
+          prescriptionsTablesReady = true;
+          prescriptions = (Array.isArray(rxRows) ? rxRows : []).map(serializePrescriptionRow);
+        } catch {
+          prescriptionsTablesReady = false;
+        }
+
+        try {
+          const staffRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: 'delivery_staff?select=id,user_id,email,full_name,phone,role,can_scan_qr,is_active,assigned_by,notes,created_at,updated_at&order=created_at.desc&limit=100',
+          });
+          deliveryStaffTablesReady = true;
+          deliveryStaff = (Array.isArray(staffRows) ? staffRows : []).map(serializeDeliveryStaffRow);
+        } catch {
+          deliveryStaffTablesReady = false;
+        }
+      }
     } catch (err) {
       tablesReady = !isMissingRelationError(err);
       supabaseError = err.message;
@@ -464,6 +530,8 @@ async function handleAdminOverview(env, session) {
       hasWriteAccess: cfg.hasWriteAccess,
       tablesReady,
       servicesTablesReady,
+      prescriptionsTablesReady,
+      deliveryStaffTablesReady,
       bucketName: SUPABASE_CATALOG_BUCKET,
       error: supabaseError,
     },
@@ -476,6 +544,9 @@ async function handleAdminOverview(env, session) {
     labTests,
     labSlots,
     labBookings,
+    prescriptions,
+    deliveryStaff,
+    registeredUsers,
     security: {
       turnstileProtected: Boolean(env?.TURNSTILE_SECRET_KEY),
       isolatedAdminSession: true,
@@ -1383,7 +1454,7 @@ export async function handleAdminApiRequest(request, env) {
   }
 
   if (pathname === '/api/admin/overview' && method === 'GET') {
-    return handleAdminOverview(env, session);
+    return handleAdminOverview(env, session, db);
   }
 
   if (pathname === '/api/admin/categories' && method === 'POST') {
@@ -1440,7 +1511,400 @@ export async function handleAdminApiRequest(request, env) {
     return handleAdminDeleteLabTest(testId, env);
   }
 
+  if (pathname.startsWith('/api/admin/prescriptions/') && pathname.endsWith('/image') && method === 'GET') {
+    const prescriptionId = pathname.slice('/api/admin/prescriptions/'.length, -'/image'.length);
+    return handleAdminGetPrescriptionImage(prescriptionId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/prescriptions/') && method === 'PATCH') {
+    const prescriptionId = pathname.slice('/api/admin/prescriptions/'.length);
+    return handleAdminUpdatePrescription(prescriptionId, request, env, session);
+  }
+
+  if (pathname.startsWith('/api/admin/prescriptions/') && method === 'DELETE') {
+    const prescriptionId = pathname.slice('/api/admin/prescriptions/'.length);
+    return handleAdminDeletePrescription(prescriptionId, env);
+  }
+
+  if (pathname === '/api/admin/delivery-staff' && method === 'POST') {
+    return handleAdminAssignDeliveryStaff(request, db, env, session);
+  }
+
+  if (pathname.startsWith('/api/admin/delivery-staff/') && method === 'PATCH') {
+    const staffId = pathname.slice('/api/admin/delivery-staff/'.length);
+    return handleAdminUpdateDeliveryStaff(staffId, request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/delivery-staff/') && method === 'DELETE') {
+    const staffId = pathname.slice('/api/admin/delivery-staff/'.length);
+    return handleAdminDeleteDeliveryStaff(staffId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/orders/') && pathname.endsWith('/delivery') && method === 'PATCH') {
+    const orderId = pathname.slice('/api/admin/orders/'.length, -'/delivery'.length);
+    return handleAdminUpdateOrderDelivery(orderId, request, env);
+  }
+
   return adminErrorResponse('Admin API endpoint not found.', 404);
+}
+
+async function handleAdminGetPrescriptionImage(prescriptionId, env) {
+  if (!UUID_REGEX.test(prescriptionId)) {
+    return adminErrorResponse('Invalid prescription ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `prescriptions?id=eq.${encodeURIComponent(prescriptionId)}&select=id,image_bucket,image_path&limit=1`,
+  }).catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return adminErrorResponse('Prescription not found.', 404);
+  }
+
+  try {
+    const obj = await fetchObjectFromSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      bucket: row.image_bucket || SUPABASE_PRESCRIPTIONS_BUCKET,
+      objectPath: row.image_path,
+    });
+    const headers = new Headers({
+      'Content-Type': obj.contentType,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    applyAdminSecurityHeaders(headers);
+    return new Response(obj.body, { status: 200, headers });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to load prescription image.', err.status || 502);
+  }
+}
+
+async function handleAdminUpdatePrescription(prescriptionId, request, env, session) {
+  if (!UUID_REGEX.test(prescriptionId)) {
+    return adminErrorResponse('Invalid prescription ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const allowedStatuses = new Set(['submitted', 'under_review', 'approved', 'ready', 'completed', 'rejected']);
+  const nextStatus = typeof parsed.data.status === 'string' ? parsed.data.status.trim() : '';
+  if (!allowedStatuses.has(nextStatus)) {
+    return adminErrorResponse('Please select a valid prescription status.', 400);
+  }
+
+  let quotedTotal = null;
+  if (
+    parsed.data.quotedTotalInr !== undefined &&
+    parsed.data.quotedTotalInr !== null &&
+    String(parsed.data.quotedTotalInr).trim() !== ''
+  ) {
+    const num = Number(parsed.data.quotedTotalInr);
+    if (!Number.isFinite(num) || num < 0) {
+      return adminErrorResponse('Quoted amount must be 0 or greater.', 400);
+    }
+    quotedTotal = Number(num.toFixed(2));
+  }
+
+  const adminNotes =
+    typeof parsed.data.adminNotes === 'string' ? parsed.data.adminNotes.trim().slice(0, 500) : '';
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `prescriptions?id=eq.${encodeURIComponent(prescriptionId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        status: nextStatus,
+        admin_notes: adminNotes,
+        quoted_total_inr: quotedTotal,
+        reviewed_by: session.admin.email,
+        reviewed_at: new Date().toISOString(),
+      },
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Prescription not found.', 404);
+    return adminJsonResponse({ ok: true, prescription: serializePrescriptionRow(row) });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to update prescription.', err.status || 502);
+  }
+}
+
+async function handleAdminDeletePrescription(prescriptionId, env) {
+  if (!UUID_REGEX.test(prescriptionId)) {
+    return adminErrorResponse('Invalid prescription ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `prescriptions?id=eq.${encodeURIComponent(prescriptionId)}&select=id,image_bucket,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(rows) ? rows[0] : null;
+  if (!existing) return adminErrorResponse('Prescription not found.', 404);
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `prescriptions?id=eq.${encodeURIComponent(prescriptionId)}`,
+      method: 'DELETE',
+    });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to delete prescription.', err.status || 502);
+  }
+
+  if (existing.image_path) {
+    await deleteImageFromSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      bucket: existing.image_bucket || SUPABASE_PRESCRIPTIONS_BUCKET,
+      objectPath: existing.image_path,
+    });
+  }
+  return adminJsonResponse({ ok: true, deletedId: prescriptionId });
+}
+
+async function handleAdminAssignDeliveryStaff(request, db, env, session) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const requestedUserId = typeof parsed.data.userId === 'string' ? parsed.data.userId.trim() : '';
+  let d1User = null;
+  if (db && requestedUserId) {
+    d1User = await db
+      .prepare('SELECT id, full_name, email, phone FROM users WHERE id = ? LIMIT 1')
+      .bind(requestedUserId)
+      .first()
+      .catch(() => null);
+  }
+
+  const cleanEmail = normalizeEmail(d1User?.email || parsed.data.email || '');
+  if (!isValidEmail(cleanEmail)) {
+    return adminErrorResponse('Please enter a valid user email address.', 400);
+  }
+
+  if (db && !d1User) {
+    d1User = await db
+      .prepare('SELECT id, full_name, email, phone FROM users WHERE email = ? LIMIT 1')
+      .bind(cleanEmail)
+      .first()
+      .catch(() => null);
+  }
+
+  const fullName =
+    normalizeFullName(parsed.data.fullName || d1User?.full_name || '').slice(0, 100) || cleanEmail.split('@')[0];
+  const phone = normalizePhone(parsed.data.phone || d1User?.phone || '') || '';
+  const role =
+    parsed.data.role === 'clinic_staff' || parsed.data.role === 'manager'
+      ? parsed.data.role
+      : 'delivery_partner';
+  const notes = typeof parsed.data.notes === 'string' ? parsed.data.notes.trim().slice(0, 240) : '';
+
+  try {
+    const existingRows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `delivery_staff?email=eq.${encodeURIComponent(cleanEmail)}&limit=1`,
+    }).catch(() => []);
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+
+    const payload = {
+      user_id: d1User?.id || existing?.user_id || '',
+      email: cleanEmail,
+      full_name: fullName,
+      phone,
+      role,
+      can_scan_qr: true,
+      is_active: true,
+      assigned_by: session.admin.email,
+      notes,
+    };
+
+    let saved;
+    if (existing?.id) {
+      const updated = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `delivery_staff?id=eq.${encodeURIComponent(existing.id)}`,
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: payload,
+      });
+      saved = Array.isArray(updated) ? updated[0] : updated;
+    } else {
+      const inserted = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: 'delivery_staff',
+        method: 'POST',
+        prefer: 'return=representation',
+        body: payload,
+      });
+      saved = Array.isArray(inserted) ? inserted[0] : inserted;
+    }
+
+    return adminJsonResponse({ ok: true, staff: serializeDeliveryStaffRow(saved) }, existing ? 200 : 201);
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return adminErrorResponse(
+        'Delivery staff database table is not initialized yet. Run the latest SQL migration first.',
+        503
+      );
+    }
+    return adminErrorResponse(err.message || 'Unable to assign delivery staff.', err.status || 502);
+  }
+}
+
+async function handleAdminUpdateDeliveryStaff(staffId, request, env) {
+  if (!UUID_REGEX.test(staffId)) {
+    return adminErrorResponse('Invalid staff assignment ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const patch = {};
+  if (parsed.data.isActive !== undefined) patch.is_active = parseBooleanInput(parsed.data.isActive, true);
+  if (parsed.data.canScanQr !== undefined) patch.can_scan_qr = parseBooleanInput(parsed.data.canScanQr, true);
+  if (
+    parsed.data.role === 'delivery_partner' ||
+    parsed.data.role === 'clinic_staff' ||
+    parsed.data.role === 'manager'
+  ) {
+    patch.role = parsed.data.role;
+  }
+  if (typeof parsed.data.notes === 'string') {
+    patch.notes = parsed.data.notes.trim().slice(0, 240);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `delivery_staff?id=eq.${encodeURIComponent(staffId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Delivery staff record not found.', 404);
+    return adminJsonResponse({ ok: true, staff: serializeDeliveryStaffRow(row) });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to update delivery staff.', err.status || 502);
+  }
+}
+
+async function handleAdminDeleteDeliveryStaff(staffId, env) {
+  if (!UUID_REGEX.test(staffId)) {
+    return adminErrorResponse('Invalid staff assignment ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `delivery_staff?id=eq.${encodeURIComponent(staffId)}`,
+      method: 'DELETE',
+    });
+    return adminJsonResponse({ ok: true, deletedId: staffId });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to remove delivery staff assignment.', err.status || 502);
+  }
+}
+
+async function handleAdminUpdateOrderDelivery(orderId, request, env) {
+  if (!UUID_REGEX.test(orderId)) {
+    return adminErrorResponse('Invalid order ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const allowedStatuses = new Set([
+    'placed',
+    'confirmed',
+    'ready_for_pickup',
+    'out_for_delivery',
+    'completed',
+    'cancelled',
+  ]);
+  const patch = {};
+  if (typeof parsed.data.orderStatus === 'string' && allowedStatuses.has(parsed.data.orderStatus)) {
+    patch.order_status = parsed.data.orderStatus;
+  }
+  if (parsed.data.assignedDeliveryEmail !== undefined) {
+    const cleanEmail = parsed.data.assignedDeliveryEmail
+      ? normalizeEmail(parsed.data.assignedDeliveryEmail)
+      : '';
+    if (cleanEmail && !isValidEmail(cleanEmail)) {
+      return adminErrorResponse('Invalid delivery assignee email.', 400);
+    }
+    patch.assigned_delivery_email = cleanEmail;
+    patch.assigned_delivery_name =
+      typeof parsed.data.assignedDeliveryName === 'string'
+        ? parsed.data.assignedDeliveryName.trim().slice(0, 100)
+        : '';
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return adminErrorResponse('No valid delivery updates provided.', 400);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `orders?id=eq.${encodeURIComponent(orderId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Order not found.', 404);
+    return adminJsonResponse({ ok: true, order: row });
+  } catch (err) {
+    if (isMissingColumnError(err) && patch.order_status) {
+      const updated = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `orders?id=eq.${encodeURIComponent(orderId)}`,
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: { order_status: patch.order_status },
+      });
+      const row = Array.isArray(updated) ? updated[0] : updated;
+      if (!row) return adminErrorResponse('Order not found.', 404);
+      return adminJsonResponse({ ok: true, order: row });
+    }
+    return adminErrorResponse(err.message || 'Unable to update order delivery.', err.status || 502);
+  }
 }
 
 /**

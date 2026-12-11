@@ -53,17 +53,32 @@ async function seedAdmin(db) {
     .run();
 }
 
-async function callWorker(env, path, { method = 'GET', body, cookie = '' } = {}) {
+async function seedUser(db, { email = 'rider@example.com', phone = '+919876500001', fullName = 'Delivery Rider' } = {}) {
+  const id = crypto.randomUUID();
+  const hash = await hashPassword('RiderStrongPass!99');
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO users (id, full_name, email, phone, password_hash, email_verified, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+    )
+    .bind(id, fullName, email, phone, hash, now, now)
+    .run();
+  return id;
+}
+
+async function callWorker(env, path, { method = 'GET', body, formData, cookie = '' } = {}) {
   const headers = new Headers();
   if (body !== undefined) headers.set('Content-Type', 'application/json');
   if (cookie) headers.set('Cookie', cookie);
   const req = new Request(`https://medicsyspharmacy.in${path}`, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: formData || (body !== undefined ? JSON.stringify(body) : undefined),
   });
   const res = await worker.fetch(req, env);
-  const data = await res.json();
+  const contentType = res.headers.get('Content-Type') || '';
+  const data = contentType.includes('application/json') ? await res.json() : await res.arrayBuffer();
   return { response: res, data, setCookie: res.headers.get('Set-Cookie') };
 }
 
@@ -165,6 +180,9 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
   const labTests = [];
   const labSlots = [];
   const labBookings = [];
+  const prescriptions = [];
+  const deliveryStaff = [];
+  const storageObjects = new Map();
   const orders = [
     {
       id: '90000000-0000-4000-8000-000000000001',
@@ -206,7 +224,7 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     const method = String(init.method || 'GET').toUpperCase();
 
     if (target.includes('turnstile')) {
-      return new Response(JSON.stringify({ success: true, action: 'admin_login' }), { status: 200 });
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
     }
     if (target === 'https://api.mailjet.com/v3.1/send') {
       sentEmails.push(JSON.parse(init.body));
@@ -352,7 +370,10 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     if (target.includes('/rest/v1/orders')) {
       if (method === 'GET') {
         const numMatch = target.match(/order_number=eq\.([^&]+)/);
-        const rows = numMatch ? orders.filter((o) => o.order_number === decodeURIComponent(numMatch[1])) : orders;
+        let rows = numMatch ? orders.filter((o) => o.order_number === decodeURIComponent(numMatch[1])) : orders;
+        if (target.includes('fulfillment_type=eq.delivery')) {
+          rows = rows.filter((o) => o.fulfillment_type === 'delivery');
+        }
         return new Response(JSON.stringify(rows), { status: 200 });
       }
       if (method === 'PATCH') {
@@ -368,6 +389,92 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     }
     if (target.includes('/rest/v1/categories') || target.includes('/rest/v1/products')) {
       return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/')) {
+      const marker = '/storage/v1/object/';
+      const pathPart = target.split(marker)[1];
+      if (method === 'POST') {
+        const bytes = init.body;
+        storageObjects.set(pathPart, { bytes, contentType: new Headers(init.headers || {}).get('Content-Type') || 'image/png' });
+        return new Response(JSON.stringify({ Key: pathPart }), { status: 200 });
+      }
+      if (method === 'GET') {
+        const stored = storageObjects.get(pathPart);
+        if (!stored) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
+        return new Response(stored.bytes, { status: 200, headers: { 'Content-Type': stored.contentType } });
+      }
+      if (method === 'DELETE') {
+        storageObjects.delete(pathPart);
+        return new Response(JSON.stringify({ message: 'deleted' }), { status: 200 });
+      }
+    }
+    if (target.includes('/rest/v1/prescriptions')) {
+      if (method === 'GET') {
+        const idMatch = target.match(/id=eq\.([^&]+)/);
+        const rows = idMatch ? prescriptions.filter((p) => p.id === decodeURIComponent(idMatch[1])) : prescriptions;
+        return new Response(JSON.stringify(rows), { status: 200 });
+      }
+      if (method === 'POST') {
+        const b = JSON.parse(init.body);
+        const row = {
+          id: `77777777-7777-4777-8777-${String(prescriptions.length + 1).padStart(12, '0')}`,
+          ...b,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        prescriptions.push(row);
+        return new Response(JSON.stringify([row]), { status: 201 });
+      }
+      if (method === 'PATCH') {
+        const idMatch = target.match(/id=eq\.([^&]+)/);
+        const b = JSON.parse(init.body);
+        const found = prescriptions.find((p) => p.id === decodeURIComponent(idMatch[1]));
+        if (found) Object.assign(found, b);
+        return new Response(JSON.stringify(found ? [found] : []), { status: 200 });
+      }
+      if (method === 'DELETE') {
+        const idMatch = target.match(/id=eq\.([^&]+)/);
+        const idx = prescriptions.findIndex((p) => p.id === decodeURIComponent(idMatch[1]));
+        if (idx >= 0) prescriptions.splice(idx, 1);
+        return new Response(null, { status: 204 });
+      }
+    }
+    if (target.includes('/rest/v1/delivery_staff')) {
+      if (method === 'GET') {
+        const emailMatch = target.match(/email=eq\.([^&]+)/);
+        let rows = deliveryStaff;
+        if (emailMatch) {
+          const email = decodeURIComponent(emailMatch[1]).toLowerCase();
+          rows = rows.filter((s) => s.email.toLowerCase() === email);
+          if (target.includes('is_active=eq.true')) rows = rows.filter((s) => s.is_active);
+          if (target.includes('can_scan_qr=eq.true')) rows = rows.filter((s) => s.can_scan_qr);
+        }
+        return new Response(JSON.stringify(rows), { status: 200 });
+      }
+      if (method === 'POST') {
+        const b = JSON.parse(init.body);
+        const row = {
+          id: `88888888-8888-4888-8888-${String(deliveryStaff.length + 1).padStart(12, '0')}`,
+          ...b,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        deliveryStaff.push(row);
+        return new Response(JSON.stringify([row]), { status: 201 });
+      }
+      if (method === 'PATCH') {
+        const idMatch = target.match(/id=eq\.([^&]+)/);
+        const b = JSON.parse(init.body);
+        const found = deliveryStaff.find((s) => s.id === decodeURIComponent(idMatch[1]));
+        if (found) Object.assign(found, b);
+        return new Response(JSON.stringify(found ? [found] : []), { status: 200 });
+      }
+      if (method === 'DELETE') {
+        const idMatch = target.match(/id=eq\.([^&]+)/);
+        const idx = deliveryStaff.findIndex((s) => s.id === decodeURIComponent(idMatch[1]));
+        if (idx >= 0) deliveryStaff.splice(idx, 1);
+        return new Response(null, { status: 204 });
+      }
     }
 
     throw new Error(`Unexpected fetch: ${method} ${target}`);
@@ -553,29 +660,76 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     });
     assert.equal(labDoubleBook.response.status, 409);
 
-    // 6. QR Verification Flow: Delivery Order, Doctor Consultation, Lab Test
+    // 6. Role-Gated QR Verification Flow: unauthenticated 401, unassigned user 403, assigned rider & admin succeed
+    const unauthQr = await callWorker(env, '/api/qr/lookup', {
+      method: 'POST',
+      body: { refNumber: 'MED-20261209-DEL001', name: 'Sita Devi' },
+    });
+    assert.equal(unauthQr.response.status, 401);
+
+    const riderId = await seedUser(db, {
+      email: 'rider@example.com',
+      phone: '+919876500001',
+      fullName: 'Raju Rider',
+    });
+    const riderLogin = await callWorker(env, '/api/auth/login/password', {
+      method: 'POST',
+      body: { identifier: 'rider@example.com', password: 'RiderStrongPass!99', turnstileToken: 'ok' },
+    });
+    assert.equal(riderLogin.response.status, 200);
+    assert.equal(riderLogin.data.user.canScanQr, false);
+    const riderCookie = (riderLogin.setCookie || '').split(';')[0];
+
+    const forbiddenDeliveries = await callWorker(env, '/api/qr/deliveries', { cookie: riderCookie });
+    assert.equal(forbiddenDeliveries.response.status, 403);
+
+    // Admin assigns the user in Supabase `delivery_staff`
+    const assignRider = await callWorker(env, '/api/admin/delivery-staff', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { userId: riderId, role: 'delivery_partner', notes: 'Satanpur morning route' },
+    });
+    assert.equal(assignRider.response.status, 201);
+    assert.equal(assignRider.data.staff.email, 'rider@example.com');
+    const staffAssignmentId = assignRider.data.staff.id;
+
+    // Now /api/auth/me exposes canScanQr: true and rider can view deliveries & verify QR!
+    const riderMe = await callWorker(env, '/api/auth/me', { cookie: riderCookie });
+    assert.equal(riderMe.data.user.canScanQr, true);
+
+    const riderDeliveries = await callWorker(env, '/api/qr/deliveries', { cookie: riderCookie });
+    assert.equal(riderDeliveries.response.status, 200);
+    assert.equal(riderDeliveries.data.deliveries.length, 1);
+    assert.equal(riderDeliveries.data.deliveries[0].orderNumber, 'MED-20261209-DEL001');
+
     const wrongNameQr = await callWorker(env, '/api/qr/lookup', {
       method: 'POST',
+      cookie: riderCookie,
       body: { refNumber: 'MED-20261209-DEL001', name: 'Wrong Person' },
     });
     assert.equal(wrongNameQr.response.status, 404);
 
     const pickupQrRejected = await callWorker(env, '/api/qr/lookup', {
       method: 'POST',
+      cookie: riderCookie,
       body: { refNumber: 'MED-20261209-PCK001', name: 'Sita Devi' },
     });
     assert.equal(pickupQrRejected.response.status, 400);
 
     const completeOrderQr = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
+      cookie: riderCookie,
       body: { type: 'order', refNumber: 'MED-20261209-DEL001', name: 'sita devi' },
     });
     assert.equal(completeOrderQr.response.status, 200);
     assert.equal(completeOrderQr.data.record.isDone, true);
     assert.equal(completeOrderQr.data.record.status, 'completed');
+    assert.equal(completeOrderQr.data.record.verifiedBy, 'rider@example.com');
 
+    // Admin can also complete Doctor & Lab Test QR passes
     const completeDocQr = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
+      cookie: adminCookie,
       body: {
         type: 'doctor',
         refNumber: bookDoc1.data.booking.bookingNumber,
@@ -588,6 +742,7 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
 
     const completeLabQr = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
+      cookie: adminCookie,
       body: {
         type: 'lab_test',
         refNumber: bookLab.data.booking.bookingNumber,
@@ -601,6 +756,7 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     // Idempotent second scan reports alreadyCompleted: true
     const secondLabScan = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
+      cookie: adminCookie,
       body: {
         type: 'lab_test',
         refNumber: bookLab.data.booking.bookingNumber,
@@ -609,6 +765,74 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
     });
     assert.equal(secondLabScan.response.status, 200);
     assert.equal(secondLabScan.data.alreadyCompleted, true);
+
+    // Revoking rider QR access immediately blocks them again
+    const pauseRider = await callWorker(env, `/api/admin/delivery-staff/${staffAssignmentId}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { isActive: false, canScanQr: false },
+    });
+    assert.equal(pauseRider.response.status, 200);
+    const blockedAfterPause = await callWorker(env, '/api/qr/deliveries', { cookie: riderCookie });
+    assert.equal(blockedAfterPause.response.status, 403);
+
+    // 7. Prescription Medicines Upload -> Supabase Storage -> Admin Review -> User Tracking -> Delete
+    const rxForm = new FormData();
+    rxForm.append('patientName', 'Sita Devi');
+    rxForm.append('patientPhone', '9876543211');
+    rxForm.append('patientEmail', 'rider@example.com');
+    rxForm.append('fulfillmentType', 'delivery');
+    rxForm.append('villageName', 'Satanpur');
+    rxForm.append('addressLine', 'Ward 2, Satanpur');
+    rxForm.append('distanceKm', '2');
+    rxForm.append('notes', 'Need 10 days strip');
+    rxForm.append(
+      'prescriptionImage',
+      new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'rx.png', { type: 'image/png' })
+    );
+
+    const submitRx = await callWorker(env, '/api/prescriptions', {
+      method: 'POST',
+      cookie: riderCookie,
+      formData: rxForm,
+    });
+    assert.equal(submitRx.response.status, 201);
+    assert.ok(submitRx.data.prescription.referenceNumber.startsWith('RX-'));
+    const rxId = submitRx.data.prescription.id;
+    assert.equal(storageObjects.size, 1);
+
+    // Admin sees prescription & registeredUsers in overview, views image, updates quote/status
+    const adminOverview = await callWorker(env, '/api/admin/overview', { cookie: adminCookie });
+    assert.equal(adminOverview.response.status, 200);
+    assert.equal(adminOverview.data.prescriptions.length, 1);
+    assert.equal(adminOverview.data.registeredUsers.length, 1);
+
+    const adminRxImg = await callWorker(env, `/api/admin/prescriptions/${rxId}/image`, { cookie: adminCookie });
+    assert.equal(adminRxImg.response.status, 200);
+    assert.equal(adminRxImg.response.headers.get('Content-Type'), 'image/png');
+
+    const reviewRx = await callWorker(env, `/api/admin/prescriptions/${rxId}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { status: 'approved', quotedTotalInr: 450, adminNotes: 'Ready for Satanpur dispatch' },
+    });
+    assert.equal(reviewRx.response.status, 200);
+    assert.equal(reviewRx.data.prescription.status, 'approved');
+    assert.equal(reviewRx.data.prescription.quotedTotalInr, 450);
+
+    // Submitting customer views their prescriptions & image safely
+    const myRx = await callWorker(env, '/api/prescriptions/my', { cookie: riderCookie });
+    assert.equal(myRx.response.status, 200);
+    assert.equal(myRx.data.prescriptions.length, 1);
+    assert.equal(myRx.data.prescriptions[0].status, 'approved');
+
+    // Admin deletes prescription and cleans up storage object
+    const delRx = await callWorker(env, `/api/admin/prescriptions/${rxId}`, {
+      method: 'DELETE',
+      cookie: adminCookie,
+    });
+    assert.equal(delRx.response.status, 200);
+    assert.equal(storageObjects.size, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }

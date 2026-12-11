@@ -7,6 +7,8 @@ import {
   FileText,
   LogOut,
   MapPin,
+  Pill,
+  QrCode,
   Settings,
   ShieldCheck,
   User,
@@ -14,6 +16,7 @@ import {
 import { companyInfo } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { logoutUser, updateAccountProfile } from '../services/authApi';
+import { fetchMyPrescriptions } from '../services/servicesApi';
 
 const ACCOUNT_TABS = [
   { id: 'profile', label: 'Profile Details', icon: User },
@@ -52,10 +55,33 @@ export function AccountSettingsPage({
   const [savedNotice, setSavedNotice] = useState('');
   const [errorNotice, setErrorNotice] = useState('');
   const [profile, setProfile] = useState(() => buildProfileState(initialUser));
+  const [myPrescriptions, setMyPrescriptions] = useState([]);
+  const [loadingRx, setLoadingRx] = useState(false);
 
   useEffect(() => {
     setProfile(buildProfileState(initialUser));
   }, [initialUser]);
+
+  useEffect(() => {
+    if (!initialUser || activeTab !== 'records') return;
+    let active = true;
+    setLoadingRx(true);
+    fetchMyPrescriptions()
+      .then((res) => {
+        if (!active) return;
+        setMyPrescriptions(Array.isArray(res?.prescriptions) ? res.prescriptions : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setMyPrescriptions([]);
+      })
+      .finally(() => {
+        if (active) setLoadingRx(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialUser, activeTab]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -146,6 +172,12 @@ export function AccountSettingsPage({
             </nav>
 
             <div className="account-sidebar__links">
+              {initialUser?.canScanQr && (
+                <AppLink to="/scan-qr" className="btn btn--accent btn--sm">
+                  <QrCode size={15} aria-hidden="true" />
+                  <span>Delivery &amp; QR Desk</span>
+                </AppLink>
+              )}
               {initialUser ? (
                 <button
                   type="button"
@@ -374,23 +406,68 @@ export function AccountSettingsPage({
 
             {activeTab === 'records' && (
               <div className="auth-form">
-                <h2 className="auth-card__title">Orders &amp; Prescriptions</h2>
-                <div className="cart-item-row">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
-                    <span className="icon-circle">
-                      <ShieldCheck size={20} />
-                    </span>
-                    <div>
-                      <div className="tip-row-card__title">No Active Orders Yet</div>
-                      <div className="tip-row-card__desc">
-                        Your verified pharmacy orders and uploaded prescriptions will appear here.
-                      </div>
-                    </div>
-                  </div>
-                  <AppLink to="/#products" className="btn btn--secondary btn--sm">
-                    Browse Catalog
+                <div className="auth-row-between">
+                  <h2 className="auth-card__title">Prescriptions &amp; Orders</h2>
+                  <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
+                    <Pill size={15} aria-hidden="true" />
+                    <span>Upload Prescription</span>
                   </AppLink>
                 </div>
+
+                {loadingRx ? (
+                  <p className="benefit-card__desc">Loading your submitted prescriptions...</p>
+                ) : myPrescriptions.length === 0 ? (
+                  <div className="cart-item-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
+                      <span className="icon-circle">
+                        <ShieldCheck size={20} />
+                      </span>
+                      <div>
+                        <div className="tip-row-card__title">No Uploaded Prescriptions Yet</div>
+                        <div className="tip-row-card__desc">
+                          Upload your doctor&apos;s prescription photo to track pharmacist review and delivery here.
+                        </div>
+                      </div>
+                    </div>
+                    <AppLink to="/#products" className="btn btn--secondary btn--sm">
+                      Browse Catalog
+                    </AppLink>
+                  </div>
+                ) : (
+                  <div className="admin-item-list">
+                    {myPrescriptions.map((rx) => (
+                      <div key={rx.id} className="cart-item-row">
+                        <div className="admin-row-with-thumb">
+                          <img
+                            src={`/api/prescriptions/${encodeURIComponent(rx.id)}/image`}
+                            alt={`Prescription ${rx.referenceNumber}`}
+                            className="admin-item-thumb"
+                          />
+                          <div>
+                            <div className="admin-item-row__title">
+                              <span className="tip-row-card__title">{rx.referenceNumber}</span>
+                              <span className="card-pill-tag">{rx.status}</span>
+                            </div>
+                            <div className="tip-row-card__desc">
+                              {rx.fulfillmentType === 'delivery'
+                                ? `Satanpur Delivery (${rx.distanceKm} km)`
+                                : 'Store Pickup'}{' '}
+                              {rx.quotedTotalInr !== null && rx.quotedTotalInr !== undefined
+                                ? `• Quoted: ₹${Number(rx.quotedTotalInr).toFixed(2)}`
+                                : ''}
+                            </div>
+                            {rx.adminNotes && (
+                              <div className="benefit-card__desc">
+                                Pharmacist Note: {rx.adminNotes}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <p className="benefit-card__desc">
                   Need help? Contact {companyInfo.supportHours} at{' '}
                   <strong>{companyInfo.supportEmail}</strong>.

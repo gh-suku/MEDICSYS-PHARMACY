@@ -13,6 +13,14 @@ Medicsys Pharmacy provides product category browsing, pharmacy services informat
 
 ## Key Pages
 - [Home](https://medicsyspharmacy.in/): Storefront overview, pharmacy services, featured product categories, wellness tips, trust pillars, and FAQs.
+- [Prescription Medicines Upload](https://medicsyspharmacy.in/prescription-medicines): Upload a prescription photo for pharmacist review and Store Pickup or Satanpur Home Delivery.
+- [Doctor Consultancy](https://medicsyspharmacy.in/doctor-consultancy): Book specialist doctor slots in-clinic or online.
+- [Lab Tests](https://medicsyspharmacy.in/lab-tests): Book diagnostic lab tests with walk-in or home sample collection.
+- [OTC Health Guidelines](https://medicsyspharmacy.in/otc-health-products): Safe over-the-counter dosing rules and doctor escalation signs.
+- [Wellness & Nutrition Guidelines](https://medicsyspharmacy.in/wellness-nutrition): Vitamin timing, absorption tips, and lab test guidance.
+- [Baby Care Guidelines](https://medicsyspharmacy.in/baby-care-products): Infant & toddler hygiene and pediatric safety rules.
+- [Personal Care Guidelines](https://medicsyspharmacy.in/personal-care): Skin barrier, patch-test, and daily hygiene guidance.
+- [Health Devices Guidelines](https://medicsyspharmacy.in/health-devices): Home BP monitor, glucometer, oximeter, and thermometer usage guides.
 - [Login](https://medicsyspharmacy.in/login): Account sign-in interface (frontend preview).
 - [Sign Up](https://medicsyspharmacy.in/signup): New customer registration interface (frontend preview).
 - [User Profile & Account Settings](https://medicsyspharmacy.in/account): Profile details, address book, notification preferences, and cookie consent controls.

@@ -7,11 +7,16 @@
  * - `GET  /api/lab-tests`
  * - `POST /api/lab-tests/razorpay/order`
  * - `POST /api/lab-tests/book`
+ * - `POST /api/prescriptions`
+ * - `GET  /api/prescriptions/my`
+ * - `GET  /api/prescriptions/:id/image`
+ * - `GET  /api/qr/deliveries`
  * - `POST /api/qr/lookup`
  * - `POST /api/qr/complete`
  */
 
 import { DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import { ensureSchema, resolveDatabase } from '../lib/db.js';
 import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
 import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
 import {
@@ -29,16 +34,25 @@ import {
   verifyRazorpayPaymentSignature,
 } from '../lib/razorpay.js';
 import {
+  deleteImageFromSupabaseBucket,
+  fetchObjectFromSupabaseBucket,
   isMissingColumnError,
   isMissingRelationError,
+  resolveDeliveryStaffAccess,
   resolveSupabaseConfig,
   serializeDoctorRow,
   serializeDoctorSlotRow,
   serializeLabSlotRow,
   serializeLabTestRow,
+  serializePrescriptionRow,
+  SUPABASE_CATALOG_BUCKET,
+  SUPABASE_PRESCRIPTIONS_BUCKET,
   supabaseRestRequest,
+  uploadImageToSupabaseBucket,
 } from '../lib/supabase.js';
 import { isValidEmail, normalizeEmail, normalizeFullName, normalizePhone } from '../lib/validation.js';
+import { getActiveAdminSession } from './admin.js';
+import { getActiveSession } from './auth.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1358,7 +1372,381 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
   };
 }
 
+async function requireQrScannerAuthorization(request, env) {
+  const dbResolved = resolveDatabase(env);
+  if (!dbResolved.ok) {
+    return { ok: false, response: dbResolved.response };
+  }
+  const db = dbResolved.db;
+  await ensureSchema(db);
+
+  const adminLookup = await getActiveAdminSession(request, db, env);
+  if (adminLookup.session) {
+    return {
+      ok: true,
+      actor: {
+        type: 'admin',
+        email: adminLookup.session.admin.email,
+        fullName: adminLookup.session.admin.full_name || 'Medicsys Admin',
+        role: 'admin',
+      },
+    };
+  }
+
+  const userSession = await getActiveSession(request, db, env);
+  if (!userSession) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'Sign in with an Admin-assigned delivery account to use QR Verification & Delivery.',
+        401
+      ),
+    };
+  }
+
+  const access = await resolveDeliveryStaffAccess(userSession.user.email, env);
+  if (!access.canScanQr) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'Access denied. Only Admin-assigned delivery staff can access the QR Verification & Delivery Desk.',
+        403
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    actor: {
+      type: 'delivery_staff',
+      email: userSession.user.email,
+      fullName: userSession.user.full_name || userSession.user.email,
+      role: access.deliveryRole || 'delivery_partner',
+    },
+  };
+}
+
+async function resolveOptionalUserSession(request, env) {
+  const dbResolved = resolveDatabase(env);
+  if (!dbResolved.ok) return null;
+  try {
+    await ensureSchema(dbResolved.db);
+    return await getActiveSession(request, dbResolved.db, env);
+  } catch {
+    return null;
+  }
+}
+
+async function handleCreatePrescription(request, env) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const contentType = String(request.headers.get('Content-Type') || '').toLowerCase();
+  if (!contentType.includes('multipart/form-data')) {
+    return errorResponse('Please upload a prescription image using the prescription form.', 400);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return errorResponse('Unable to read uploaded prescription form.', 400);
+  }
+
+  const fields = {};
+  let imageFile = null;
+  for (const [key, val] of form.entries()) {
+    if (val && typeof val === 'object' && typeof val.arrayBuffer === 'function') {
+      if (key === 'prescriptionImage' || key === 'imageFile' || key === 'image') {
+        imageFile = val;
+      }
+    } else {
+      fields[key] = typeof val === 'string' ? val : String(val);
+    }
+  }
+
+  const patient = validatePatientDetails(fields);
+  if (!patient.ok) return patient.response;
+
+  const fulfillmentType = fields.fulfillmentType === 'delivery' ? 'delivery' : 'pickup';
+  let validatedVillage = DELIVERY_CONFIG.allowedVillage;
+  let validatedAddress = `Store Counter Pickup — ${DELIVERY_CONFIG.storeAddress}`;
+  let validatedDistanceKm = 0;
+
+  if (fulfillmentType === 'delivery') {
+    const cleanVillage = normalizeFullName(fields.villageName || DELIVERY_CONFIG.allowedVillage);
+    if (cleanVillage.toLowerCase() !== DELIVERY_CONFIG.allowedVillage.toLowerCase()) {
+      return errorResponse(
+        `Home delivery is available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose Store Pickup for other locations.`,
+        400
+      );
+    }
+    const cleanAddress = typeof fields.addressLine === 'string' ? fields.addressLine.trim().slice(0, 220) : '';
+    if (cleanAddress.length < 5) {
+      return errorResponse('Please enter your complete house / street address in Satanpur.', 400);
+    }
+    const rawDist = fields.distanceKm !== undefined && fields.distanceKm !== '' ? Number(fields.distanceKm) : 1;
+    if (!Number.isFinite(rawDist) || rawDist <= 0 || rawDist > DELIVERY_CONFIG.maxDistanceKm) {
+      return errorResponse(
+        `Delivery distance must be between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km in Satanpur.`,
+        400
+      );
+    }
+    validatedAddress = cleanAddress;
+    validatedDistanceKm = Math.round(rawDist * 100) / 100;
+  }
+
+  if (!imageFile || imageFile.size <= 0) {
+    return errorResponse('Please attach a clear photo or scan of your prescription.', 400);
+  }
+
+  const referenceNumber = generateBookingNumber('RX');
+  const session = await resolveOptionalUserSession(request, env);
+  const userId = session?.user?.id || '';
+  const cleanNotes = typeof fields.notes === 'string' ? fields.notes.trim().slice(0, 500) : '';
+
+  let uploaded;
+  try {
+    try {
+      uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_PRESCRIPTIONS_BUCKET,
+        folder: 'prescriptions',
+        slugHint: referenceNumber,
+        file: imageFile,
+      });
+    } catch (bucketErr) {
+      const msg = String(bucketErr?.message || '').toLowerCase();
+      if (bucketErr?.status === 404 || msg.includes('bucket') || msg.includes('not found')) {
+        uploaded = await uploadImageToSupabaseBucket({
+          url: cfg.url,
+          secretKey: cfg.secretKey,
+          bucket: SUPABASE_CATALOG_BUCKET,
+          folder: 'prescriptions',
+          slugHint: referenceNumber,
+          file: imageFile,
+        });
+      } else {
+        throw bucketErr;
+      }
+    }
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to upload prescription image.', err.status || 502);
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'prescriptions',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        reference_number: referenceNumber,
+        user_id: userId,
+        patient_name: patient.cleanName,
+        patient_phone: patient.cleanPhone,
+        patient_email: patient.cleanEmail,
+        fulfillment_type: fulfillmentType,
+        village_name: validatedVillage,
+        address_line: validatedAddress,
+        distance_km: validatedDistanceKm,
+        notes: cleanNotes,
+        image_bucket: uploaded.bucket,
+        image_path: uploaded.objectPath,
+        image_url: uploaded.bucket === SUPABASE_CATALOG_BUCKET ? uploaded.publicUrl : '',
+        status: 'submitted',
+      },
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    return jsonResponse(
+      {
+        ok: true,
+        prescription: serializePrescriptionRow(row),
+      },
+      201
+    );
+  } catch (err) {
+    await deleteImageFromSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      bucket: uploaded.bucket,
+      objectPath: uploaded.objectPath,
+    });
+    if (isMissingRelationError(err)) {
+      return errorResponse(
+        'Prescription storage tables are not initialized yet. Please contact the store administrator.',
+        503
+      );
+    }
+    return errorResponse(err.message || 'Unable to submit prescription.', 502);
+  }
+}
+
+async function handleGetMyPrescriptions(request, env) {
+  const dbResolved = resolveDatabase(env);
+  if (!dbResolved.ok) return dbResolved.response;
+  await ensureSchema(dbResolved.db);
+
+  const session = await getActiveSession(request, dbResolved.db, env);
+  if (!session) {
+    return errorResponse('Please sign in to view your submitted prescriptions.', 401);
+  }
+
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasWriteAccess) {
+    return jsonResponse({ ok: true, tablesReady: false, prescriptions: [] });
+  }
+
+  try {
+    const cleanEmail = String(session.user.email || '').trim().toLowerCase();
+    const filter = cleanEmail
+      ? `or=(user_id.eq.${encodeURIComponent(session.user.id)},patient_email.eq.${encodeURIComponent(cleanEmail)})`
+      : `user_id=eq.${encodeURIComponent(session.user.id)}`;
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `prescriptions?${filter}&order=created_at.desc&limit=50`,
+    });
+    return jsonResponse({
+      ok: true,
+      tablesReady: true,
+      prescriptions: (Array.isArray(rows) ? rows : []).map(serializePrescriptionRow),
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return jsonResponse({ ok: true, tablesReady: false, prescriptions: [] });
+    }
+    return errorResponse(err.message || 'Unable to fetch your prescriptions.', 502);
+  }
+}
+
+async function handleGetMyPrescriptionImage(request, prescriptionId, env) {
+  if (!UUID_REGEX.test(prescriptionId)) {
+    return errorResponse('Invalid prescription ID.', 400);
+  }
+  const dbResolved = resolveDatabase(env);
+  if (!dbResolved.ok) return dbResolved.response;
+  await ensureSchema(dbResolved.db);
+
+  const session = await getActiveSession(request, dbResolved.db, env);
+  if (!session) {
+    return errorResponse('Please sign in to view your prescription image.', 401);
+  }
+
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `prescriptions?id=eq.${encodeURIComponent(prescriptionId)}&select=id,user_id,patient_email,image_bucket,image_path&limit=1`,
+  }).catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return errorResponse('Prescription not found.', 404);
+  }
+
+  const ownsById = row.user_id && row.user_id === session.user.id;
+  const ownsByEmail =
+    row.patient_email &&
+    row.patient_email.toLowerCase() === String(session.user.email || '').toLowerCase();
+  if (!ownsById && !ownsByEmail) {
+    return errorResponse('You are not authorized to view this prescription.', 403);
+  }
+
+  try {
+    const obj = await fetchObjectFromSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      bucket: row.image_bucket || SUPABASE_PRESCRIPTIONS_BUCKET,
+      objectPath: row.image_path,
+    });
+    return new Response(obj.body, {
+      status: 200,
+      headers: {
+        'Content-Type': obj.contentType,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  } catch (err) {
+    return errorResponse(err.message || 'Unable to load prescription image.', err.status || 502);
+  }
+}
+
+async function handleQrDeliveries(request, env) {
+  const authCheck = await requireQrScannerAuthorization(request, env);
+  if (!authCheck.ok) return authCheck.response;
+
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  let orderRows = [];
+  try {
+    orderRows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
+    });
+  } catch (err) {
+    if (isMissingColumnError(err)) {
+      orderRows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,created_at&order=created_at.desc&limit=60',
+      }).catch(() => []);
+    } else if (!isMissingRelationError(err)) {
+      return errorResponse(err.message || 'Unable to load delivery orders.', 502);
+    }
+  }
+
+  const actorEmailLower = String(authCheck.actor.email || '').toLowerCase();
+  const isStaff = authCheck.actor.type === 'delivery_staff';
+  const deliveries = (Array.isArray(orderRows) ? orderRows : [])
+    .filter((row) => {
+      if (!isStaff) return true;
+      const assigned = String(row.assigned_delivery_email || '').trim().toLowerCase();
+      return !assigned || assigned === actorEmailLower;
+    })
+    .map((row) => ({
+      id: row.id,
+      orderNumber: row.order_number,
+      customerName: row.customer_name,
+      customerPhone: row.customer_phone,
+      paymentMethod: row.payment_method,
+      paymentStatus: row.payment_status,
+      villageName: row.village_name || 'Satanpur',
+      addressLine: row.address_line || '',
+      landmark: row.landmark || '',
+      distanceKm: Number(row.distance_km ?? 0),
+      totalInr: Number(row.total_inr ?? 0),
+      orderStatus: row.order_status || 'placed',
+      assignedDeliveryEmail: row.assigned_delivery_email || '',
+      assignedDeliveryName: row.assigned_delivery_name || '',
+      assignedToMe: Boolean(
+        actorEmailLower && String(row.assigned_delivery_email || '').toLowerCase() === actorEmailLower
+      ),
+      deliveryVerifiedAt: row.delivery_verified_at || null,
+      deliveryVerifiedBy: row.delivery_verified_by || '',
+      createdAt: row.created_at,
+    }));
+
+  return jsonResponse({
+    ok: true,
+    actor: authCheck.actor,
+    deliveries,
+  });
+}
+
 async function handleQrLookup(request, env) {
+  const authCheck = await requireQrScannerAuthorization(request, env);
+  if (!authCheck.ok) return authCheck.response;
+
   const parsed = await parseJsonBody(request, 16 * 1024);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -1374,11 +1762,15 @@ async function handleQrLookup(request, env) {
 
   return jsonResponse({
     ok: true,
+    actor: authCheck.actor,
     record: resolved.record,
   });
 }
 
 async function handleQrComplete(request, env) {
+  const authCheck = await requireQrScannerAuthorization(request, env);
+  if (!authCheck.ok) return authCheck.response;
+
   const parsed = await parseJsonBody(request, 16 * 1024);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -1402,6 +1794,7 @@ async function handleQrComplete(request, env) {
   }
 
   const nowIso = new Date().toISOString();
+  const actorEmail = authCheck.actor.email || '';
 
   if (kind === 'order') {
     try {
@@ -1413,6 +1806,50 @@ async function handleQrComplete(request, env) {
         body: {
           order_status: 'completed',
           delivery_verified_at: nowIso,
+          delivery_verified_by: actorEmail,
+        },
+      });
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        try {
+          await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+            method: 'PATCH',
+            body: {
+              order_status: 'completed',
+              delivery_verified_at: nowIso,
+            },
+          });
+        } catch (err2) {
+          if (isMissingColumnError(err2)) {
+            await supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.secretKey,
+              path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+              method: 'PATCH',
+              body: { order_status: 'completed' },
+            });
+          } else {
+            return errorResponse(err2.message || 'Unable to mark order delivery as done.', 502);
+          }
+        }
+      } else {
+        return errorResponse(err.message || 'Unable to mark order delivery as done.', 502);
+      }
+    }
+  } else if (kind === 'doctor') {
+    try {
+      await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
+        method: 'PATCH',
+        body: {
+          booking_status: 'completed',
+          verified_at: nowIso,
+          verified_by: actorEmail,
         },
       });
     } catch (err) {
@@ -1420,36 +1857,46 @@ async function handleQrComplete(request, env) {
         await supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.secretKey,
-          path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+          path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
           method: 'PATCH',
-          body: { order_status: 'completed' },
+          body: {
+            booking_status: 'completed',
+            verified_at: nowIso,
+          },
         });
       } else {
-        return errorResponse(err.message || 'Unable to mark order delivery as done.', 502);
+        return errorResponse(err.message || 'Unable to mark consultation as completed.', 502);
       }
     }
-  } else if (kind === 'doctor') {
-    await supabaseRestRequest({
-      url: cfg.url,
-      apiKey: cfg.secretKey,
-      path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
-      method: 'PATCH',
-      body: {
-        booking_status: 'completed',
-        verified_at: nowIso,
-      },
-    });
   } else {
-    await supabaseRestRequest({
-      url: cfg.url,
-      apiKey: cfg.secretKey,
-      path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
-      method: 'PATCH',
-      body: {
-        booking_status: 'completed',
-        verified_at: nowIso,
-      },
-    });
+    try {
+      await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
+        method: 'PATCH',
+        body: {
+          booking_status: 'completed',
+          verified_at: nowIso,
+          verified_by: actorEmail,
+        },
+      });
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
+          method: 'PATCH',
+          body: {
+            booking_status: 'completed',
+            verified_at: nowIso,
+          },
+        });
+      } else {
+        return errorResponse(err.message || 'Unable to mark lab test as completed.', 502);
+      }
+    }
   }
 
   return jsonResponse({
@@ -1460,12 +1907,13 @@ async function handleQrComplete(request, env) {
       status: 'completed',
       isDone: true,
       verifiedAt: nowIso,
+      verifiedBy: actorEmail,
     },
   });
 }
 
 /**
- * Dispatch Doctor Consultancy, Lab Tests, and QR Verification API routes.
+ * Dispatch Doctor Consultancy, Lab Tests, Prescriptions, and QR Verification API routes.
  */
 export async function handleServicesAndQrApi(request, env) {
   const url = new URL(request.url);
@@ -1492,6 +1940,20 @@ export async function handleServicesAndQrApi(request, env) {
     return handleBookLabTest(request, env);
   }
 
+  if (pathname === '/api/prescriptions' && method === 'POST') {
+    return handleCreatePrescription(request, env);
+  }
+  if (pathname === '/api/prescriptions/my' && method === 'GET') {
+    return handleGetMyPrescriptions(request, env);
+  }
+  if (pathname.startsWith('/api/prescriptions/') && pathname.endsWith('/image') && method === 'GET') {
+    const prescriptionId = pathname.slice('/api/prescriptions/'.length, -'/image'.length);
+    return handleGetMyPrescriptionImage(request, prescriptionId, env);
+  }
+
+  if (pathname === '/api/qr/deliveries' && method === 'GET') {
+    return handleQrDeliveries(request, env);
+  }
   if (pathname === '/api/qr/lookup' && method === 'POST') {
     return handleQrLookup(request, env);
   }

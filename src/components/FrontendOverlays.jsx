@@ -83,7 +83,7 @@ export function SearchModal({
       id: s.id,
       title: s.title,
       subtitle: s.description,
-      href: '/#services',
+      href: s.href || '/#services',
     }));
 
     const tips = healthTipsList.map((t) => ({

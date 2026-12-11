@@ -30,6 +30,7 @@ import {
   SHORT_SESSION_TTL_SECONDS,
 } from '../lib/http.js';
 import { sendOtpEmail } from '../lib/mailjet.js';
+import { resolveDeliveryStaffAccess } from '../lib/supabase.js';
 import { verifyTurnstileToken } from '../lib/turnstile.js';
 import {
   isValidEmail,
@@ -50,7 +51,7 @@ const OTP_MAX_ATTEMPTS = 5;
 const DUMMY_PASSWORD_HASH =
   'pbkdf2_sha256$100000$000102030405060708090a0b0c0d0e0f$101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f';
 
-async function getActiveSession(request, db, env) {
+export async function getActiveSession(request, db, env) {
   const cookies = parseCookies(request);
   const rawToken = cookies[SESSION_COOKIE_NAME];
   if (!rawToken) return null;
@@ -109,10 +110,11 @@ async function createSessionResponse({
     .run();
 
   const cookie = buildSessionCookie(rawToken, { request, rememberMe });
+  const deliveryAccess = await resolveDeliveryStaffAccess(userRow.email, env);
   return jsonResponse(
     {
       ok: true,
-      user: serializeUser(userRow),
+      user: serializeUser(userRow, deliveryAccess),
       ...extra,
     },
     status,
@@ -785,9 +787,11 @@ async function handleUpdateAccountProfile(request, db, env) {
     .bind(session.user.id)
     .first();
 
+  const deliveryAccess = await resolveDeliveryStaffAccess(updated.email, env);
+
   return jsonResponse({
     ok: true,
-    user: serializeUser(updated),
+    user: serializeUser(updated, deliveryAccess),
   });
 }
 
@@ -835,10 +839,11 @@ export async function handleApiRequest(request, env) {
     if (!session) {
       return jsonResponse({ ok: true, authenticated: false, user: null });
     }
+    const deliveryAccess = await resolveDeliveryStaffAccess(session.user.email, env);
     return jsonResponse({
       ok: true,
       authenticated: true,
-      user: serializeUser(session.user),
+      user: serializeUser(session.user, deliveryAccess),
     });
   }
 

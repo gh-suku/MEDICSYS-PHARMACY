@@ -22,11 +22,14 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { DoctorConsultancyPage } from './pages/DoctorConsultancyPage';
 import { LabTestsPage } from './pages/LabTestsPage';
+import { PrescriptionMedicinesPage } from './pages/PrescriptionMedicinesPage';
+import { ServiceGuidePage } from './pages/ServiceGuidePage';
 import { ScanQrPage } from './pages/ScanQrPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { ErrorPage } from './pages/ErrorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { POLICY_PAGES } from './data/policiesData';
+import { SERVICE_GUIDES } from './data/serviceGuidesData';
 import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
@@ -52,13 +55,21 @@ function AppShell() {
       '/products': 'All Pharmacy Products — Medicsys Pharmacy',
       '/doctor-consultancy': 'Doctor Consultancy — Medicsys Pharmacy',
       '/lab-tests': 'Lab Tests & Diagnostics — Medicsys Pharmacy',
-      '/scan-qr': 'Scan QR Verification — Medicsys Pharmacy',
+      '/prescription-medicines': 'Upload Prescription Medicines — Medicsys Pharmacy',
+      '/otc-health-products': 'OTC Health Products & Guidelines — Medicsys Pharmacy',
+      '/wellness-nutrition': 'Wellness & Nutrition Guidelines — Medicsys Pharmacy',
+      '/baby-care-products': 'Baby Care Products & Guidelines — Medicsys Pharmacy',
+      '/personal-care': 'Personal Care & Hygiene Guidelines — Medicsys Pharmacy',
+      '/health-devices': 'Health Devices Usage Guidelines — Medicsys Pharmacy',
+      '/scan-qr': 'Delivery & QR Verification Desk — Medicsys Pharmacy',
       '/admin': 'Admin Console — Medicsys Pharmacy',
       '/admin/categories': 'Categories (Admin) — Medicsys Pharmacy',
       '/admin/products': 'Products (Admin) — Medicsys Pharmacy',
+      '/admin/prescriptions': 'Prescriptions (Admin) — Medicsys Pharmacy',
       '/admin/doctors': 'Doctors & Schedules (Admin) — Medicsys Pharmacy',
       '/admin/lab-tests': 'Lab Tests & Slots (Admin) — Medicsys Pharmacy',
       '/admin/orders': 'Orders (Admin) — Medicsys Pharmacy',
+      '/admin/delivery-staff': 'Delivery & QR Staff (Admin) — Medicsys Pharmacy',
       '/admin/login': 'Admin Sign In — Medicsys Pharmacy',
       '/privacy-policy': 'Privacy Policy — Medicsys Pharmacy',
       '/terms-and-conditions': 'Terms & Conditions — Medicsys Pharmacy',
@@ -226,6 +237,7 @@ function AppShell() {
           categories={catalogCategories}
           products={catalogProducts}
           cartItems={cartItems}
+          canScanQr={Boolean(currentUser?.canScanQr)}
           onAddToCart={handleAddToCart}
           onUpdateQty={handleUpdateQty}
           onOpenContact={() => setInfoModal({ mode: 'contact' })}
@@ -287,8 +299,24 @@ function AppShell() {
       return <LabTestsPage currentUser={currentUser} />;
     }
 
+    if (pathname === '/prescription-medicines') {
+      return <PrescriptionMedicinesPage currentUser={currentUser} />;
+    }
+
+    if (SERVICE_GUIDES[pathname]) {
+      return (
+        <ServiceGuidePage
+          routePath={pathname}
+          products={catalogProducts}
+          cartItems={cartItems}
+          onAddToCart={handleAddToCart}
+          onUpdateQty={handleUpdateQty}
+        />
+      );
+    }
+
     if (pathname === '/scan-qr') {
-      return <ScanQrPage />;
+      return <ScanQrPage currentUser={currentUser} />;
     }
 
     if (pathname === '/login') {
