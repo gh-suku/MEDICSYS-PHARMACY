@@ -13,6 +13,7 @@ export function Header({
   cartCount,
   currentUser,
   categories = [],
+  minimal = false,
   onOpenSearch,
   onOpenCart,
   onSelectCategory,
@@ -96,6 +97,21 @@ export function Header({
   const profileFullName = currentUser?.fullName?.trim() || 'Account';
   const profileFirstName = profileFullName.split(/\s+/)[0] || 'Account';
   const isAccountRoute = pathname === '/account' || pathname === '/profile';
+
+  if (minimal) {
+    return (
+      <header
+        ref={headerRef}
+        className={`site-header ${scrolled ? 'site-header--scrolled' : ''}`}
+      >
+        <div className="container">
+          <div className="header-bar header-bar--minimal">
+            <BrandLogo variant="light" />
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header
