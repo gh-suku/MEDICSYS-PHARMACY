@@ -46,7 +46,7 @@ function AppShell() {
 
   useEffect(() => {
     const titles = {
-      '/': 'Medicsys Pharmacy — Pharmacy SEO & Search Visibility Audit',
+      '/': 'Medicsys Pharmacy — Healthy Life. Happier You.',
       '/login': 'Sign In — Medicsys Pharmacy',
       '/signup': 'Sign Up — Medicsys Pharmacy',
       '/account': 'Account Settings — Medicsys Pharmacy',
@@ -232,7 +232,20 @@ function AppShell() {
 
   const renderPage = () => {
     if (pathname === '/') {
-      return <Home />;
+      return (
+        <Home
+          categories={catalogCategories}
+          products={catalogProducts}
+          cartItems={cartItems}
+          canScanQr={Boolean(currentUser?.canScanQr)}
+          onAddToCart={handleAddToCart}
+          onUpdateQty={handleUpdateQty}
+          onOpenContact={() => setInfoModal({ mode: 'contact' })}
+          onSelectCategory={handleOpenCategory}
+          onShowAllProducts={() => navigate('/products')}
+          onSelectTip={(id) => setSelectedTipId(id)}
+        />
+      );
     }
 
     if (pathname === '/products' || pathname.startsWith('/category/')) {
@@ -418,7 +431,6 @@ function AppShell() {
         cartCount={totalCartCount}
         currentUser={currentUser}
         categories={catalogCategories}
-        minimal={pathname === '/' || Boolean(POLICY_PAGES[pathname])}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenCart={() => setCartOpen(true)}
         onSelectCategory={handleOpenCategory}
