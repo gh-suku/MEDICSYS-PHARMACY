@@ -54,8 +54,8 @@ export function Footer({ onOpenCookiePrefs }) {
             <BrandLogo variant="light" />
             <p className="footer-tagline">{companyInfo.tagline}</p>
             <p className="footer-desc">
-              Pharmacy SEO visibility audits, local search optimization insights, and
-              ₹20 mock audit reports helping pharmacies across India rank better.
+              Quality medicines, trusted guidance, and everyday wellness essentials for
+              families across India.
             </p>
 
             <ul className="footer-meta-list" aria-label="Address, Support, and Grievance Officer">

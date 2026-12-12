@@ -240,25 +240,32 @@ export const faqItems = [
 
 export const footerColumns = [
   {
-    title: 'Pharmacy SEO Audit',
+    title: 'Shop & Bookings',
     links: [
-      { label: 'Run SEO Audit', href: '/#seo-audit' },
-      { label: 'Audit Checklist & Scope', href: '/#audit-scope' },
-      { label: '₹20 Razorpay Report (Mock)', href: '/#seo-audit' },
-      { label: 'Local Store Visibility', href: '/#audit-scope' },
+      { label: 'Medicines & Categories', href: '/products' },
+      { label: 'Upload Prescription (Rx)', href: '/prescription-medicines' },
+      { label: 'Doctor Consultancy', href: '/doctor-consultancy' },
+      { label: 'Lab Tests', href: '/lab-tests' },
+      { label: 'OTC Health Guidelines', href: '/otc-health-products' },
+      { label: 'Wellness & Nutrition', href: '/wellness-nutrition' },
+      { label: 'Baby Care Guidelines', href: '/baby-care-products' },
+      { label: 'Login', href: '/login' },
+      { label: 'Sign Up', href: '/signup' },
+      { label: 'Profile & Account Settings', href: '/account' },
     ],
   },
   {
-    title: 'SEO Visibility Focus',
+    title: 'Company & Help',
     links: [
-      { label: 'Google Maps & Local NAP', href: '/#audit-scope' },
-      { label: 'Pharmacy & Medicine Schema', href: '/#audit-scope' },
-      { label: 'Title Tags & Meta Health', href: '/#audit-scope' },
-      { label: 'Mobile Speed & Indexing', href: '/#audit-scope' },
+      { label: 'About Us', href: '/#why-choose-us' },
+      { label: 'Our Services', href: '/#services' },
+      { label: 'Health Tips', href: '/#health-tips' },
+      { label: 'FAQs', href: '/#faq' },
+      { label: 'System Error Page', href: '/error' },
     ],
   },
   {
-    title: 'Policies & Refunds',
+    title: 'Policies & Consent',
     links: [
       { label: 'Privacy Policy', href: '/privacy-policy' },
       { label: 'Terms & Conditions', href: '/terms-and-conditions' },
