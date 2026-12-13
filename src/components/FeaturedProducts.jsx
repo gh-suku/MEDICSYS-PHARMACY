@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, FolderPlus } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, RefreshCw, ShoppingBag } from 'lucide-react';
 import {
   DESKTOP_INITIAL_CATEGORY_COUNT,
   MOBILE_INITIAL_CATEGORY_COUNT,
@@ -8,11 +8,15 @@ import { AppLink } from '../router/RouterContext';
 
 /**
  * Section 4 — Featured Products & Categories
- * Displays ONLY Admin-added categories from the live pharmacy catalog.
+ * Displays active pharmacy categories from the live catalog with clean
+ * customer-facing loading, retry, and empty states.
  */
 export function FeaturedProducts({
   categories = [],
   products = [],
+  loading = false,
+  loadError = false,
+  onRetry,
   onSelectCategory,
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -58,7 +62,7 @@ export function FeaturedProducts({
                 ? `Browse ${categories.length} pharmacy ${
                     categories.length === 1 ? 'category' : 'categories'
                   } — available for Store Pickup or Satanpur Home Delivery.`
-                : 'Our pharmacy categories and medicines are curated directly by our store team for Satanpur delivery or pickup.'}
+                : 'Browse trusted medicines and healthcare essentials available for Store Pickup or Satanpur Home Delivery.'}
             </p>
           </div>
 
@@ -69,24 +73,49 @@ export function FeaturedProducts({
         </div>
 
         {categories.length === 0 ? (
-          <div className="card catalog-empty-card">
-            <span className="icon-circle">
-              <FolderPlus size={22} aria-hidden="true" />
-            </span>
-            <h3 className="auth-card__title">Store Catalog Updating</h3>
-            <p className="benefit-card__desc">
-              Categories and products added by the Medicsys Pharmacy team will appear here.
-              Meanwhile, you can book Doctor Consultancies or Lab Tests online.
-            </p>
-            <div className="hero-cta-group">
-              <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                Book Doctor Consultancy
-              </AppLink>
-              <AppLink to="/lab-tests" className="btn btn--secondary btn--sm">
-                Book Lab Tests
-              </AppLink>
+          loading ? (
+            <div className="card catalog-empty-card" data-catalog-loading="true">
+              <span className="icon-circle">
+                <ShoppingBag size={22} aria-hidden="true" />
+              </span>
+              <h3 className="auth-card__title">Loading Pharmacy Categories...</h3>
+              <p className="benefit-card__desc">
+                Fetching available medicines and healthcare essentials for Store Pickup or Satanpur
+                Home Delivery.
+              </p>
             </div>
-          </div>
+          ) : (
+            <div className="card catalog-empty-card">
+              <span className="icon-circle">
+                <ShoppingBag size={22} aria-hidden="true" />
+              </span>
+              <h3 className="auth-card__title">
+                {loadError ? 'Catalog Temporarily Unavailable' : 'Medicines Catalog Refreshing'}
+              </h3>
+              <p className="benefit-card__desc">
+                {loadError
+                  ? 'We could not load our pharmacy categories right now. You can retry below, upload a prescription, or book Doctor Consultancies and Lab Tests online.'
+                  : 'Our online medicine categories are currently being refreshed. Meanwhile, you can upload your doctor prescription, book Doctor Consultancies, or schedule Lab Tests online.'}
+              </p>
+              <div className="hero-cta-group">
+                {loadError && onRetry && (
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={onRetry}>
+                    <RefreshCw size={15} aria-hidden="true" />
+                    <span>Refresh Catalog</span>
+                  </button>
+                )}
+                <AppLink to="/prescription-medicines" className="btn btn--accent btn--sm">
+                  Upload Prescription (Rx)
+                </AppLink>
+                <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
+                  Book Doctor Consultancy
+                </AppLink>
+                <AppLink to="/lab-tests" className="btn btn--secondary btn--sm">
+                  Book Lab Tests
+                </AppLink>
+              </div>
+            </div>
+          )
         ) : (
           <>
             <div className="catalog-category-strip" role="navigation" aria-label="Quick Pharmacy Categories">

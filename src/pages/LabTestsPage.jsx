@@ -320,7 +320,7 @@ export function LabTestsPage({ currentUser }) {
             Book <span className="text-accent">Lab Tests &amp; Diagnostics</span>
           </h1>
           <p className="section-subtitle">
-            Select an Admin-approved diagnostic test, reserve a daily time slot, and pay online.
+            Select a diagnostic test, reserve a daily time slot, and pay securely online.
             Once booked by a patient, that slot is immediately blocked.
           </p>
         </div>
@@ -341,14 +341,19 @@ export function LabTestsPage({ currentUser }) {
             <span className="icon-circle">
               <FlaskConical size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">No Lab Tests Added Yet</h2>
+            <h2 className="auth-card__title">Diagnostic Schedule Updating</h2>
             <p className="benefit-card__desc">
-              Diagnostic tests and daily collection slots added from the Admin Console will appear
-              here.
+              Diagnostic test packages and daily sample collection slots are currently being updated.
+              Please check back shortly or explore our pharmacy services.
             </p>
-            <AppLink to="/" className="btn btn--primary btn--sm">
-              Back to Homepage
-            </AppLink>
+            <div className="hero-cta-group">
+              <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
+                Book Doctor Consultancy
+              </AppLink>
+              <AppLink to="/" className="btn btn--secondary btn--sm">
+                Back to Homepage
+              </AppLink>
+            </div>
           </div>
         ) : (
           <div className="checkout-layout">

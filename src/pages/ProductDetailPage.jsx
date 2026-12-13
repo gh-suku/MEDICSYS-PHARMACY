@@ -6,7 +6,9 @@ import {
   Home,
   Minus,
   Plus,
+  RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   ShoppingCart,
   Store,
   Truck,
@@ -24,6 +26,9 @@ export function ProductDetailPage({
   productSlug,
   categories = [],
   products = [],
+  catalogLoading = false,
+  catalogError = false,
+  onRetryCatalog,
   cartItems = [],
   onAddToCart,
   onUpdateQty,
@@ -69,6 +74,27 @@ export function ProductDetailPage({
     return map;
   }, [cartItems]);
 
+  if (catalogLoading && products.length === 0) {
+    return (
+      <section className="section page-hero-surface">
+        <div className="container">
+          <div className="card checkout-confirmation-card" data-catalog-loading="true">
+            <span className="eyebrow-badge">
+              <ShoppingBag size={14} aria-hidden="true" />
+              Medicsys Pharmacy
+            </span>
+            <h1 className="page-title">
+              Loading <span className="text-accent">Product Details...</span>
+            </h1>
+            <p className="section-subtitle">
+              Fetching pricing, pack details, and Satanpur delivery availability.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (!product) {
     return (
       <section className="section page-hero-surface">
@@ -79,10 +105,17 @@ export function ProductDetailPage({
               Product <span className="text-accent">Not Found</span>
             </h1>
             <p className="section-subtitle">
-              We could not locate that medicine or healthcare item. Browse our categories to view
-              available products.
+              {catalogError
+                ? 'We could not load the pharmacy catalog right now. Please try again or browse available categories.'
+                : 'We could not locate that medicine or healthcare item. Browse our categories to view available products.'}
             </p>
             <div className="hero-cta-group">
+              {catalogError && onRetryCatalog && (
+                <button type="button" className="btn btn--secondary" onClick={onRetryCatalog}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              )}
               <AppLink to="/products" className="btn btn--primary">
                 Browse All Products
               </AppLink>

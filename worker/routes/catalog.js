@@ -118,7 +118,8 @@ async function fetchLiveCatalog(env) {
       source: 'supabase',
       supabaseConfigured: true,
       supabaseTablesReady: false,
-      warning: err.message,
+      catalogUnavailable: true,
+      warning: 'Storefront catalog is temporarily unavailable.',
       categories: [],
       products: [],
     };

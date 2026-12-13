@@ -316,13 +316,19 @@ export function DoctorConsultancyPage({ currentUser }) {
             <span className="icon-circle">
               <Stethoscope size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">No Doctors Added Yet</h2>
+            <h2 className="auth-card__title">Doctor Schedules Updating</h2>
             <p className="benefit-card__desc">
-              Doctors and daily consultation slots added from the Admin Console will appear here.
+              Consultation schedules are currently being updated. Please check back shortly or
+              upload an existing doctor prescription for pharmacy fulfillment.
             </p>
-            <AppLink to="/" className="btn btn--primary btn--sm">
-              Back to Homepage
-            </AppLink>
+            <div className="hero-cta-group">
+              <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
+                Upload Prescription (Rx)
+              </AppLink>
+              <AppLink to="/" className="btn btn--secondary btn--sm">
+                Back to Homepage
+              </AppLink>
+            </div>
           </div>
         ) : (
           <div className="checkout-layout">

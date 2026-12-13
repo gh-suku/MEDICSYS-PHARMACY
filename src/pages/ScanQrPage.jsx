@@ -120,7 +120,7 @@ export function ScanQrPage({ currentUser = null }) {
         setAuthState('denied');
         setAuthMessage(
           err.message ||
-            'Only Admin-assigned delivery staff accounts can access the Delivery & QR Desk.'
+            'Only authorized delivery staff accounts can access the Delivery & QR Desk.'
         );
       } else {
         setAuthState('authorized');
@@ -349,7 +349,7 @@ export function ScanQrPage({ currentUser = null }) {
             </h1>
             <p className="section-subtitle">
               {authMessage ||
-                'This delivery verification desk is restricted to users assigned by the Medicsys Pharmacy administrator.'}
+                'This delivery verification desk is restricted to authorized Medicsys Pharmacy delivery staff.'}
             </p>
             <div className="services-cta-group">
               {currentUser ? (

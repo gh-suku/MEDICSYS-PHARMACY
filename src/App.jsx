@@ -109,6 +109,8 @@ function AppShell() {
   const [cartItems, setCartItems] = useState([]);
   const [catalogCategories, setCatalogCategories] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -122,6 +124,8 @@ function AppShell() {
   const [infoModal, setInfoModal] = useState(null);
 
   const loadCatalog = React.useCallback(() => {
+    setCatalogLoading(true);
+    setCatalogError(false);
     fetchStorefrontCatalog()
       .then((res) => {
         if (Array.isArray(res?.categories)) {
@@ -133,9 +137,15 @@ function AppShell() {
         if (res?.paymentConfig) {
           setPaymentConfig(res.paymentConfig);
         }
+        if (res?.catalogUnavailable) {
+          setCatalogError(true);
+        }
       })
       .catch(() => {
-        // Keep current catalog if request fails
+        setCatalogError(true);
+      })
+      .finally(() => {
+        setCatalogLoading(false);
       });
   }, []);
 
@@ -253,8 +263,11 @@ function AppShell() {
         <Home
           categories={catalogCategories}
           products={catalogProducts}
+          catalogLoading={catalogLoading}
+          catalogError={catalogError}
           cartItems={cartItems}
           canScanQr={Boolean(currentUser?.canScanQr)}
+          onRetryCatalog={loadCatalog}
           onAddToCart={handleAddToCart}
           onUpdateQty={handleUpdateQty}
           onOpenContact={() => setInfoModal({ mode: 'contact' })}
@@ -274,6 +287,9 @@ function AppShell() {
           categorySlug={categorySlug}
           categories={catalogCategories}
           products={catalogProducts}
+          catalogLoading={catalogLoading}
+          catalogError={catalogError}
+          onRetryCatalog={loadCatalog}
           cartItems={cartItems}
           onAddToCart={(prod) => handleAddToCart(prod, 1, { openDrawer: false })}
           onUpdateQty={handleUpdateQty}
@@ -288,6 +304,9 @@ function AppShell() {
           productSlug={productSlug}
           categories={catalogCategories}
           products={catalogProducts}
+          catalogLoading={catalogLoading}
+          catalogError={catalogError}
+          onRetryCatalog={loadCatalog}
           cartItems={cartItems}
           onAddToCart={(prod, qty) => handleAddToCart(prod, qty, { openDrawer: true })}
           onUpdateQty={handleUpdateQty}
