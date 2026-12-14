@@ -29,6 +29,7 @@ import {
   createCheckoutIntegrityToken,
   createRazorpayOrder,
   fetchRazorpayOrder,
+  getRazorpayUnconfiguredMessage,
   resolveRazorpayConfig,
   verifyCheckoutIntegrityToken,
   verifyRazorpayPaymentSignature,
@@ -136,10 +137,7 @@ async function initiateBookingRazorpayOrder({
 }) {
   const rzp = resolveRazorpayConfig(env);
   if (!rzp.configured) {
-    return errorResponse(
-      'Online Razorpay payments are not configured on the server yet. Please choose Pay at Store / Clinic or try again later.',
-      503
-    );
+    return errorResponse(getRazorpayUnconfiguredMessage(rzp, 'Pay at Store / Clinic'), 503);
   }
 
   const bookingNumber = generateBookingNumber(prefix);
@@ -220,7 +218,7 @@ async function verifyBookingPayment({
   if (!rzp.configured) {
     return {
       ok: false,
-      response: errorResponse('Online Razorpay payments are not configured on the server yet.', 503),
+      response: errorResponse(getRazorpayUnconfiguredMessage(rzp, 'Offline payment'), 503),
     };
   }
 

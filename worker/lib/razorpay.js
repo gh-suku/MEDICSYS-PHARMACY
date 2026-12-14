@@ -9,26 +9,54 @@ const RAZORPAY_API_BASE = 'https://api.razorpay.com';
 const CHECKOUT_TOKEN_TTL_MS = 45 * 60 * 1000; // 45 minutes
 const textEncoder = new TextEncoder();
 
+function cleanRazorpayCredential(value) {
+  const trimmed = String(value ?? '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 /**
  * Resolve Razorpay Key ID, Key Secret, and mode (`test` | `live` | `custom` | `unconfigured`).
- * Standard/live keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) take priority over
- * local test-mode env keys (`razorpay_test_api`, `razorpay_test_secret`).
+ * Resolves credentials as matching pairs so standard/live vars (`RAZORPAY_KEY_ID` +
+ * `RAZORPAY_KEY_SECRET`) are never mixed with legacy local test vars (`razorpay_test_api` +
+ * `razorpay_test_secret`).
  */
 export function resolveRazorpayConfig(env) {
-  const keyId = String(
-    env?.RAZORPAY_KEY_ID ||
-      env?.RAZORPAY_API_KEY ||
-      env?.VITE_RAZORPAY_KEY_ID ||
-      env?.razorpay_test_api ||
-      ''
-  ).trim();
+  const primaryKeyId = cleanRazorpayCredential(
+    env?.RAZORPAY_KEY_ID || env?.RAZORPAY_API_KEY || env?.VITE_RAZORPAY_KEY_ID || ''
+  );
+  const primaryKeySecret = cleanRazorpayCredential(
+    env?.RAZORPAY_KEY_SECRET || env?.RAZORPAY_SECRET_KEY || ''
+  );
+  const testKeyId = cleanRazorpayCredential(env?.razorpay_test_api || '');
+  const testKeySecret = cleanRazorpayCredential(env?.razorpay_test_secret || '');
 
-  const keySecret = String(
-    env?.RAZORPAY_KEY_SECRET ||
-      env?.RAZORPAY_SECRET_KEY ||
-      env?.razorpay_test_secret ||
-      ''
-  ).trim();
+  const hasPrimaryAny = Boolean(primaryKeyId || primaryKeySecret);
+  const hasPrimaryPair = Boolean(primaryKeyId && primaryKeySecret);
+  const hasTestAny = Boolean(testKeyId || testKeySecret);
+  const hasTestPair = Boolean(testKeyId && testKeySecret);
+
+  let keyId = '';
+  let keySecret = '';
+  let hasPartialConfig = false;
+
+  if (hasPrimaryPair) {
+    keyId = primaryKeyId;
+    keySecret = primaryKeySecret;
+  } else if (hasPrimaryAny) {
+    hasPartialConfig = true;
+  } else if (hasTestPair) {
+    keyId = testKeyId;
+    keySecret = testKeySecret;
+  } else if (hasTestAny) {
+    hasPartialConfig = true;
+  }
 
   const configured = Boolean(keyId && keySecret);
   let mode = 'unconfigured';
@@ -48,7 +76,18 @@ export function resolveRazorpayConfig(env) {
     configured,
     mode,
     isTestMode: mode === 'test',
+    hasPartialConfig,
   };
+}
+
+/**
+ * Build a user-safe message when Razorpay credentials are missing or partially configured.
+ */
+export function getRazorpayUnconfiguredMessage(rzp, offlineOptionLabel = 'Offline Payment') {
+  if (rzp?.hasPartialConfig) {
+    return `Online Razorpay payment credentials are incomplete on the server (Key ID and Key Secret must both be set as a matching pair). Please choose ${offlineOptionLabel} or try again later.`;
+  }
+  return `Online Razorpay payments are not configured on the server yet. Please choose ${offlineOptionLabel} or try again later.`;
 }
 
 function resolveRazorpayApiBase(request, env) {
@@ -207,6 +246,32 @@ function sanitizeRazorpayNotes(notes) {
   return clean;
 }
 
+function buildRazorpayUpstreamError(response, data, fallbackLabel, keyId) {
+  const rawMsg = String(data?.error?.description || data?.error?.reason || '').trim();
+  const isAuthFailure =
+    response.status === 401 ||
+    response.status === 403 ||
+    /^authentication failed$/i.test(rawMsg);
+
+  if (isAuthFailure) {
+    const keyMode = String(keyId || '').startsWith('rzp_live_')
+      ? 'live'
+      : String(keyId || '').startsWith('rzp_test_')
+        ? 'test'
+        : 'custom';
+    const err = new Error(
+      `Razorpay gateway authentication failed (${keyMode} mode). Verify that the configured Razorpay Key ID and Key Secret are a matching active pair, or choose Offline Payment.`
+    );
+    err.status = 502;
+    return err;
+  }
+
+  const msg = rawMsg || `${fallbackLabel} (${response.status}).`;
+  const err = new Error(msg);
+  err.status = response.status >= 400 && response.status < 500 ? 400 : 502;
+  return err;
+}
+
 /**
  * Create a Razorpay Order via `POST /v1/orders`.
  */
@@ -250,13 +315,7 @@ export async function createRazorpayOrder({
 
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.id) {
-    const msg =
-      data?.error?.description ||
-      data?.error?.reason ||
-      `Razorpay order creation failed (${response.status}).`;
-    const err = new Error(msg);
-    err.status = response.status >= 400 && response.status < 500 ? 400 : 502;
-    throw err;
+    throw buildRazorpayUpstreamError(response, data, 'Razorpay order creation failed', keyId);
   }
 
   return data;
@@ -296,12 +355,7 @@ export async function fetchRazorpayOrder({
 
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.id) {
-    const msg =
-      data?.error?.description ||
-      `Razorpay order verification failed (${response.status}).`;
-    const err = new Error(msg);
-    err.status = response.status >= 400 && response.status < 500 ? 400 : 502;
-    throw err;
+    throw buildRazorpayUpstreamError(response, data, 'Razorpay order verification failed', keyId);
   }
 
   return data;

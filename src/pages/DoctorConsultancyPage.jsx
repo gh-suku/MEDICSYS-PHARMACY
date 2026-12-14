@@ -601,7 +601,9 @@ export function DoctorConsultancyPage({
                           </div>
                         </div>
                       </div>
-                      <span className="card-pill-tag">UPI / Cards</span>
+                      <span className="card-pill-tag">
+                        {paymentConfig?.razorpayMode === 'test' ? 'Test Mode' : 'UPI / Cards'}
+                      </span>
                     </button>
 
                     <button

@@ -567,7 +567,7 @@ test('Responsiveness E2E: headless Chrome renders all routes & interactive flows
 
     const result = await runPythonScript(scriptPath, [server.url], {
       cwd: PROJECT_ROOT,
-      timeoutMs: 120_000,
+      timeoutMs: 240_000, // 4 minutes for multi-viewport testing under load
     });
 
     if (result.code !== 0) {

@@ -1090,3 +1090,122 @@ test('Catalog Razorpay 65: preserves optional checkout notes truncated cleanly t
   assert.equal(status, 201);
   assert.equal(json.ok, true);
 });
+
+test('Razorpay Config 66: strips accidental wrapping quotes and whitespace from key and secret', () => {
+  const quotedLive = resolveRazorpayConfig({
+    RAZORPAY_KEY_ID: '  "rzp_live_quoted123"  ',
+    RAZORPAY_KEY_SECRET: "'quoted_secret_456'",
+  });
+  assert.equal(quotedLive.configured, true);
+  assert.equal(quotedLive.mode, 'live');
+  assert.equal(quotedLive.isTestMode, false);
+  assert.equal(quotedLive.keyId, 'rzp_live_quoted123');
+  assert.equal(quotedLive.keySecret, 'quoted_secret_456');
+});
+
+test('Razorpay Config 67: prevents mixing live Key ID with legacy test secret and returns 503', async () => {
+  const mixedLiveId = resolveRazorpayConfig({
+    RAZORPAY_KEY_ID: 'rzp_live_partial_only',
+    razorpay_test_api: 'rzp_test_fallback',
+    razorpay_test_secret: 'test_fallback_secret',
+  });
+  assert.equal(mixedLiveId.configured, false);
+  assert.equal(mixedLiveId.mode, 'unconfigured');
+  assert.equal(mixedLiveId.hasPartialConfig, true);
+
+  const mixedLiveSecret = resolveRazorpayConfig({
+    RAZORPAY_KEY_SECRET: 'live_secret_only',
+    razorpay_test_api: 'rzp_test_fallback',
+    razorpay_test_secret: 'test_fallback_secret',
+  });
+  assert.equal(mixedLiveSecret.configured, false);
+  assert.equal(mixedLiveSecret.hasPartialConfig, true);
+
+  let fetchCalled = false;
+  await withMockedFetch(
+    async () => {
+      fetchCalled = true;
+      return new Response('{}', { status: 200 });
+    },
+    async () => {
+      const { status, json } = await callCatalogWorker(
+        createCatalogEnv({
+          RAZORPAY_KEY_ID: 'rzp_live_partial_only',
+          RAZORPAY_KEY_SECRET: '',
+          razorpay_test_api: 'rzp_test_fallback',
+          razorpay_test_secret: 'test_fallback_secret',
+        }),
+        '/api/payments/razorpay/order',
+        {
+          method: 'POST',
+          body: {
+            customerName: 'Ramesh',
+            customerPhone: '9876543210',
+            fulfillmentType: 'pickup',
+            items: [{ id: 'p1', name: 'Dolo', price: 30, quantity: 1 }],
+          },
+        }
+      );
+      assert.equal(fetchCalled, false);
+      assert.equal(status, 503);
+      assert.match(json.error, /matching pair/i);
+    }
+  );
+});
+
+test('Razorpay Orders 68: translates upstream 401 Authentication failed into clear 502 gateway auth error without leaking secrets', async () => {
+  const env = createCatalogEnv({
+    RAZORPAY_KEY_ID: 'rzp_live_auth_fail_key',
+    RAZORPAY_KEY_SECRET: 'secret_should_never_leak_99',
+  });
+  await withMockedFetch(
+    async (url) => {
+      if (String(url).includes('/v1/orders')) {
+        return new Response(
+          JSON.stringify({ error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('[]', { status: 200 });
+    },
+    async () => {
+      const { status, json } = await callCatalogWorker(env, '/api/payments/razorpay/order', {
+        method: 'POST',
+        body: {
+          customerName: 'Ramesh',
+          customerPhone: '9876543210',
+          fulfillmentType: 'pickup',
+          items: [{ id: 'p1', name: 'Dolo', price: 30, quantity: 1 }],
+        },
+      });
+      assert.equal(status, 502);
+      assert.match(json.error, /Razorpay gateway authentication failed \(live mode\)/i);
+      assert.equal(json.error.includes('secret_should_never_leak_99'), false);
+      assert.equal(json.error.includes('rzp_live_auth_fail_key'), false);
+      assert.equal(/\b(?:supabase|postgres|wrangler|d1)\b/i.test(json.error), false);
+    }
+  );
+});
+
+test('Razorpay Orders 69: fetchRazorpayOrder translates upstream 401/403 into 502 gateway auth error', async () => {
+  const env = createCatalogEnv();
+  await withMockedFetch(
+    async () =>
+      new Response(
+        JSON.stringify({ error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } }),
+        { status: 401 }
+      ),
+    async () => {
+      await assert.rejects(
+        () =>
+          fetchRazorpayOrder({
+            keyId: env.RAZORPAY_KEY_ID,
+            keySecret: env.RAZORPAY_KEY_SECRET,
+            razorpayOrderId: 'order_AuthFail1',
+            env,
+          }),
+        (err) => err.status === 502 && /Razorpay gateway authentication failed \(test mode\)/i.test(err.message)
+      );
+    }
+  );
+});
