@@ -62,11 +62,19 @@ export function WhyChooseUs({ onOpenContact }) {
 
           <div className="support-banner__media">
             <div className="support-banner__visual-card">
-              <img
-                src={assets.supportMedicine}
-                alt="Medicine bottle spilling red and white healthcare capsules with fresh green leaves"
-                className="support-banner__img"
-              />
+              <picture>
+                <source srcSet="/images/medicine-bottle.avif" type="image/avif" />
+                <source srcSet="/images/medicine-bottle.webp" type="image/webp" />
+                <img
+                  src={assets.supportMedicine}
+                  width={512}
+                  height={252}
+                  alt="Medicine bottle spilling red and white healthcare capsules with fresh green leaves"
+                  className="support-banner__img"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
             </div>
           </div>
         </div>

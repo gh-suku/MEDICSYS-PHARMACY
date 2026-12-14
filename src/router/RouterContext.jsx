@@ -99,7 +99,7 @@ export function AppLink({ to, className = '', onClick, children, ...rest }) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
     const cleanTarget = (to || '').split(/[?#]/)[0];
-    const isStaticAsset = /\.(xml|txt|svg|png|jpg)$/i.test(cleanTarget);
+    const isStaticAsset = /\.(xml|txt|svg|png|jpg|jpeg|webp|avif|webmanifest)$/i.test(cleanTarget);
     if (isStaticAsset || /^https?:\/\//i.test(to || '') || /^mailto:/i.test(to || '')) {
       return;
     }

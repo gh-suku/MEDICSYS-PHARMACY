@@ -159,7 +159,15 @@ export function FeaturedProducts({
                     <div className="product-card__visual">
                       <span className="product-card__badge">{category.badge}</span>
                       <span className="product-card__ring" aria-hidden="true" />
-                      <img src={imageSrc} alt={title} className="product-card__img" />
+                      <img
+                        src={imageSrc}
+                        width={88}
+                        height={88}
+                        alt={title}
+                        className="product-card__img"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
 
                     <div className="product-card__body">

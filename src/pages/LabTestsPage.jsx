@@ -12,6 +12,7 @@ import {
   Store,
   Wallet,
 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { QrPassCard } from '../components/QrPassCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -318,6 +319,7 @@ export function LabTestsPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
+        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Diagnostic Lab Tests' }]} />
         <div className="section-header">
           <span className="eyebrow-badge">
             <FlaskConical size={15} aria-hidden="true" />

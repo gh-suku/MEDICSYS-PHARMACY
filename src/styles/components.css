@@ -112,7 +112,7 @@
 }
 
 .btn--accent {
-  background-color: var(--color-accent);
+  background-color: var(--color-accent-contrast);
   color: var(--color-white);
   box-shadow: var(--shadow-accent);
 }
@@ -126,7 +126,7 @@
 }
 
 .btn--primary {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-contrast);
   color: var(--color-white);
   box-shadow: var(--shadow-primary);
 }
@@ -137,8 +137,8 @@
 
 .btn--secondary {
   background-color: var(--color-surface);
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border-color: var(--color-primary-contrast);
   box-shadow: var(--shadow-sm);
 }
 
@@ -464,7 +464,7 @@
   height: 19px;
   padding-inline: 5px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-accent);
+  background-color: var(--color-accent-contrast);
   color: var(--color-white);
   font-size: 0.72rem;
   font-weight: var(--font-weight-heading);
@@ -3360,9 +3360,9 @@
 
 .policy-pill-link:hover,
 .policy-pill-link--active {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-contrast);
   color: var(--color-white);
-  border-color: var(--color-primary);
+  border-color: var(--color-primary-contrast);
 }
 
 .policy-grid {
@@ -4052,7 +4052,7 @@
   z-index: 2;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-contrast);
   color: var(--color-white);
   font-size: 0.7rem;
   font-weight: var(--font-weight-heading);
@@ -4183,13 +4183,22 @@
 }
 
 .catalog-breadcrumb {
+  margin-bottom: var(--space-md);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.catalog-breadcrumb__list {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: var(--space-md);
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
+}
+
+.catalog-breadcrumb__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .catalog-breadcrumb__link:hover {

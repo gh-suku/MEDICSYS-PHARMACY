@@ -76,7 +76,20 @@ export function renderHeadTagsHtml(meta) {
 
   if (meta.ogImage) {
     tags.push(`<meta property="og:image" content="${escapeHtmlAttr(meta.ogImage)}" />`);
+    if (meta.ogImageWidth && meta.ogImageHeight) {
+      tags.push(`<meta property="og:image:width" content="${escapeHtmlAttr(meta.ogImageWidth)}" />`);
+      tags.push(`<meta property="og:image:height" content="${escapeHtmlAttr(meta.ogImageHeight)}" />`);
+    }
+    if (meta.ogImageAlt) {
+      tags.push(`<meta property="og:image:alt" content="${escapeHtmlAttr(meta.ogImageAlt)}" />`);
+    }
     tags.push(`<meta name="twitter:image" content="${escapeHtmlAttr(meta.ogImage)}" />`);
+  }
+
+  if (meta.preloadHero) {
+    tags.push(
+      '<link rel="preload" as="image" href="/images/doctor-560.avif" imagesrcset="/images/doctor-560.avif 560w, /images/doctor.avif 1124w" imagesizes="(max-width: 960px) 82vw, 480px" fetchpriority="high" />'
+    );
   }
 
   tags.push(
@@ -223,7 +236,7 @@ export function renderEdgeFallbackBody({
 export function buildStandaloneFallbackHtml({ meta, bodyHtml }) {
   return [
     '<!doctype html>',
-    '<html lang="en">',
+    '<html lang="en-IN">',
     '<head>',
     '  <meta charset="UTF-8" />',
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',

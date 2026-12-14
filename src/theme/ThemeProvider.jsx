@@ -61,11 +61,14 @@ export function applyThemeTokens(activeTheme = defaultTheme) {
   const primaryTintRich = mixHex(colors.primary, colors.white, 0.24);
   const primaryGlow = mixHex(colors.primary, colors.primaryLight, 0.45);
   const primaryHover = mixHex(colors.primary, '#000000', 0.8);
+  const primaryContrast = mixHex(colors.primary, '#000000', 0.85);
+  const accentContrast = mixHex(colors.accent, '#000000', 0.8);
   const accentHover = mixHex(colors.accent, colors.accentDark, 0.35);
 
   const vars = {
     // Brand Colors
     '--color-primary': colors.primary,
+    '--color-primary-contrast': primaryContrast,
     '--color-primary-dark': colors.primaryDark,
     '--color-primary-light': colors.primaryLight,
     '--color-primary-hover': primaryHover,
@@ -83,6 +86,7 @@ export function applyThemeTokens(activeTheme = defaultTheme) {
     '--color-secondary-dark': colors.secondaryDark,
 
     '--color-accent': colors.accent,
+    '--color-accent-contrast': accentContrast,
     '--color-accent-dark': colors.accentDark,
     '--color-accent-hover': accentHover,
     '--color-accent-alpha-10': rgba(colors.accent, 0.1),

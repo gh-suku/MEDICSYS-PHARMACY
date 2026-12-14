@@ -12,6 +12,7 @@ import {
   User,
   Wallet,
 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { QrPassCard } from '../components/QrPassCard';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
@@ -293,6 +294,7 @@ export function DoctorConsultancyPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
+        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Doctor Consultancy' }]} />
         <div className="section-header">
           <span className="eyebrow-badge">
             <Stethoscope size={15} aria-hidden="true" />

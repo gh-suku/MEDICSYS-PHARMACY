@@ -70,8 +70,12 @@ export function FAQ({ onOpenContact }) {
             <div className="faq-visual-card">
               <img
                 src={assets.faqIllustration}
+                width={420}
+                height={380}
                 alt="Pharmacy care guide checklist, shield badge, and consultation support illustration"
                 className="faq-visual-card__img"
+                loading="lazy"
+                decoding="async"
               />
 
               <div className="faq-help-box">

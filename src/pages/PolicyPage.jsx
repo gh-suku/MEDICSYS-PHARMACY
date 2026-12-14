@@ -3,6 +3,7 @@ import { ArrowLeft, Cookie, Mail, MapPin, ShieldCheck, UserCheck } from 'lucide-
 import { POLICY_PAGES } from '../data/policiesData';
 import { companyInfo } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 
 const POLICY_NAV = [
   { path: '/privacy-policy', label: 'Privacy Policy' },
@@ -21,6 +22,12 @@ export function PolicyPage({ routePath, onOpenCookiePrefs }) {
   return (
     <section className="section page-hero-surface">
       <div className="container">
+        <Breadcrumbs
+          items={[
+            { label: 'Home', to: '/' },
+            { label: `${policy.titleLead} ${policy.titleAccent}` },
+          ]}
+        />
         <div className="policy-header">
           <AppLink to="/" className="btn btn--secondary btn--sm" style={{ width: 'fit-content' }}>
             <ArrowLeft size={15} aria-hidden="true" />

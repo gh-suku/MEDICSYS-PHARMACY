@@ -27,6 +27,7 @@ import {
   injectPrerenderedDocument,
   routeToPrerenderAssetPath,
 } from '../worker/lib/seoRewriter.js';
+import { buildAllSitemapXmlMap } from '../worker/lib/sitemap.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -111,12 +112,12 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
         supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.publicKey,
-          path: 'categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at&is_active=eq.true&order=display_order.asc,created_at.asc',
+          path: 'categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at,updated_at&is_active=eq.true&order=display_order.asc,created_at.asc',
         }).catch(() => []),
         supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.publicKey,
-          path: 'products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at&is_active=eq.true&order=created_at.desc',
+          path: 'products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at,updated_at&is_active=eq.true&order=created_at.desc',
         }).catch(() => []),
         supabaseRestRequest({
           url: cfg.url,
@@ -143,11 +144,17 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
       'Public catalog fetch'
     );
 
-    const rawCategories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
+    const rawCatList = Array.isArray(catRows) ? catRows : [];
+    const rawCategories = rawCatList.map((r) => ({
+      ...serializeCategoryRow(r),
+      updatedAt: r.updated_at || r.created_at,
+    }));
     const categoryMap = new Map(rawCategories.map((c) => [c.id, c]));
-    const products = (Array.isArray(prodRows) ? prodRows : []).map((r) =>
-      serializeProductRow(r, categoryMap)
-    );
+    const rawProdList = Array.isArray(prodRows) ? prodRows : [];
+    const products = rawProdList.map((r) => ({
+      ...serializeProductRow(r, categoryMap),
+      updatedAt: r.updated_at || r.created_at,
+    }));
     const countMap = new Map();
     for (const prod of products) {
       const key = prod.categoryId || prod.categorySlug;
@@ -246,12 +253,22 @@ export async function runPrerender({
     await vite.close();
   }
 
+  const generatedAt = new Date().toISOString();
+  const sitemaps = buildAllSitemapXmlMap({
+    categories: catalog.categories,
+    products: catalog.products,
+    lastmod: generatedAt,
+  });
+  for (const [filename, xml] of Object.entries(sitemaps)) {
+    writeFileSync(join(distClientDir, filename), xml, 'utf8');
+  }
+
   const manifestPath = join(pagesDir, 'manifest.json');
   writeFileSync(
     manifestPath,
     JSON.stringify(
       {
-        generatedAt: new Date().toISOString(),
+        generatedAt,
         catalogSource: catalog.source || 'offline',
         categoryCount: catalog.categories.length,
         productCount: catalog.products.length,

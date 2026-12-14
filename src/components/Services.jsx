@@ -66,11 +66,19 @@ export function Services({ canScanQr = false }) {
 
           <div className="services-family-panel">
             <div className="services-family-panel__frame">
-              <img
-                src={assets.family}
-                alt="Happy Indian family smiling together representing family health and wellness"
-                className="services-family-panel__img"
-              />
+              <picture>
+                <source srcSet="/images/family-health.avif" type="image/avif" />
+                <source srcSet="/images/family-health.webp" type="image/webp" />
+                <img
+                  src={assets.family}
+                  width={543}
+                  height={324}
+                  alt="Happy Indian family smiling together representing family health and wellness"
+                  className="services-family-panel__img"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
             </div>
             <div className="trust-pill-badge">
               <ShieldCheck size={18} className="text-primary-brand" aria-hidden="true" />

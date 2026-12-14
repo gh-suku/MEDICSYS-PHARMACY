@@ -84,6 +84,9 @@ function syncClientDocumentHead(meta) {
   upsertHeadMeta('property', 'og:type', meta.ogType || 'website');
   upsertHeadMeta('property', 'og:locale', meta.ogLocale || 'en_IN');
   upsertHeadMeta('property', 'og:image', meta.ogImage);
+  upsertHeadMeta('property', 'og:image:width', meta.ogImageWidth ? String(meta.ogImageWidth) : '');
+  upsertHeadMeta('property', 'og:image:height', meta.ogImageHeight ? String(meta.ogImageHeight) : '');
+  upsertHeadMeta('property', 'og:image:alt', meta.ogImageAlt || meta.title);
   upsertHeadMeta('name', 'twitter:card', meta.twitterCard || 'summary_large_image');
   upsertHeadMeta('name', 'twitter:title', meta.title);
   upsertHeadMeta('name', 'twitter:description', meta.description);
@@ -176,16 +179,20 @@ function AppShell() {
     setCatalogError(false);
     fetchStorefrontCatalog()
       .then((res) => {
-        if (Array.isArray(res?.categories)) {
-          setCatalogCategories(res.categories);
-        }
-        if (Array.isArray(res?.products)) {
-          setCatalogProducts(res.products);
+        const isEmptyUnconfigured =
+          silent && (res?.catalogUnavailable || res?.source === 'unconfigured');
+        if (!isEmptyUnconfigured) {
+          if (Array.isArray(res?.categories)) {
+            setCatalogCategories(res.categories);
+          }
+          if (Array.isArray(res?.products)) {
+            setCatalogProducts(res.products);
+          }
         }
         if (res?.paymentConfig) {
           setPaymentConfig(res.paymentConfig);
         }
-        if (res?.catalogUnavailable) {
+        if (res?.catalogUnavailable && !silent) {
           setCatalogError(true);
         }
       })

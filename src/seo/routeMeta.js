@@ -4,7 +4,9 @@ import { POLICY_PAGES } from '../data/policiesData.js';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData.js';
 
 export const CANONICAL_ORIGIN = 'https://medicsyspharmacy.in';
-export const DEFAULT_OG_IMAGE_PATH = '/images/medicsys-logo.svg';
+export const DEFAULT_OG_IMAGE_PATH = '/images/og-medicsys.png';
+export const DEFAULT_OG_IMAGE_WIDTH = 1200;
+export const DEFAULT_OG_IMAGE_HEIGHT = 630;
 
 export const STATIC_PUBLIC_ROUTES = [
   '/',
@@ -98,11 +100,17 @@ export function fitTitle(text, maxLen = 60) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
   const suffix = ' | Medicsys Pharmacy';
-  if (clean.endsWith(suffix) && maxLen > suffix.length + 8) {
-    const head = clean.slice(0, maxLen - suffix.length).trim().replace(/[\s\-–|:,]+$/, '');
-    return `${head}${suffix}`;
+  if (clean.endsWith(suffix) && maxLen > suffix.length + 6) {
+    const budget = maxLen - suffix.length;
+    let head = clean.slice(0, budget).trim();
+    if (clean[budget] && !/\s/.test(clean[budget])) {
+      head = head.replace(/\s+\S+$/, '').trim();
+    }
+    head = head.replace(/[\s\-–|:,&]+$/, '').trim();
+    return head ? `${head}${suffix}` : clean.slice(0, maxLen).trim();
   }
-  return `${clean.slice(0, maxLen - 1).trim()}…`;
+  const sliced = clean.slice(0, maxLen - 1).replace(/\s+\S+$/, '').replace(/[\s\-–|:,&]+$/, '').trim();
+  return `${sliced || clean.slice(0, maxLen - 1).trim()}…`;
 }
 
 export function fitDescription(text, maxLen = 155) {
@@ -121,61 +129,61 @@ const STATIC_ROUTE_META = {
   '/': {
     title: 'Medicsys Pharmacy Satanpur | Medicines, Labs & Doctors',
     description:
-      'Order genuine medicines, upload prescriptions, book doctor consultations & lab tests in Satanpur, Samastipur. Free store pickup or Rs 20/km delivery within 5 km.',
+      'Order genuine medicines, upload prescriptions, and book doctor consultations or lab tests in Satanpur, Samastipur. Free pickup or ₹20/km delivery (5 km).',
     ogType: 'website',
   },
   '/products': {
     title: 'All Pharmacy Products in Samastipur | Medicsys Pharmacy',
     description:
-      'Browse genuine medicines, OTC healthcare, nutrition & baby care products at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery up to 5 km.',
+      'Browse verified medicines, OTC health items, wellness & baby care at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery within 5 km.',
     ogType: 'website',
   },
   '/doctor-consultancy': {
     title: 'Doctor Consultancy in Satanpur | Medicsys Pharmacy',
     description:
-      'Book clinic or online phone/video consultations with qualified doctors at Medicsys Pharmacy, Satanpur, Samastipur. Instant slot lock & online or clinic pay.',
+      'Book clinic or online phone/video doctor consultations at Medicsys Pharmacy, Satanpur, Samastipur. Single-booking slot lock & clinic or online payment.',
     ogType: 'website',
   },
   '/lab-tests': {
     title: 'Diagnostic Lab Tests in Satanpur | Medicsys Pharmacy',
     description:
-      'Book CBC, blood & wellness diagnostic lab tests in Satanpur, Samastipur. Walk-in lab visit free or home sample collection within 5 km at Rs 20/km.',
+      'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home sample pickup within 5 km at ₹20/km.',
     ogType: 'website',
   },
   '/prescription-medicines': {
     title: 'Upload Prescription (Rx) Online | Medicsys Pharmacy',
     description:
-      'Upload your doctor prescription photo for licensed pharmacist verification at Medicsys Pharmacy, Satanpur. Choose free store pickup or 5 km home delivery.',
+      'Upload your doctor prescription photo for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free store pickup or 5 km home delivery.',
     ogType: 'website',
   },
   '/otc-health-products': {
     title: 'OTC Health Products & Safety Guide | Medicsys Pharmacy',
     description:
-      'Pharmacist-reviewed safety guidelines for OTC fever, pain, cold, and acidity medicines in Satanpur, Samastipur. Dosing checks and red-flag symptoms.',
+      'Pharmacist-reviewed dosing & safety guidelines for OTC fever, pain, cold, and acidity medicines in Satanpur, Samastipur.',
     ogType: 'article',
   },
   '/wellness-nutrition': {
     title: 'Wellness & Nutrition Guidelines | Medicsys Pharmacy',
     description:
-      'Evidence-aligned guide on daily vitamins, Vitamin D3, B12, iron timing, and lab testing before supplements from Medicsys Pharmacy, Samastipur.',
+      'Evidence-aligned guide on daily vitamins, Vitamin D3, B12, iron timing, and lab checks before supplements from Medicsys Pharmacy.',
     ogType: 'article',
   },
   '/baby-care-products': {
     title: 'Baby Care Products & Safety Guide | Medicsys Pharmacy',
     description:
-      'Infant & toddler skin hygiene, bottle sterilization, ORS readiness, and pediatric dosing safety rules curated by Medicsys Pharmacy, Satanpur.',
+      'Infant skin hygiene, bottle sterilization, ORS readiness, and pediatric dosing safety curated by Medicsys Pharmacy, Satanpur.',
     ogType: 'article',
   },
   '/personal-care': {
     title: 'Personal Care & Skin Hygiene Guide | Medicsys Pharmacy',
     description:
-      'Skin barrier protection, patch testing, and avoiding unprescribed steroid creams—curated hygiene guidelines from Medicsys Pharmacy, Samastipur.',
+      'Skin barrier protection, patch testing, and safe topical care tips curated by Medicsys Pharmacy in Satanpur, Samastipur.',
     ogType: 'article',
   },
   '/health-devices': {
     title: 'Home Health Devices Usage Guide | Medicsys Pharmacy',
     description:
-      'Step-by-step accuracy tips for BP monitors, glucometers, pulse oximeters, thermometers, and nebulizers by Medicsys Pharmacy, Satanpur.',
+      'Accuracy checklists for BP monitors, glucometers, pulse oximeters, thermometers, and nebulizers from Medicsys Pharmacy, Satanpur.',
     ogType: 'article',
   },
   '/privacy-policy': {
@@ -356,7 +364,13 @@ export function getRouteMeta({
   if (normPath.startsWith('/category/')) {
     const slug = decodeURIComponent(normPath.slice('/category/'.length));
     const catName = category?.name || category?.title || slug.replace(/-/g, ' ');
-    const title = fitTitle(`${catName} Online in Samastipur | Medicsys Pharmacy`);
+    const catCandidates = [
+      `${catName} Online in Samastipur | Medicsys Pharmacy`,
+      `${catName} | Medicsys Pharmacy`,
+    ];
+    const title = fitTitle(
+      catCandidates.find((c) => c.length <= 60) || catCandidates[catCandidates.length - 1]
+    );
     const description = fitDescription(
       category?.description ||
         category?.subtitle ||
@@ -403,20 +417,28 @@ export function getRouteMeta({
     const slug = decodeURIComponent(normPath.slice('/product/'.length));
     const prodName = product?.name || slug.replace(/-/g, ' ');
     const packPart = product?.packSize ? ` ${product.packSize}` : '';
-    const title = fitTitle(`${prodName}${packPart} – Price & Uses | Medicsys Pharmacy`);
-    const priceSnippet =
-      product?.price && !product?.requiresPrescription
-        ? ` Rs ${Number(product.price).toFixed(0)}.`
-        : '';
-    const rxSnippet = product?.requiresPrescription
+    const isRx = Boolean(product?.requiresPrescription);
+    const subLabel = isRx ? 'Price & Info' : 'Price & Uses';
+    const prodCandidates = [
+      `${prodName}${packPart} – ${subLabel} | Medicsys Pharmacy`,
+      `${prodName} – ${subLabel} | Medicsys Pharmacy`,
+      `${prodName}${packPart} | Medicsys Pharmacy`,
+      `${prodName} | Medicsys Pharmacy`,
+    ];
+    const title = fitTitle(
+      prodCandidates.find((c) => c.length <= 60) || prodCandidates[prodCandidates.length - 1]
+    );
+    const priceSnippet = product?.price ? ` ₹${Number(product.price).toFixed(0)}.` : '';
+    const rxSnippet = isRx
       ? ' Valid prescription required before dispensing.'
       : '';
     const description = fitDescription(
       product?.description ||
-        `${prodName}${packPart ? ` (${product.packSize})` : ''} at Medicsys Pharmacy, Satanpur, Samastipur.${priceSnippet}${rxSnippet} Pickup free or Rs 20/km delivery.`
+        `${prodName}${packPart ? ` (${product.packSize})` : ''} at Medicsys Pharmacy, Satanpur, Samastipur.${priceSnippet}${rxSnippet} Pickup free or ₹20/km delivery.`
     );
     const canonical = buildCanonicalUrl(`/product/${encodeURIComponent(product?.slug || slug)}`, canonicalOrigin);
     const image = toAbsoluteUrl(product?.imageUrl || DEFAULT_OG_IMAGE_PATH, canonicalOrigin);
+    const isDefaultOg = !product?.imageUrl;
 
     const productSchema = product
       ? {
@@ -469,8 +491,13 @@ export function getRouteMeta({
       robots: 'index, follow',
       ogType: 'product',
       ogImage: image,
+      ogImageAlt: title,
+      ...(isDefaultOg
+        ? { ogImageWidth: DEFAULT_OG_IMAGE_WIDTH, ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT }
+        : {}),
       ogLocale: 'en_IN',
       twitterCard: 'summary_large_image',
+      preloadHero: false,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -537,8 +564,12 @@ export function getRouteMeta({
       robots: staticEntry.robots || 'index, follow',
       ogType: staticEntry.ogType || 'website',
       ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, canonicalOrigin),
+      ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
+      ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
+      ogImageAlt: fitTitle(staticEntry.title, 60),
       ogLocale: 'en_IN',
       twitterCard: 'summary_large_image',
+      preloadHero: normPath === '/',
       jsonLd: graph,
     };
   }

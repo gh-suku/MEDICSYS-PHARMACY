@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -90,27 +91,21 @@ export function CategoryPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <nav className="catalog-breadcrumb" aria-label="Breadcrumb">
-          <AppLink to="/" className="catalog-breadcrumb__link">
-            Home
-          </AppLink>
-          <ChevronRight size={14} aria-hidden="true" />
-          <AppLink to="/products" className="catalog-breadcrumb__link">
-            Categories
-          </AppLink>
-          {activeCategory && (
-            <>
-              <ChevronRight size={14} aria-hidden="true" />
-              <span className="catalog-breadcrumb__current">{pageTitle}</span>
-            </>
-          )}
-        </nav>
+        <Breadcrumbs
+          items={[
+            { label: 'Home', to: '/' },
+            { label: 'Categories', to: '/products' },
+            ...(activeCategory ? [{ label: pageTitle }] : []),
+          ]}
+        />
 
         <div className="card catalog-banner-card">
           <div className="catalog-banner-card__copy">
             <span className="eyebrow-badge">
               <ShieldCheck size={14} aria-hidden="true" />
-              {activeCategory ? activeCategory.badge : `${categories.length} Categories`}
+              {activeCategory
+                ? activeCategory.badge
+                : `${categories.length} ${categories.length === 1 ? 'Category' : 'Categories'}`}
             </span>
             <h1 className="page-title catalog-banner-card__title">{pageTitle}</h1>
             <p className="section-subtitle">{pageSubtitle}</p>
@@ -121,13 +116,15 @@ export function CategoryPage({
                 {DELIVERY_CONFIG.maxDistanceKm} km)
               </span>
               <span className="card-pill-tag">Store Pickup: ₹0</span>
-              <span className="card-pill-tag">{filteredProducts.length} Products</span>
+              <span className="card-pill-tag">
+                {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
+              </span>
             </div>
           </div>
 
           {activeCategory?.imageUrl && (
             <div className="catalog-banner-card__visual">
-              <img src={activeCategory.imageUrl} alt={pageTitle} />
+              <img src={activeCategory.imageUrl} width={96} height={96} alt={pageTitle} />
             </div>
           )}
         </div>
@@ -163,6 +160,7 @@ export function CategoryPage({
             <input
               type="search"
               className="form-input form-input--with-icon"
+              aria-label="Search medicines, brands, or healthcare essentials"
               placeholder="Search medicines, brands, or essentials..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

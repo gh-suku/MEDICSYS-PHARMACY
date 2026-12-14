@@ -88,7 +88,7 @@ export function Footer({ onOpenCookiePrefs }) {
 
           {footerColumns.map((col) => (
             <div key={col.title}>
-              <h3 className="footer-col__title">{col.title}</h3>
+              <h2 className="footer-col__title">{col.title}</h2>
               <ul className="footer-col__list">
                 {col.links.map((link) => (
                   <li key={link.label}>
@@ -110,7 +110,11 @@ export function Footer({ onOpenCookiePrefs }) {
                         {link.label}
                       </a>
                     ) : (
-                      <AppLink to={link.href} className="footer-col__link">
+                      <AppLink
+                        to={link.href}
+                        className="footer-col__link"
+                        rel={link.rel || undefined}
+                      >
                         {link.label}
                       </AppLink>
                     )}

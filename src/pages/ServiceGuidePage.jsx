@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { IconGlyph } from '../components/IconGlyph';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData';
@@ -66,6 +67,12 @@ export function ServiceGuidePage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
+        <Breadcrumbs
+          items={[
+            { label: 'Home', to: '/' },
+            { label: `${guide.titleLead} ${guide.titleAccent}` },
+          ]}
+        />
         <div className="policy-header">
           <AppLink to="/#services" className="btn btn--secondary btn--sm" style={{ width: 'fit-content' }}>
             <ArrowLeft size={15} aria-hidden="true" />

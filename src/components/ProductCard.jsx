@@ -25,9 +25,19 @@ export function ProductCard({
   return (
     <article className="card sku-card">
       <AppLink to={productUrl} className="sku-card__media" aria-label={product.name}>
-        {discountPct > 0 && <span className="sku-card__discount">{discountPct}% OFF</span>}
+        {!product.requiresPrescription && discountPct > 0 && (
+          <span className="sku-card__discount">{discountPct}% OFF</span>
+        )}
         {product.requiresPrescription && <span className="sku-card__rx">Rx</span>}
-        <img src={imageSrc} alt={product.name} className="sku-card__img" loading="lazy" />
+        <img
+          src={imageSrc}
+          width={120}
+          height={120}
+          alt={product.name}
+          className="sku-card__img"
+          loading="lazy"
+          decoding="async"
+        />
       </AppLink>
 
       <div className="sku-card__body">

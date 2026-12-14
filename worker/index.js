@@ -29,6 +29,12 @@ import {
   rewriteHtmlResponse,
   routeToPrerenderAssetPath,
 } from './lib/seoRewriter.js';
+import {
+  buildCategoriesSitemapXml,
+  buildPagesSitemapXml,
+  buildProductsSitemapXml,
+  buildSitemapIndexXml,
+} from './lib/sitemap.js';
 
 const CANONICAL_APEX_HOST = 'medicsyspharmacy.in';
 const CANONICAL_WWW_HOST = 'www.medicsyspharmacy.in';
@@ -303,6 +309,79 @@ async function serveErrorPage(env, requestUrl, { pathname, statusCode, category 
   });
 }
 
+async function handleSitemapRequest(request, env, url) {
+  const path = url.pathname;
+  const isLocalHost = isLocalOrPreviewHost(url.hostname);
+  const headers = {
+    'Content-Type': 'application/xml; charset=utf-8',
+    'Cache-Control': isLocalHost
+      ? 'no-store'
+      : 'public, max-age=300, stale-while-revalidate=3600',
+    'X-Robots-Tag': 'noindex',
+  };
+
+  if (path === '/sitemap.xml') {
+    const xml = buildSitemapIndexXml();
+    return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers });
+  }
+
+  if (path === '/sitemap-pages.xml') {
+    const xml = buildPagesSitemapXml();
+    return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers });
+  }
+
+  const cfg = resolveSupabaseConfig(env);
+  if (path === '/sitemap-categories.xml') {
+    let rows = [];
+    if (cfg.hasReadAccess) {
+      try {
+        const res = await safeSupabaseQuery(
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'categories?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=display_order.asc,created_at.asc',
+          })
+        );
+        if (Array.isArray(res)) rows = res;
+      } catch {
+        const assetFallback = await fetchAsset(env, url, '/sitemap-categories.xml', request.method);
+        if (assetFallback && assetFallback.status === 200) return assetFallback;
+      }
+    } else {
+      const assetFallback = await fetchAsset(env, url, '/sitemap-categories.xml', request.method);
+      if (assetFallback && assetFallback.status === 200) return assetFallback;
+    }
+    const xml = buildCategoriesSitemapXml({ categories: rows });
+    return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers });
+  }
+
+  if (path === '/sitemap-products.xml') {
+    let rows = [];
+    if (cfg.hasReadAccess) {
+      try {
+        const res = await safeSupabaseQuery(
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'products?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=created_at.desc',
+          })
+        );
+        if (Array.isArray(res)) rows = res;
+      } catch {
+        const assetFallback = await fetchAsset(env, url, '/sitemap-products.xml', request.method);
+        if (assetFallback && assetFallback.status === 200) return assetFallback;
+      }
+    } else {
+      const assetFallback = await fetchAsset(env, url, '/sitemap-products.xml', request.method);
+      if (assetFallback && assetFallback.status === 200) return assetFallback;
+    }
+    const xml = buildProductsSitemapXml({ products: rows });
+    return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers });
+  }
+
+  return null;
+}
+
 async function handlePublicHtmlRequest(request, env) {
   const url = new URL(request.url);
   const rawPathname = url.pathname;
@@ -322,11 +401,29 @@ async function handlePublicHtmlRequest(request, env) {
         },
       });
     }
+
+    if (
+      rawPathname === '/sitemap.xml' ||
+      rawPathname === '/sitemap-pages.xml' ||
+      rawPathname === '/sitemap-categories.xml' ||
+      rawPathname === '/sitemap-products.xml'
+    ) {
+      const sitemapRes = await handleSitemapRequest(request, env, url);
+      if (sitemapRes) return sitemapRes;
+    }
   }
 
   if (isStaticAssetPath(rawPathname)) {
     if (env?.ASSETS?.fetch) {
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      if (assetRes.status === 200 && rawPathname.startsWith('/assets/')) {
+        const h = new Headers(assetRes.headers);
+        if (!h.get('Cache-Control')) {
+          h.set('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        return new Response(assetRes.body, { status: 200, headers: h });
+      }
+      return assetRes;
     }
     return new Response('Not Found', { status: 404 });
   }
