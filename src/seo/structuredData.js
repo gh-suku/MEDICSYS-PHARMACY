@@ -6,7 +6,7 @@
  */
 
 import { DELIVERY_CONFIG } from '../data/catalogDefaults.js';
-import { companyInfo, faqItems } from '../data/siteData.js';
+import { companyInfo, expandedFaqItems } from '../data/siteData.js';
 
 export const EDITORIAL_LAST_UPDATED = '2026-12-14';
 
@@ -184,8 +184,8 @@ export function buildServiceNodes(origin) {
   ];
 }
 
-export function buildFaqPageNode(canonical, items = faqItems) {
-  const list = Array.isArray(items) && items.length > 0 ? items : faqItems;
+export function buildFaqPageNode(canonical, items = expandedFaqItems) {
+  const list = Array.isArray(items) && items.length > 0 ? items : expandedFaqItems;
   return {
     '@type': 'FAQPage',
     '@id': `${canonical}#faq`,
@@ -420,6 +420,8 @@ export function buildMedicalWebPageNode({
   title,
   description,
   isMedicalArticle = true,
+  lastUpdated = EDITORIAL_LAST_UPDATED,
+  citations = [],
 }) {
   return {
     '@type': isMedicalArticle ? 'MedicalWebPage' : 'WebPage',
@@ -429,11 +431,47 @@ export function buildMedicalWebPageNode({
     headline: title,
     description,
     inLanguage: 'en-IN',
-    datePublished: EDITORIAL_LAST_UPDATED,
-    dateModified: EDITORIAL_LAST_UPDATED,
+    datePublished: lastUpdated || EDITORIAL_LAST_UPDATED,
+    dateModified: lastUpdated || EDITORIAL_LAST_UPDATED,
     author: { '@id': `${origin}/#organization` },
     publisher: { '@id': `${origin}/#organization` },
     mainEntityOfPage: canonical,
     isPartOf: { '@id': `${origin}/#website` },
+    ...(Array.isArray(citations) && citations.length > 0 ? { citation: citations } : {}),
   };
+}
+
+export function buildHealthTipSchemaNodes({ origin, canonical, title, description, tip }) {
+  if (!tip) return [];
+  const citations = (tip.references || []).map((ref) => ({
+    '@type': 'CreativeWork',
+    name: ref.label,
+    url: ref.url,
+  }));
+
+  return [
+    buildMedicalWebPageNode({
+      origin,
+      canonical,
+      title,
+      description,
+      isMedicalArticle: true,
+      lastUpdated: tip.lastUpdated || EDITORIAL_LAST_UPDATED,
+      citations,
+    }),
+    {
+      '@type': 'Article',
+      '@id': `${canonical}#article`,
+      mainEntityOfPage: { '@id': `${canonical}#webpage` },
+      headline: tip.headlineQuestion || tip.title,
+      description: tip.directAnswer || description,
+      inLanguage: 'en-IN',
+      datePublished: tip.lastUpdated || EDITORIAL_LAST_UPDATED,
+      dateModified: tip.lastUpdated || EDITORIAL_LAST_UPDATED,
+      author: { '@id': `${origin}/#organization` },
+      publisher: { '@id': `${origin}/#organization` },
+      about: { '@type': 'Thing', name: tip.tag },
+      ...(citations.length > 0 ? { citation: citations } : {}),
+    },
+  ];
 }

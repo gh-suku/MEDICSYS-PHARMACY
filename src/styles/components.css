@@ -5488,8 +5488,203 @@
   border: 1px solid var(--color-border);
 }
 
+/* =========================================================
+   PHASE 5 — AEO KEY FACTS, STEPS & TOPIC FAQ STYLES
+   ========================================================= */
+.section-header--split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.aeo-brief-card {
+  margin-top: var(--space-lg);
+  margin-bottom: var(--space-lg);
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  background: var(--gradient-card-subtle);
+  border: 1px solid var(--color-border);
+}
+
+.aeo-brief-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.aeo-updated-tag {
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-subheading);
+  color: var(--color-text-secondary);
+}
+
+.aeo-brief-card__question {
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: var(--font-weight-heading);
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.aeo-brief-card__answer {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.aeo-key-facts__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.aeo-key-facts__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.aeo-key-facts__table th,
+.aeo-key-facts__table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.aeo-key-facts__table tr:last-child th,
+.aeo-key-facts__table tr:last-child td {
+  border-bottom: none;
+}
+
+.aeo-key-facts__table th {
+  width: 34%;
+  font-weight: var(--font-weight-subheading);
+  color: var(--color-text-primary);
+  background-color: var(--color-primary-soft);
+}
+
+.aeo-key-facts__table td {
+  color: var(--color-text-secondary);
+}
+
+.aeo-steps-block__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: var(--font-weight-subheading);
+  color: var(--color-text-primary);
+  margin: 0 0 var(--space-xs);
+}
+
+.aeo-steps-list {
+  margin: 0;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+}
+
+.aeo-steps-list__item strong {
+  color: var(--color-text-primary);
+}
+
+.aeo-brief-card__verify {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.faq-see-more-row {
+  margin-top: var(--space-md);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.faq-chevron-flip {
+  transform: rotate(180deg);
+}
+
+.faq-more-topics {
+  margin-top: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.faq-more-topics[hidden] {
+  display: none;
+}
+
+.faq-topic-heading {
+  font-size: 1.05rem;
+  font-weight: var(--font-weight-heading);
+  color: var(--color-primary-dark);
+  margin: 0 0 var(--space-sm);
+}
+
+.tips-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
+}
+
+.tips-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.tips-hub-card__footer {
+  margin-top: auto;
+  padding-top: var(--space-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.aeo-disclaimer-text {
+  margin-top: var(--space-xs);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.aeo-sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.aeo-related-list {
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
 @media (max-width: 960px) {
-  .contact-page-grid {
+  .contact-page-grid,
+  .tips-hub-grid {
     grid-template-columns: 1fr;
   }
 }

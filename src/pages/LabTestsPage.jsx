@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -335,6 +336,26 @@ export function LabTestsPage({
             Once booked by a patient, that slot is immediately blocked.
           </p>
         </div>
+
+        <AeoKeyFacts
+          id="lab-test-facts"
+          eyebrow="Diagnostic & Home Pickup Guide"
+          question="How do I book a lab test with home sample collection in Satanpur?"
+          directAnswer="Select your required diagnostic blood or wellness test below, choose either Walk-in Lab Visit (₹0 extra fee) or Home Sample Collection within 5 km of Satanpur (₹20/km), pick an available slot, and confirm via Razorpay online or cash/UPI at collection."
+          facts={[
+            { label: 'Collection Modes', value: 'Walk-in Lab Visit (Free) or Home Collection (Satanpur ≤ 5 km)' },
+            { label: 'Home Pickup Charge', value: '₹20 per km within Satanpur village (up to 5 km)' },
+            { label: 'Preparation Guidance', value: 'Check fasting or sample notes displayed on each test card' },
+            { label: 'Report Delivery', value: 'Digital report via registered contact & printed copy at desk' },
+          ]}
+          stepsHeading="How to Schedule Lab Sample Collection"
+          steps={[
+            { title: 'Pick Required Diagnostic Test', detail: 'Inspect sample type, fasting note, and turnaround time.' },
+            { title: 'Choose Walk-in or Home Pickup', detail: 'Select Ward 01 lab visit (₹0) or Satanpur doorstep pickup (≤ 5 km).' },
+            { title: 'Reserve Daily Collection Slot', detail: 'Slots lock automatically to prevent double booking.' },
+            { title: 'Receive Verified Reports', detail: 'Reports share digitally within listed test turnaround times.' },
+          ]}
+        />
 
         {errorMsg && (
           <div className="auth-error-box" style={{ marginBottom: 'var(--space-md)' }} role="alert">

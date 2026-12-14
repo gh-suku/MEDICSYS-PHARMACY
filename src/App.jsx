@@ -41,6 +41,7 @@ const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
 const PolicyPage = lazyNamed(() => import('./pages/PolicyPage'), 'PolicyPage');
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
+const HealthTipPage = lazyNamed(() => import('./pages/HealthTipPage'), 'HealthTipPage');
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
@@ -348,6 +349,7 @@ function AppShell() {
   const ActivePolicyPage = ssrPages?.PolicyPage || PolicyPage;
   const ActiveAboutPage = ssrPages?.AboutPage || AboutPage;
   const ActiveContactPage = ssrPages?.ContactPage || ContactPage;
+  const ActiveHealthTipPage = ssrPages?.HealthTipPage || HealthTipPage;
 
   const renderPage = () => {
     if (pathname === '/') {
@@ -499,6 +501,13 @@ function AppShell() {
 
     if (pathname === '/contact') {
       return <ActiveContactPage />;
+    }
+
+    if (pathname === '/health-tips' || pathname.startsWith('/health-tips/')) {
+      const tipSlug = pathname.startsWith('/health-tips/')
+        ? decodeURIComponent(pathname.slice('/health-tips/'.length))
+        : '';
+      return <ActiveHealthTipPage slug={tipSlug} />;
     }
 
     if (POLICY_PAGES[pathname]) {

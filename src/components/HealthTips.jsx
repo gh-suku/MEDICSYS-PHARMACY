@@ -2,32 +2,40 @@ import React from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { assets } from '../assets/images';
 import { healthTipsList } from '../data/siteData';
+import { AppLink } from '../router/RouterContext';
 import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 5 — Health Tips / Wellness
- * Actionable daily wellness cards paired with the tilted healthcare illustration.
+ * Direct crawlable links to indexable `/health-tips/:slug` wellness articles.
  */
-export function HealthTips({ onSelectTip }) {
+export function HealthTips() {
   return (
     <section id="health-tips" className="section section--soft">
       <div className="container">
-        <div className="section-header">
-          <span className="eyebrow-badge">Health Tips</span>
-          <h2 className="section-title">
-            Live Healthy, <span className="text-accent">Live Better</span>
-          </h2>
-          <p className="section-subtitle">Simple tips for a healthier lifestyle.</p>
+        <div className="section-header section-header--split">
+          <div>
+            <span className="eyebrow-badge">Health Tips</span>
+            <h2 className="section-title">
+              Live Healthy, <span className="text-accent">Live Better</span>
+            </h2>
+            <p className="section-subtitle">
+              Practical wellness habits and pharmacist-curated health guides.
+            </p>
+          </div>
+          <AppLink to="/health-tips" className="btn btn--secondary btn--sm">
+            <span>View All Guides</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </AppLink>
         </div>
 
         <div className="tips-layout">
           <div className="tips-list">
             {healthTipsList.map((tip) => (
-              <button
+              <AppLink
                 key={tip.id}
-                type="button"
+                to={tip.href}
                 className="tip-row-card"
-                onClick={() => onSelectTip(tip.id)}
               >
                 <div className="tip-row-card__left">
                   <span className="icon-circle">
@@ -44,10 +52,10 @@ export function HealthTips({ onSelectTip }) {
                 </div>
 
                 <span className="tip-row-card__action">
-                  Read More
+                  Read Full Guide
                   <ArrowRight size={15} aria-hidden="true" />
                 </span>
-              </button>
+              </AppLink>
             ))}
           </div>
 

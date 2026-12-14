@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { build as viteBuild } from 'vite';
 import react from '@vitejs/plugin-react';
 
-import { companyInfo, faqItems } from '../src/data/siteData.js';
+import { companyInfo, expandedFaqItems } from '../src/data/siteData.js';
 import {
   CANONICAL_ORIGIN,
   PRIVATE_NOINDEX_ROUTES,
@@ -209,9 +209,13 @@ test('Phase 4 Built Prerender Schema Validation: parses and validates JSON-LD @g
       if (route === '/') {
         const faqNode = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
         assert.ok(faqNode);
-        assert.equal(faqNode.mainEntity.length, faqItems.length);
-        for (const q of faqItems) {
-          assert.ok(html.includes(q.question), `Home HTML missing FAQ question "${q.question}"`);
+        assert.equal(faqNode.mainEntity.length, expandedFaqItems.length);
+        const decodedHtml = html
+          .replace(/&amp;/g, '&')
+          .replace(/&#x27;/g, "'")
+          .replace(/&quot;/g, '"');
+        for (const q of expandedFaqItems) {
+          assert.ok(decodedHtml.includes(q.question), `Home HTML missing FAQ question "${q.question}"`);
           assert.ok(
             faqNode.mainEntity.some((n) => n.name === q.question && n.acceptedAnswer.text === q.answer),
             `FAQPage JSON-LD must match visible FAQ "${q.question}"`

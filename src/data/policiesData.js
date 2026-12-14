@@ -114,7 +114,7 @@ export const POLICY_PAGES = {
       },
       {
         heading: '4. Refund Processing',
-        body: 'Approved refunds for eligible returns or cancelled prepaid orders are processed back to the original payment source or settled at the pharmacy counter within standard banking timelines.',
+        body: 'Approved refunds for eligible returns or cancelled prepaid orders are processed through Razorpay back to your original payment method (UPI, card, netbanking, or wallet) within 5–7 business days per standard Razorpay banking timelines, or settled at the pharmacy counter for eligible offline orders.',
       },
       {
         heading: '5. Escalations & Support',

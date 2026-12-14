@@ -1,4 +1,4 @@
-import { companyInfo } from '../data/siteData.js';
+import { companyInfo, healthTipsList } from '../data/siteData.js';
 import { POLICY_PAGES } from '../data/policiesData.js';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData.js';
 import {
@@ -6,6 +6,7 @@ import {
   buildCollectionSchemaNodes,
   buildDoctorClinicSchemaNodes,
   buildFaqPageNode,
+  buildHealthTipSchemaNodes,
   buildLabTestsSchemaNodes,
   buildMedicalWebPageNode,
   buildOrganizationNode,
@@ -20,6 +21,8 @@ export const DEFAULT_OG_IMAGE_PATH = '/images/og-medicsys.png';
 export const DEFAULT_OG_IMAGE_WIDTH = 1200;
 export const DEFAULT_OG_IMAGE_HEIGHT = 630;
 
+export const HEALTH_TIP_ROUTES = healthTipsList.map((tip) => tip.href);
+
 export const STATIC_PUBLIC_ROUTES = [
   '/',
   '/products',
@@ -31,6 +34,8 @@ export const STATIC_PUBLIC_ROUTES = [
   '/baby-care-products',
   '/personal-care',
   '/health-devices',
+  '/health-tips',
+  ...HEALTH_TIP_ROUTES,
   '/about',
   '/contact',
   '/privacy-policy',
@@ -200,6 +205,22 @@ const STATIC_ROUTE_META = {
       'Accuracy checklists for BP monitors, glucometers, pulse oximeters, thermometers, and nebulizers from Medicsys Pharmacy, Satanpur.',
     ogType: 'article',
   },
+  '/health-tips': {
+    title: 'Daily Health Tips & Wellness Guides | Medicsys Pharmacy',
+    description:
+      'Practical nutrition, daily movement, hydration, and stress management health guides curated by Medicsys Pharmacy in Satanpur, Samastipur.',
+    ogType: 'website',
+  },
+  ...Object.fromEntries(
+    healthTipsList.map((tip) => [
+      tip.href,
+      {
+        title: `${tip.title} — Health Guide | Medicsys Pharmacy`,
+        description: tip.metaDescription || tip.description,
+        ogType: 'article',
+      },
+    ])
+  ),
   '/privacy-policy': {
     title: 'Privacy Policy | Medicsys Pharmacy',
     description:
@@ -471,22 +492,31 @@ export function getRouteMeta({
     const isPrivate = isPrivatePathname(normPath);
     const guide = SERVICE_GUIDES[normPath];
     const policy = POLICY_PAGES[normPath];
+    const healthTip = healthTipsList.find((tip) => tip.href === normPath) || null;
 
     const breadcrumbItems =
       normPath === '/'
         ? null
-        : [
-            { name: 'Home', path: '/' },
-            {
-              name:
-                guide
-                  ? `${guide.titleLead} ${guide.titleAccent}`
-                  : policy
-                    ? `${policy.titleLead} ${policy.titleAccent}`
-                    : staticEntry.title.split('|')[0].split('—')[0].trim(),
-              path: normPath,
-            },
-          ];
+        : healthTip
+          ? [
+              { name: 'Home', path: '/' },
+              { name: 'Health Tips', path: '/health-tips' },
+              { name: healthTip.title, path: normPath },
+            ]
+          : [
+              { name: 'Home', path: '/' },
+              {
+                name:
+                  guide
+                    ? `${guide.titleLead} ${guide.titleAccent}`
+                    : policy
+                      ? `${policy.titleLead} ${policy.titleAccent}`
+                      : normPath === '/health-tips'
+                        ? 'Health Tips'
+                        : staticEntry.title.split('|')[0].split('—')[0].trim(),
+                path: normPath,
+              },
+            ];
 
     let graph = null;
     if (!isPrivate) {
@@ -560,6 +590,41 @@ export function getRouteMeta({
             isMedicalArticle: false,
           }),
           serviceNodes[1]
+        );
+      } else if (healthTip) {
+        nodes.push(
+          ...buildHealthTipSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            tip: healthTip,
+          })
+        );
+      } else if (normPath === '/health-tips') {
+        const listItems = healthTipsList.map((t, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: t.title,
+          url: `${canonicalOrigin}${t.href}`,
+        }));
+        nodes.push(
+          {
+            '@type': 'CollectionPage',
+            '@id': `${canonical}#collection`,
+            url: canonical,
+            name: staticEntry.title,
+            description: staticEntry.description,
+            inLanguage: 'en-IN',
+            isPartOf: { '@id': `${canonicalOrigin}/#website` },
+            mainEntity: { '@id': `${canonical}#itemlist` },
+          },
+          {
+            '@type': 'ItemList',
+            '@id': `${canonical}#itemlist`,
+            numberOfItems: listItems.length,
+            itemListElement: listItems,
+          }
         );
       } else if (guide) {
         nodes.push(

@@ -48,6 +48,11 @@ export function routeToPrerenderAssetPath(pathname) {
     if (!isSafeSlug(slug)) return null;
     return `/__pages/product/${slug}.html`;
   }
+  if (clean.startsWith('/health-tips/')) {
+    const slug = clean.slice('/health-tips/'.length);
+    if (!isSafeSlug(slug)) return null;
+    return `/__pages/health-tips/${slug}.html`;
+  }
   const segment = clean.slice(1);
   if (!isSafeSlug(segment)) return null;
   return `/__pages/${segment}.html`;

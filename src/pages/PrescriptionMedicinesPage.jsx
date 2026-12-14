@@ -15,6 +15,7 @@ import {
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { submitPrescriptionRequest } from '../services/servicesApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
 
@@ -245,6 +246,26 @@ export function PrescriptionMedicinesPage({ currentUser }) {
             or home delivery.
           </p>
         </div>
+
+        <AeoKeyFacts
+          id="rx-upload-facts"
+          eyebrow="Prescription Filing Guide"
+          question="How do I upload a doctor prescription (parchi) at Medicsys Pharmacy?"
+          directAnswer="Capture a well-lit photo showing your doctor's name, registration number, patient details, date, and medicine list, select Store Pickup (₹0) or Satanpur Home Delivery within 5 km (₹20/km), and submit securely. Our licensed pharmacist verifies Schedule H/H1 prescriptions and confirms availability before packing."
+          facts={[
+            { label: 'Accepted Formats', value: 'JPG, PNG, or WebP compressed safely before upload' },
+            { label: 'Review Authority', value: 'Licensed Pharmacist at Ward 01, Satanpur' },
+            { label: 'Delivery Coverage', value: 'Free Counter Pickup or Satanpur within 5 km (₹20/km)' },
+            { label: 'Privacy Storage', value: 'Private non-public files accessible only to owner & reviewing staff' },
+          ]}
+          stepsHeading="How to Upload a Prescription in 4 Steps"
+          steps={[
+            { title: 'Check Doctor Signature & Date', detail: 'Ensure all medicine strengths and instructions remain sharp and uncropped.' },
+            { title: 'Select & Optimize Photo', detail: 'Choose your prescription image; it compresses cleanly inside your browser.' },
+            { title: 'Choose Pickup or Delivery', detail: 'Pick ₹0 Counter Pickup or Satanpur Home Delivery within 5 km.' },
+            { title: 'Confirm Availability by Phone', detail: 'Our pharmacy desk confirms exact items and total before dispatch.' },
+          ]}
+        />
 
         <div className="checkout-layout">
           <div className="checkout-main-col">

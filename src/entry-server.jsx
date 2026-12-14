@@ -14,6 +14,8 @@ import { AccountSettingsPage } from './pages/AccountSettingsPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
+import { HealthTipPage } from './pages/HealthTipPage';
+import { healthTipsList } from './data/siteData';
 import { getRouteMeta, normalizePathname } from './seo/routeMeta';
 
 const SSR_PAGES = {
@@ -31,6 +33,7 @@ const SSR_PAGES = {
   PolicyPage,
   AboutPage,
   ContactPage,
+  HealthTipPage,
 };
 
 /**
@@ -66,6 +69,12 @@ export function renderPrerenderedPage({
     const slug = decodeURIComponent(pathname.slice('/product/'.length));
     activeProduct = products.find((p) => p.slug === slug || p.id === slug) || null;
     if (!activeProduct && statusCode === 200) {
+      effectiveStatus = 404;
+    }
+  } else if (pathname.startsWith('/health-tips/')) {
+    const slug = decodeURIComponent(pathname.slice('/health-tips/'.length));
+    const foundTip = healthTipsList.find((t) => t.slug === slug || t.id === slug) || null;
+    if (!foundTip && statusCode === 200) {
       effectiveStatus = 404;
     }
   }
