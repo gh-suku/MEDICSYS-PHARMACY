@@ -13,8 +13,9 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
-import { DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -23,8 +24,9 @@ import {
   submitLabTestBooking,
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
 
-const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
+const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
 /**
  * Lab Tests Booking Page (`/lab-tests`).
@@ -35,6 +37,7 @@ export function LabTestsPage({
   currentUser,
   initialLabTests = null,
   initialSlots = null,
+  onLabTestsLoaded = null,
 }) {
   const hasInitial = Array.isArray(initialLabTests);
   const [loading, setLoading] = useState(() => !hasInitial);
@@ -82,6 +85,7 @@ export function LabTestsPage({
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setLabTests(loadedTests);
       setSlots(loadedSlots);
+      onLabTestsLoaded?.(loadedTests);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
         setPaymentMethod('offline');
@@ -96,7 +100,7 @@ export function LabTestsPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onLabTestsLoaded]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -147,10 +151,7 @@ export function LabTestsPage({
 
   const isHomeCollection = collectionMode === 'home_collection';
   const parsedDist = Number(distanceInput);
-  const collectionFee =
-    isHomeCollection && Number.isFinite(parsedDist) && parsedDist > 0 && parsedDist <= DELIVERY_CONFIG.maxDistanceKm
-      ? Math.round(parsedDist * DELIVERY_CONFIG.ratePerKmInr * 100) / 100
-      : 0;
+  const collectionFee = isHomeCollection ? calculateDeliveryFeeInr(parsedDist) : 0;
   const grandTotal = selectedTest
     ? Math.round((Number(selectedTest.priceInr) + collectionFee) * 100) / 100
     : 0;
@@ -188,6 +189,12 @@ export function LabTestsPage({
           paymentMethod: 'offline',
         });
         setConfirmedResult(res);
+        trackEvent('book_lab_test', {
+          currency: 'INR',
+          value: Number(selectedTest?.priceInr || 0),
+          collection_mode: collectionMode,
+          payment_type: 'offline',
+        });
         await loadData();
         return;
       }
@@ -221,6 +228,12 @@ export function LabTestsPage({
         checkoutToken: rzpOrder.checkoutToken,
       });
       setConfirmedResult(res);
+      trackEvent('book_lab_test', {
+        currency: 'INR',
+        value: Number(selectedTest?.priceInr || 0),
+        collection_mode: collectionMode,
+        payment_type: 'razorpay',
+      });
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Unable to confirm your lab test booking.');
@@ -333,6 +346,26 @@ export function LabTestsPage({
             Once booked by a patient, that slot is immediately blocked.
           </p>
         </div>
+
+        <AeoKeyFacts
+          id="lab-test-facts"
+          eyebrow="Diagnostic & Home Pickup Guide"
+          question="How do I book a lab test with home sample collection in Satanpur?"
+          directAnswer="Select your required diagnostic blood or wellness test below, choose either Walk-in Lab Visit (₹0 extra fee) or Home Sample Collection within 15 km of Satanpur (first 5 km FREE, then ₹20/km), pick an available slot, and confirm via Razorpay online or cash/UPI at collection."
+          facts={[
+            { label: 'Collection Modes', value: 'Walk-in Lab Visit (Free) or Home Collection (Satanpur ≤ 15 km)' },
+            { label: 'Home Pickup Charge', value: 'First 5 km FREE, then ₹20/km up to 15 km' },
+            { label: 'Preparation Guidance', value: 'Check fasting or sample notes displayed on each test card' },
+            { label: 'Report Delivery', value: 'Digital report via registered contact & printed copy at desk' },
+          ]}
+          stepsHeading="How to Schedule Lab Sample Collection"
+          steps={[
+            { title: 'Pick Required Diagnostic Test', detail: 'Inspect sample type, fasting note, and turnaround time.' },
+            { title: 'Choose Walk-in or Home Pickup', detail: 'Select Ward 01 lab visit (₹0) or Satanpur doorstep pickup (first 5 km free, ≤ 15 km).' },
+            { title: 'Reserve Daily Collection Slot', detail: 'Slots lock automatically to prevent double booking.' },
+            { title: 'Receive Verified Reports', detail: 'Reports share digitally within listed test turnaround times.' },
+          ]}
+        />
 
         {errorMsg && (
           <div className="auth-error-box" style={{ marginBottom: 'var(--space-md)' }} role="alert">
@@ -541,11 +574,11 @@ export function LabTestsPage({
                         <span className="icon-circle">
                           <Home size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">₹{DELIVERY_CONFIG.ratePerKmInr}/km</span>
+                        <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
                       </div>
                       <div className="tip-row-card__title">Home Sample Collection</div>
                       <p className="benefit-card__desc">
-                        {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km)
+                        {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
                       </p>
                     </button>
                   </div>
@@ -553,18 +586,21 @@ export function LabTestsPage({
                   {isHomeCollection && (
                     <div className="checkout-delivery-box">
                       <div className="checkout-distance-pills">
-                        {DISTANCE_PRESETS.map((km) => (
-                          <button
-                            key={km}
-                            type="button"
-                            className={`policy-pill-link ${
-                              Number(distanceInput) === km ? 'policy-pill-link--active' : ''
-                            }`}
-                            onClick={() => setDistanceInput(String(km))}
-                          >
-                            {km} km (₹{km * DELIVERY_CONFIG.ratePerKmInr})
-                          </button>
-                        ))}
+                        {DISTANCE_PRESETS.map((km) => {
+                          const fee = calculateDeliveryFeeInr(km);
+                          return (
+                            <button
+                              key={km}
+                              type="button"
+                              className={`policy-pill-link ${
+                                Number(distanceInput) === km ? 'policy-pill-link--active' : ''
+                              }`}
+                              onClick={() => setDistanceInput(String(km))}
+                            >
+                              {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                            </button>
+                          );
+                        })}
                       </div>
                       <div className="auth-two-col">
                         <label className="field-group">
@@ -786,14 +822,14 @@ export function LabTestsPage({
           <p className="benefit-card__desc">
             Schedule blood tests and routine health checkups at Medicsys Pharmacy in Satanpur,
             Samastipur. Choose free walk-in lab collection or home sample pickup strictly within
-            5 km of Satanpur at ₹20/km, open everyday 8:00 AM to 10:00 PM.
+            15 km of Satanpur (first 5 km FREE, then ₹20/km), open everyday 8:00 AM to 10:00 PM.
           </p>
           <div className="service-seo-overview__grid">
             <div>
               <h3 className="benefit-card__title">Satanpur Home Sample Pickup</h3>
               <p className="benefit-card__desc">
-                Trained sample collection across Satanpur (up to 5 km radius, ₹20/km) or zero
-                collection charge when you visit our Satanpur - Salempur Rd counter.
+                Trained sample collection across Satanpur (up to 15 km radius: first 5 km FREE,
+                then ₹20/km) or zero collection charge when you visit our Satanpur - Salempur Rd counter.
               </p>
             </div>
             <div>

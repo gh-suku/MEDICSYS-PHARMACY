@@ -1,12 +1,27 @@
-import { DELIVERY_CONFIG } from '../data/catalogDefaults.js';
-import { companyInfo } from '../data/siteData.js';
+import { companyInfo, healthTipsList } from '../data/siteData.js';
 import { POLICY_PAGES } from '../data/policiesData.js';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData.js';
+import {
+  buildBreadcrumbNode,
+  buildCollectionSchemaNodes,
+  buildDoctorClinicSchemaNodes,
+  buildFaqPageNode,
+  buildHealthTipSchemaNodes,
+  buildLabTestsSchemaNodes,
+  buildMedicalWebPageNode,
+  buildOrganizationNode,
+  buildPharmacyNode,
+  buildProductSchemaNode,
+  buildServiceNodes,
+  buildWebSiteNode,
+} from './structuredData.js';
 
 export const CANONICAL_ORIGIN = 'https://medicsyspharmacy.in';
 export const DEFAULT_OG_IMAGE_PATH = '/images/og-medicsys.png';
 export const DEFAULT_OG_IMAGE_WIDTH = 1200;
 export const DEFAULT_OG_IMAGE_HEIGHT = 630;
+
+export const HEALTH_TIP_ROUTES = healthTipsList.map((tip) => tip.href);
 
 export const STATIC_PUBLIC_ROUTES = [
   '/',
@@ -14,11 +29,17 @@ export const STATIC_PUBLIC_ROUTES = [
   '/doctor-consultancy',
   '/lab-tests',
   '/prescription-medicines',
+  '/satanpur-delivery',
   '/otc-health-products',
   '/wellness-nutrition',
   '/baby-care-products',
   '/personal-care',
   '/health-devices',
+  '/health-tips',
+  ...HEALTH_TIP_ROUTES,
+  '/about',
+  '/contact',
+  '/editorial-policy',
   '/privacy-policy',
   '/terms-and-conditions',
   '/cookie-policy',
@@ -129,13 +150,13 @@ const STATIC_ROUTE_META = {
   '/': {
     title: 'Medicsys Pharmacy Satanpur | Medicines, Labs & Doctors',
     description:
-      'Order genuine medicines, upload prescriptions, and book doctor consultations or lab tests in Satanpur, Samastipur. Free pickup or ₹20/km delivery (5 km).',
+      'Order genuine medicines, upload prescriptions & book doctors or lab tests in Satanpur, Samastipur. Free pickup or delivery up to 15 km (5 km free).',
     ogType: 'website',
   },
   '/products': {
     title: 'All Pharmacy Products in Samastipur | Medicsys Pharmacy',
     description:
-      'Browse verified medicines, OTC health items, wellness & baby care at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery within 5 km.',
+      'Browse verified medicines, OTC items & baby care at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery within 15 km (first 5 km free).',
     ogType: 'website',
   },
   '/doctor-consultancy': {
@@ -147,13 +168,19 @@ const STATIC_ROUTE_META = {
   '/lab-tests': {
     title: 'Diagnostic Lab Tests in Satanpur | Medicsys Pharmacy',
     description:
-      'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home sample pickup within 5 km at ₹20/km.',
+      'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home pickup up to 15 km (first 5 km free).',
     ogType: 'website',
   },
   '/prescription-medicines': {
     title: 'Upload Prescription (Rx) Online | Medicsys Pharmacy',
     description:
-      'Upload your doctor prescription photo for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free store pickup or 5 km home delivery.',
+      'Upload your doctor prescription for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free pickup or 15 km delivery (first 5 km free).',
+    ogType: 'website',
+  },
+  '/satanpur-delivery': {
+    title: 'Satanpur Delivery & Ordering Summary | Medicsys Pharmacy',
+    description:
+      'Medicine home delivery within 15 km of Satanpur (first 5 km FREE, then Rs 20/km), free counter pickup everyday 8 AM–10 PM & ordering guide.',
     ogType: 'website',
   },
   '/otc-health-products': {
@@ -186,6 +213,22 @@ const STATIC_ROUTE_META = {
       'Accuracy checklists for BP monitors, glucometers, pulse oximeters, thermometers, and nebulizers from Medicsys Pharmacy, Satanpur.',
     ogType: 'article',
   },
+  '/health-tips': {
+    title: 'Daily Health Tips & Wellness Guides | Medicsys Pharmacy',
+    description:
+      'Practical nutrition, daily movement, hydration, and stress management health guides curated by Medicsys Pharmacy in Satanpur, Samastipur.',
+    ogType: 'website',
+  },
+  ...Object.fromEntries(
+    healthTipsList.map((tip) => [
+      tip.href,
+      {
+        title: `${tip.title} — Health Guide | Medicsys Pharmacy`,
+        description: tip.metaDescription || tip.description,
+        ogType: 'article',
+      },
+    ])
+  ),
   '/privacy-policy': {
     title: 'Privacy Policy | Medicsys Pharmacy',
     description:
@@ -213,7 +256,25 @@ const STATIC_ROUTE_META = {
   '/shipping-policy': {
     title: 'Shipping & Delivery Policy (Satanpur) | Medicsys Pharmacy',
     description:
-      'Medicsys Pharmacy delivery rules: free Store Pickup at Satanpur or Home Delivery within 5 km of Satanpur at Rs 20/km, everyday 8 AM to 10 PM.',
+      'Medicsys Pharmacy delivery rules: free Store Pickup or Satanpur Home Delivery within 15 km (first 5 km free, Rs 20/km after), everyday 8 AM to 10 PM.',
+    ogType: 'website',
+  },
+  '/about': {
+    title: 'About Medicsys Pharmacy | Satanpur, Samastipur',
+    description:
+      'Learn about Medicsys Pharmacy in Satanpur, Samastipur: verified medicines, pharmacist care, doctor clinics & diagnostic lab services 8 AM to 10 PM.',
+    ogType: 'website',
+  },
+  '/contact': {
+    title: 'Contact & Directions — Medicsys Pharmacy Satanpur',
+    description:
+      'Call +91 7254063005, WhatsApp, or visit Medicsys Pharmacy at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Open everyday 8 AM to 10 PM.',
+    ogType: 'website',
+  },
+  '/editorial-policy': {
+    title: 'Editorial & Medical Review Policy | Medicsys Pharmacy',
+    description:
+      'Learn how Medicsys Pharmacy researches, updates, cites CDSCO/MoHFW/ICMR/WHO health guides, and enforces safe Schedule H prescription standards.',
     ogType: 'website',
   },
   '/login': {
@@ -258,75 +319,23 @@ const STATIC_ROUTE_META = {
   },
 };
 
-function buildBasePharmacyJsonLd(origin = CANONICAL_ORIGIN) {
-  return {
-    '@type': 'Pharmacy',
-    '@id': `${origin}/#pharmacy`,
-    name: companyInfo.brandName,
-    url: `${origin}/`,
-    logo: `${origin}/images/medicsys-logo.svg`,
-    image: `${origin}/images/medicsys-logo.svg`,
-    telephone: '+91-7254063005',
-    email: companyInfo.supportEmail,
-    priceRange: '₹',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: 'Satanpur - Salempur Rd, Ward 01',
-      addressLocality: 'Satanpur, Samastipur',
-      addressRegion: 'Bihar',
-      postalCode: '848132',
-      addressCountry: 'IN',
-    },
-    geo: {
-      '@type': 'GeoCoordinates',
-      latitude: 25.75212200900229,
-      longitude: 85.7757575746452,
-    },
-    openingHoursSpecification: [
-      {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday',
-        ],
-        opens: '08:00',
-        closes: '22:00',
-      },
-    ],
-    areaServed: {
-      '@type': 'AdministrativeArea',
-      name: `${DELIVERY_CONFIG.allowedVillage}, Samastipur, Bihar`,
-    },
-  };
-}
-
-function buildBreadcrumbJsonLd(items, origin = CANONICAL_ORIGIN) {
-  return {
-    '@type': 'BreadcrumbList',
-    itemListElement: items.map((item, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      name: item.name,
-      item: item.path ? buildCanonicalUrl(item.path, origin) : undefined,
-    })),
-  };
-}
-
 export function getRouteMeta({
   pathname = '/',
   category = null,
   product = null,
+  categories = [],
+  products = [],
+  doctors = [],
+  labTests = [],
   statusCode = 200,
   origin = CANONICAL_ORIGIN,
 } = {}) {
   const normPath = normalizePathname(pathname);
   const canonicalOrigin = CANONICAL_ORIGIN;
-  const pharmacyEntity = buildBasePharmacyJsonLd(canonicalOrigin);
+  const organizationEntity = buildOrganizationNode(canonicalOrigin);
+  const pharmacyEntity = buildPharmacyNode(canonicalOrigin);
+  const websiteEntity = buildWebSiteNode(canonicalOrigin);
+  const buildUrl = (p) => buildCanonicalUrl(p, canonicalOrigin);
 
   if (statusCode === 404 || statusCode === 410) {
     const isGone = statusCode === 410;
@@ -391,22 +400,25 @@ export function getRouteMeta({
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
+          organizationEntity,
           pharmacyEntity,
-          {
-            '@type': 'CollectionPage',
-            '@id': `${canonical}#collection`,
-            url: canonical,
-            name: title,
+          websiteEntity,
+          ...buildCollectionSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title,
             description,
-            isPartOf: { '@id': `${canonicalOrigin}/#website` },
-          },
-          buildBreadcrumbJsonLd(
+            products,
+            activeCategory: category || { slug },
+          }),
+          buildBreadcrumbNode(
             [
               { name: 'Home', path: '/' },
               { name: 'Products', path: '/products' },
               { name: catName, path: `/category/${encodeURIComponent(category?.slug || slug)}` },
             ],
-            canonicalOrigin
+            canonical,
+            buildUrl
           ),
         ],
       },
@@ -440,36 +452,13 @@ export function getRouteMeta({
     const image = toAbsoluteUrl(product?.imageUrl || DEFAULT_OG_IMAGE_PATH, canonicalOrigin);
     const isDefaultOg = !product?.imageUrl;
 
-    const productSchema = product
-      ? {
-          '@type': 'Product',
-          '@id': `${canonical}#product`,
-          name: prodName,
-          description,
-          image,
-          sku: product.sku || product.id,
-          brand: {
-            '@type': 'Brand',
-            name: product.brand || companyInfo.brandName,
-          },
-          ...(!product.requiresPrescription
-            ? {
-                offers: {
-                  '@type': 'Offer',
-                  url: canonical,
-                  priceCurrency: 'INR',
-                  price: Number(product.price || 0).toFixed(2),
-                  availability:
-                    Number(product.stockCount ?? 0) > 0
-                      ? 'https://schema.org/InStock'
-                      : 'https://schema.org/OutOfStock',
-                  itemCondition: 'https://schema.org/NewCondition',
-                  seller: { '@id': `${canonicalOrigin}/#pharmacy` },
-                },
-              }
-            : {}),
-        }
-      : null;
+    const productSchema = buildProductSchemaNode({
+      origin: canonicalOrigin,
+      canonical,
+      product: product ? { ...product, name: prodName } : null,
+      description,
+      image,
+    });
 
     const breadcrumbs = [
       { name: 'Home', path: '/' },
@@ -501,9 +490,11 @@ export function getRouteMeta({
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
+          organizationEntity,
           pharmacyEntity,
+          websiteEntity,
           ...(productSchema ? [productSchema] : []),
-          buildBreadcrumbJsonLd(breadcrumbs, canonicalOrigin),
+          buildBreadcrumbNode(breadcrumbs, canonical, buildUrl),
         ],
       },
     };
@@ -515,47 +506,209 @@ export function getRouteMeta({
     const isPrivate = isPrivatePathname(normPath);
     const guide = SERVICE_GUIDES[normPath];
     const policy = POLICY_PAGES[normPath];
+    const healthTip = healthTipsList.find((tip) => tip.href === normPath) || null;
 
     const breadcrumbItems =
       normPath === '/'
         ? null
-        : [
-            { name: 'Home', path: '/' },
-            {
-              name:
-                guide
-                  ? `${guide.titleLead} ${guide.titleAccent}`
-                  : policy
-                    ? `${policy.titleLead} ${policy.titleAccent}`
-                    : staticEntry.title.split('|')[0].split('—')[0].trim(),
-              path: normPath,
-            },
-          ];
+        : healthTip
+          ? [
+              { name: 'Home', path: '/' },
+              { name: 'Health Tips', path: '/health-tips' },
+              { name: healthTip.title, path: normPath },
+            ]
+          : [
+              { name: 'Home', path: '/' },
+              {
+                name:
+                  guide
+                    ? `${guide.titleLead} ${guide.titleAccent}`
+                    : policy
+                      ? `${policy.titleLead} ${policy.titleAccent}`
+                      : normPath === '/health-tips'
+                        ? 'Health Tips'
+                        : staticEntry.title.split('|')[0].split('—')[0].trim(),
+                path: normPath,
+              },
+            ];
 
-    const graph = isPrivate
-      ? null
-      : {
-          '@context': 'https://schema.org',
-          '@graph': [
-            pharmacyEntity,
-            {
-              '@type': 'WebSite',
-              '@id': `${canonicalOrigin}/#website`,
-              url: `${canonicalOrigin}/`,
-              name: companyInfo.brandName,
-              publisher: { '@id': `${canonicalOrigin}/#pharmacy` },
-            },
-            {
-              '@type': guide ? 'MedicalWebPage' : 'WebPage',
-              '@id': `${canonical}#webpage`,
-              url: canonical,
-              name: staticEntry.title,
-              description: staticEntry.description,
-              isPartOf: { '@id': `${canonicalOrigin}/#website` },
-            },
-            ...(breadcrumbItems ? [buildBreadcrumbJsonLd(breadcrumbItems, canonicalOrigin)] : []),
-          ],
-        };
+    let graph = null;
+    if (!isPrivate) {
+      const nodes = [organizationEntity, pharmacyEntity, websiteEntity];
+      const serviceNodes = buildServiceNodes(canonicalOrigin);
+
+      if (normPath === '/') {
+        nodes.push(
+          {
+            '@type': 'WebPage',
+            '@id': `${canonical}#webpage`,
+            url: canonical,
+            name: staticEntry.title,
+            description: staticEntry.description,
+            inLanguage: 'en-IN',
+            mainEntity: { '@id': `${canonicalOrigin}/#pharmacy` },
+            isPartOf: { '@id': `${canonicalOrigin}/#website` },
+          },
+          buildFaqPageNode(canonical),
+          ...serviceNodes
+        );
+      } else if (normPath === '/products') {
+        nodes.push(
+          ...buildCollectionSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            categories,
+            products,
+          })
+        );
+      } else if (normPath === '/doctor-consultancy') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildDoctorClinicSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            doctors,
+          }),
+          serviceNodes[2]
+        );
+      } else if (normPath === '/lab-tests') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildLabTestsSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            labTests,
+          })
+        );
+      } else if (normPath === '/prescription-medicines') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          serviceNodes[1]
+        );
+      } else if (normPath === '/satanpur-delivery') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          serviceNodes[0]
+        );
+      } else if (healthTip) {
+        nodes.push(
+          ...buildHealthTipSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            tip: healthTip,
+          })
+        );
+      } else if (normPath === '/health-tips') {
+        const listItems = healthTipsList.map((t, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: t.title,
+          url: `${canonicalOrigin}${t.href}`,
+        }));
+        nodes.push(
+          {
+            '@type': 'CollectionPage',
+            '@id': `${canonical}#collection`,
+            url: canonical,
+            name: staticEntry.title,
+            description: staticEntry.description,
+            inLanguage: 'en-IN',
+            isPartOf: { '@id': `${canonicalOrigin}/#website` },
+            mainEntity: { '@id': `${canonical}#itemlist` },
+          },
+          {
+            '@type': 'ItemList',
+            '@id': `${canonical}#itemlist`,
+            numberOfItems: listItems.length,
+            itemListElement: listItems,
+          }
+        );
+      } else if (guide) {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: true,
+          })
+        );
+      } else if (normPath === '/about' || normPath === '/contact') {
+        nodes.push({
+          '@type': normPath === '/about' ? 'AboutPage' : 'ContactPage',
+          '@id': `${canonical}#webpage`,
+          url: canonical,
+          name: staticEntry.title,
+          description: staticEntry.description,
+          inLanguage: 'en-IN',
+          mainEntity: { '@id': `${canonicalOrigin}/#pharmacy` },
+          isPartOf: { '@id': `${canonicalOrigin}/#website` },
+        });
+      } else if (normPath === '/editorial-policy') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+            citations: [
+              { '@type': 'CreativeWork', name: 'CDSCO India', url: 'https://cdsco.gov.in/' },
+              { '@type': 'CreativeWork', name: 'MoHFW India', url: 'https://www.mohfw.gov.in/' },
+              { '@type': 'CreativeWork', name: 'ICMR India', url: 'https://www.icmr.gov.in/' },
+              { '@type': 'CreativeWork', name: 'World Health Organization', url: 'https://www.who.int/' },
+            ],
+          })
+        );
+      } else {
+        nodes.push({
+          '@type': 'WebPage',
+          '@id': `${canonical}#webpage`,
+          url: canonical,
+          name: staticEntry.title,
+          description: staticEntry.description,
+          inLanguage: 'en-IN',
+          isPartOf: { '@id': `${canonicalOrigin}/#website` },
+        });
+      }
+
+      if (breadcrumbItems) {
+        nodes.push(buildBreadcrumbNode(breadcrumbItems, canonical, buildUrl));
+      }
+
+      graph = {
+        '@context': 'https://schema.org',
+        '@graph': nodes,
+      };
+    }
 
     return {
       title: fitTitle(staticEntry.title, 60),

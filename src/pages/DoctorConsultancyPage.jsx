@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
@@ -22,6 +23,7 @@ import {
   submitConsultationBooking,
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
 
 /**
  * Doctor Consultancy Booking Page (`/doctor-consultancy`).
@@ -32,6 +34,7 @@ export function DoctorConsultancyPage({
   currentUser,
   initialDoctors = null,
   initialSlots = null,
+  onDoctorsLoaded = null,
 }) {
   const hasInitial = Array.isArray(initialDoctors);
   const [loading, setLoading] = useState(() => !hasInitial);
@@ -74,6 +77,7 @@ export function DoctorConsultancyPage({
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setDoctors(loadedDoctors);
       setSlots(loadedSlots);
+      onDoctorsLoaded?.(loadedDoctors);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
         setPaymentMethod('offline');
@@ -88,7 +92,7 @@ export function DoctorConsultancyPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onDoctorsLoaded]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -167,6 +171,12 @@ export function DoctorConsultancyPage({
           paymentMethod: 'offline',
         });
         setConfirmedResult(res);
+        trackEvent('book_consultation', {
+          currency: 'INR',
+          value: Number(selectedDoctor?.consultationFeeInr || 0),
+          consultation_mode: consultationMode,
+          payment_type: 'offline',
+        });
         await loadData();
         return;
       }
@@ -200,6 +210,12 @@ export function DoctorConsultancyPage({
         checkoutToken: rzpOrder.checkoutToken,
       });
       setConfirmedResult(res);
+      trackEvent('book_consultation', {
+        currency: 'INR',
+        value: Number(selectedDoctor?.consultationFeeInr || 0),
+        consultation_mode: consultationMode,
+        payment_type: 'razorpay',
+      });
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Unable to confirm your doctor booking.');
@@ -308,6 +324,26 @@ export function DoctorConsultancyPage({
             Once a slot is booked by a patient, it is automatically locked.
           </p>
         </div>
+
+        <AeoKeyFacts
+          id="consult-booking-facts"
+          eyebrow="Clinic & Online Appointments"
+          question="How do I book a doctor consultation in Satanpur or online?"
+          directAnswer="Choose an active doctor on this page, pick Clinic Visit (Satanpur - Salempur Rd) or Online Phone/Video consultation, reserve an open time slot (single-patient slot lock prevents double booking), and confirm using Razorpay UPI/card or Offline payment at the pharmacy clinic counter."
+          facts={[
+            { label: 'Consultation Modes', value: 'In-Clinic Visit (Satanpur) or Online Phone/Video' },
+            { label: 'Slot Reservation', value: 'Atomic single-patient slot lock per date and time' },
+            { label: 'Payment Options', value: 'Razorpay Online or Offline Cash/UPI at Clinic' },
+            { label: 'Clinic Hours', value: 'Satanpur - Salempur Rd, Ward 01 (8 AM – 10 PM daily)' },
+          ]}
+          stepsHeading="How to Reserve Your Consultation Slot"
+          steps={[
+            { title: 'Select Your Specialist', detail: 'Filter by specialty and check listed fee and consultation modes.' },
+            { title: 'Pick Date & Open Slot', detail: 'Available slots lock immediately upon confirmation to avoid queues.' },
+            { title: 'Choose Visit Mode', detail: 'Book in-clinic visit at Satanpur or remote video/phone checkup.' },
+            { title: 'Complete Booking & Save QR', detail: 'Show your confirmation reference or QR code at check-in.' },
+          ]}
+        />
 
         {errorMsg && (
           <div className="auth-error-box" style={{ marginBottom: 'var(--space-md)' }} role="alert">

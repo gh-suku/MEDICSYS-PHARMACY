@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
-import { AppLink } from '../router/RouterContext';
+import { AppLink, useRouter } from '../router/RouterContext';
 
 /**
  * 1mg-inspired Category & Full Catalog Page (`/products` and `/category/:slug`).
@@ -21,9 +21,15 @@ export function CategoryPage({
   onAddToCart,
   onUpdateQty,
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const { search } = useRouter();
+  const initialQ = useMemo(() => new URLSearchParams(search || '').get('q') || '', [search]);
+  const [searchQuery, setSearchQuery] = useState(initialQ);
   const [rxFilter, setRxFilter] = useState('all'); // 'all' | 'otc' | 'rx'
   const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc' | 'discount'
+
+  useEffect(() => {
+    setSearchQuery(initialQ);
+  }, [initialQ]);
 
   const activeCategory = useMemo(() => {
     if (!categorySlug) return null;
@@ -112,8 +118,8 @@ export function CategoryPage({
             <div className="auth-trust-row">
               <span className="card-pill-tag">
                 <Truck size={13} aria-hidden="true" style={{ marginRight: '5px' }} />
-                {DELIVERY_CONFIG.allowedVillage} Delivery: ₹{DELIVERY_CONFIG.ratePerKmInr}/km (Max{' '}
-                {DELIVERY_CONFIG.maxDistanceKm} km)
+                {DELIVERY_CONFIG.allowedVillage} Delivery: First {DELIVERY_CONFIG.freeDistanceKm} km
+                FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km (Max {DELIVERY_CONFIG.maxDistanceKm} km)
               </span>
               <span className="card-pill-tag">Store Pickup: ₹0</span>
               <span className="card-pill-tag">

@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { ProductCard } from '../components/ProductCard';
 import { IconGlyph } from '../components/IconGlyph';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData';
@@ -107,6 +108,18 @@ export function ServiceGuidePage({
 
         <div className="checkout-layout">
           <div className="checkout-main-col">
+            <AeoKeyFacts
+              id={`${guide.id}-facts`}
+              eyebrow="Quick Summary & Local Availability"
+              question={`What should patients know about ${guide.titleLead} ${guide.titleAccent}?`}
+              directAnswer={guide.subtitle}
+              facts={[
+                { label: 'Store Counter', value: 'Satanpur - Salempur Rd, Ward 01, Samastipur 848132' },
+                { label: 'Local Delivery', value: 'Free Counter Pickup or Satanpur ≤ 15 km (first 5 km free, then ₹20/km)' },
+                { label: 'Pharmacist Help', value: 'Available daily 8:00 AM to 10:00 PM at +91 7254063005' },
+              ]}
+            />
+
             <div className="policy-sections">
               {guide.guidelines.map((item) => (
                 <article key={item.title} className="card policy-clause-card">

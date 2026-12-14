@@ -45,7 +45,8 @@ test('Data: hardcoded starter catalog is removed so only Admin-added categories 
   assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 4);
   assert.equal(DELIVERY_CONFIG.allowedVillage, 'Satanpur');
   assert.equal(DELIVERY_CONFIG.ratePerKmInr, 20);
-  assert.equal(DELIVERY_CONFIG.maxDistanceKm, 5);
+  assert.equal(DELIVERY_CONFIG.freeDistanceKm, 5);
+  assert.equal(DELIVERY_CONFIG.maxDistanceKm, 15);
 });
 
 test('Assets & SiteData: all referenced images, nav links, policies, and public crawl files exist', async () => {

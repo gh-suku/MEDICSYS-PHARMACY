@@ -84,7 +84,7 @@ CREATE TRIGGER trg_products_updated_at
   EXECUTE FUNCTION public.set_updated_at();
 
 -- ============================================================================
--- 2. Pharmacy Orders & Line Items (Store Pickup + Satanpur <= 5 km Delivery)
+-- 2. Pharmacy Orders & Line Items (Store Pickup + Satanpur <= 15 km Delivery)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.orders (
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   village_name text NOT NULL DEFAULT '',
   address_line text NOT NULL DEFAULT '',
   landmark text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   subtotal_inr numeric(10, 2) NOT NULL CHECK (subtotal_inr >= 0),
   delivery_fee_inr numeric(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee_inr >= 0),
   total_inr numeric(10, 2) NOT NULL CHECK (total_inr >= 0),
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
       lower(trim(village_name)) = 'satanpur'
       AND char_length(trim(address_line)) >= 5
       AND distance_km > 0
-      AND distance_km <= 5
+      AND distance_km <= 15
     )
   )
 );
@@ -138,6 +138,24 @@ ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
 ALTER TABLE public.orders
   ADD CONSTRAINT orders_payment_method_check
   CHECK (payment_method IN ('razorpay', 'upi_razorpay_mock', 'offline'));
+
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_distance_km_check;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
+
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS chk_satanpur_delivery_rule;
+ALTER TABLE public.orders
+  ADD CONSTRAINT chk_satanpur_delivery_rule
+  CHECK (
+    fulfillment_type = 'pickup'
+    OR (
+      lower(trim(village_name)) = 'satanpur'
+      AND char_length(trim(address_line)) >= 5
+      AND distance_km > 0
+      AND distance_km <= 15
+    )
+  );
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);
@@ -302,7 +320,7 @@ CREATE TABLE IF NOT EXISTS public.lab_test_bookings (
   collection_mode text NOT NULL DEFAULT 'lab_visit' CHECK (collection_mode IN ('lab_visit', 'home_collection')),
   village_name text NOT NULL DEFAULT 'Satanpur',
   address_line text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   test_fee_inr numeric(10, 2) NOT NULL CHECK (test_fee_inr > 0),
   collection_fee_inr numeric(10, 2) NOT NULL DEFAULT 0 CHECK (collection_fee_inr >= 0),
   total_inr numeric(10, 2) NOT NULL CHECK (total_inr > 0),
@@ -320,6 +338,10 @@ CREATE TABLE IF NOT EXISTS public.lab_test_bookings (
 );
 
 ALTER TABLE public.lab_test_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT NULL DEFAULT '';
+ALTER TABLE public.lab_test_bookings DROP CONSTRAINT IF EXISTS lab_test_bookings_distance_km_check;
+ALTER TABLE public.lab_test_bookings
+  ADD CONSTRAINT lab_test_bookings_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
 
 CREATE INDEX IF NOT EXISTS idx_lab_test_bookings_created
   ON public.lab_test_bookings (created_at DESC);
@@ -344,7 +366,7 @@ CREATE TABLE IF NOT EXISTS public.prescriptions (
   fulfillment_type text NOT NULL DEFAULT 'pickup' CHECK (fulfillment_type IN ('pickup', 'delivery')),
   village_name text NOT NULL DEFAULT 'Satanpur',
   address_line text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   notes text NOT NULL DEFAULT '',
   image_bucket text NOT NULL DEFAULT 'medicsys-prescriptions',
   image_path text NOT NULL,
@@ -357,6 +379,11 @@ CREATE TABLE IF NOT EXISTS public.prescriptions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.prescriptions DROP CONSTRAINT IF EXISTS prescriptions_distance_km_check;
+ALTER TABLE public.prescriptions
+  ADD CONSTRAINT prescriptions_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
 
 CREATE INDEX IF NOT EXISTS idx_prescriptions_created_at
   ON public.prescriptions (created_at DESC);

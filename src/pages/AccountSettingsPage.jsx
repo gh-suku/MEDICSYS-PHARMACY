@@ -15,8 +15,10 @@ import {
 } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
 import { AppLink, useRouter } from '../router/RouterContext';
+import { QrPassCard } from '../components/QrPassCard';
 import { logoutUser, updateAccountProfile } from '../services/authApi';
 import { fetchMyPrescriptions } from '../services/servicesApi';
+import { loadCachedPlacedOrders } from '../utils/localStoreCache';
 
 const ACCOUNT_TABS = [
   { id: 'profile', label: 'Profile Details', icon: User },
@@ -57,6 +59,12 @@ export function AccountSettingsPage({
   const [profile, setProfile] = useState(() => buildProfileState(initialUser));
   const [myPrescriptions, setMyPrescriptions] = useState([]);
   const [loadingRx, setLoadingRx] = useState(false);
+  const [cachedOrders, setCachedOrders] = useState([]);
+  const [expandedOrderNum, setExpandedOrderNum] = useState('');
+
+  useEffect(() => {
+    setCachedOrders(loadCachedPlacedOrders());
+  }, [activeTab]);
 
   useEffect(() => {
     setProfile(buildProfileState(initialUser));
@@ -407,12 +415,93 @@ export function AccountSettingsPage({
             {activeTab === 'records' && (
               <div className="auth-form">
                 <div className="auth-row-between">
-                  <h2 className="auth-card__title">Prescriptions &amp; Orders</h2>
+                  <h2 className="auth-card__title">Placed Orders &amp; Prescriptions</h2>
                   <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
                     <Pill size={15} aria-hidden="true" />
                     <span>Upload Prescription</span>
                   </AppLink>
                 </div>
+
+                {cachedOrders.length > 0 && (
+                  <div className="admin-item-list">
+                    <h3 className="tip-row-card__title">
+                      Recent Placed Orders ({cachedOrders.length})
+                    </h3>
+                    {cachedOrders.map((ord) => {
+                      const isOpen = expandedOrderNum === ord.orderNumber;
+                      return (
+                        <div key={ord.orderNumber} className="card admin-rx-card">
+                          <div className="cart-item-row" style={{ border: 'none', padding: 0, background: 'transparent' }}>
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{ord.orderNumber}</span>
+                                <span className="card-pill-tag">{ord.orderStatus || 'placed'}</span>
+                                <span className="card-pill-tag">{ord.paymentStatus}</span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {ord.fulfillmentType === 'delivery'
+                                  ? `Satanpur Delivery (${ord.distanceKm} km)`
+                                  : 'Store Pickup'}{' '}
+                                &bull; Total: <strong>₹{Number(ord.totalInr).toFixed(2)}</strong>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--sm"
+                              onClick={() =>
+                                setExpandedOrderNum((prev) =>
+                                  prev === ord.orderNumber ? '' : ord.orderNumber
+                                )
+                              }
+                            >
+                              {isOpen ? 'Hide Details' : 'Details & QR'}
+                            </button>
+                          </div>
+
+                          {isOpen && (
+                            <div className="auth-form">
+                              {Array.isArray(ord.items) && ord.items.length > 0 && (
+                                <div className="checkout-items-list">
+                                  {ord.items.map((item, idx) => {
+                                    const itemName = item.productName || item.name || 'Item';
+                                    return (
+                                      <div key={`${itemName}-${idx}`} className="checkout-item-compact">
+                                        <div className="checkout-item-compact__info">
+                                          <img
+                                            src={item.imageUrl || '/images/products/tablets-capsules.svg'}
+                                            alt={itemName}
+                                            className="cart-item-thumb"
+                                          />
+                                          <div className="checkout-item-compact__text">
+                                            <div className="tip-row-card__title">{itemName}</div>
+                                            <div className="tip-row-card__desc">
+                                              Qty: {item.quantity} &bull; ₹{Number(item.lineTotalInr || 0).toFixed(2)}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              {ord.fulfillmentType === 'delivery' && ord.qrToken && (
+                                <QrPassCard
+                                  kind="order"
+                                  refNumber={ord.orderNumber}
+                                  customerName={ord.customerName}
+                                  qrToken={ord.qrToken}
+                                  qrVerifyUrl={ord.qrVerifyUrl}
+                                  title="Customer Delivery Confirmation QR Pass"
+                                  subtitle="Show this QR pass to your delivery partner upon handover."
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {loadingRx ? (
                   <p className="benefit-card__desc">Loading your submitted prescriptions...</p>

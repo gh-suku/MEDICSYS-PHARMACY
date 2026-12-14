@@ -76,9 +76,10 @@ test('Catalog Defaults 02: desktop shows 6 categories initially and mobile shows
   assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 4);
 });
 
-test('Catalog Defaults 03: delivery rules lock to Satanpur, 5 km max, and Rs 20/km', () => {
+test('Catalog Defaults 03: delivery rules lock to Satanpur, 15 km max (first 5 km free), and Rs 20/km after 5 km', () => {
   assert.equal(DELIVERY_CONFIG.allowedVillage, 'Satanpur');
-  assert.equal(DELIVERY_CONFIG.maxDistanceKm, 5);
+  assert.equal(DELIVERY_CONFIG.freeDistanceKm, 5);
+  assert.equal(DELIVERY_CONFIG.maxDistanceKm, 15);
   assert.equal(DELIVERY_CONFIG.ratePerKmInr, 20);
 });
 
@@ -341,7 +342,7 @@ test('Checkout 20: rejects home delivery with 0 km or negative distance', async 
   }
 });
 
-test('Checkout 21: rejects home delivery beyond 5 km boundary (5.01 km)', async () => {
+test('Checkout 21: rejects home delivery beyond 15 km boundary (15.01 km)', async () => {
   const { status, json } = await callCatalogWorker(createCatalogEnv(), '/api/orders', {
     method: 'POST',
     body: {
@@ -350,16 +351,16 @@ test('Checkout 21: rejects home delivery beyond 5 km boundary (5.01 km)', async 
       fulfillmentType: 'delivery',
       villageName: 'Satanpur',
       addressLine: 'North Tola, Satanpur',
-      distanceKm: 5.01,
+      distanceKm: 15.01,
       paymentMethod: 'offline',
       items: [{ id: 'p1', name: 'Dolo', price: 30, quantity: 1 }],
     },
   });
   assert.equal(status, 400);
-  assert.match(json.error, /5 km/i);
+  assert.match(json.error, /15 km/i);
 });
 
-test('Checkout 22: accepts exact 5.0 km boundary delivery in lowercase satanpur at Rs 100 fee', async () => {
+test('Checkout 22: accepts exact 5.0 km boundary delivery in lowercase satanpur at FREE (Rs 0) fee', async () => {
   const env = createCatalogEnv({ SUPABASE_SECRET_KEY: '' });
   const { status, json } = await callCatalogWorker(env, '/api/orders', {
     method: 'POST',
@@ -376,12 +377,12 @@ test('Checkout 22: accepts exact 5.0 km boundary delivery in lowercase satanpur 
   });
   assert.equal(status, 201);
   assert.equal(json.order.subtotalInr, 90);
-  assert.equal(json.order.deliveryFeeInr, 100);
-  assert.equal(json.order.totalInr, 190);
+  assert.equal(json.order.deliveryFeeInr, 0);
+  assert.equal(json.order.totalInr, 90);
   assert.ok(json.order.qrToken?.startsWith('MQR-'));
 });
 
-test('Checkout 23: computes fractional delivery fees accurately at Rs 20/km (1.25 km = Rs 25)', async () => {
+test('Checkout 23: computes fractional delivery fees accurately beyond 5 km free zone (6.25 km = Rs 25)', async () => {
   const env = createCatalogEnv({ SUPABASE_SECRET_KEY: '' });
   const { status, json } = await callCatalogWorker(env, '/api/orders', {
     method: 'POST',
@@ -391,7 +392,7 @@ test('Checkout 23: computes fractional delivery fees accurately at Rs 20/km (1.2
       fulfillmentType: 'delivery',
       villageName: 'Satanpur',
       addressLine: 'Ward 2, Main Gali',
-      distanceKm: 1.25,
+      distanceKm: 6.25,
       paymentMethod: 'offline',
       items: [{ id: 'p1', name: 'ORS Pack', price: 20, quantity: 3 }],
     },
@@ -785,7 +786,7 @@ test('Razorpay Endpoint 45: POST /api/payments/razorpay/order returns orderId, p
           fulfillmentType: 'delivery',
           villageName: 'Satanpur',
           addressLine: 'Ward 3, Station Road',
-          distanceKm: 2,
+          distanceKm: 7,
           items: [{ id: 'p1', name: 'Dolo 650', price: 50, quantity: 2 }],
         },
       });
@@ -873,7 +874,7 @@ test('Razorpay Endpoint 48: POST /api/orders succeeds with valid HMAC signature,
           fulfillmentType: 'delivery',
           villageName: 'Satanpur',
           addressLine: 'Ward 3, Station Road',
-          distanceKm: 2,
+          distanceKm: 7,
           paymentMethod: 'razorpay',
           razorpayOrderId: rzpOrderId,
           razorpayPaymentId: rzpPaymentId,
@@ -976,16 +977,16 @@ test('Razorpay Orders 51: enforces 100 paise minimum and sends exact integer pai
 
 // Additional edge checks on catalog/checkout micro-features to reach 65 tests cleanly:
 const extraDistanceFees = [
-  [0.1, 2],
-  [0.5, 10],
-  [1, 20],
-  [1.5, 30],
-  [2.3, 46],
-  [3.0, 60],
-  [3.75, 75],
-  [4.2, 84],
-  [4.99, 99.8],
-  [5.0, 100],
+  [0.5, 0],
+  [2.0, 0],
+  [5.0, 0],
+  [5.1, 2],
+  [5.5, 10],
+  [6.0, 20],
+  [7.3, 46],
+  [8.0, 60],
+  [10.5, 110],
+  [15.0, 200],
 ];
 
 for (const [idx, [distKm, expectedFee]] of extraDistanceFees.entries()) {

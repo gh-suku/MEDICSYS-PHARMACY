@@ -3,6 +3,8 @@
  * Used both at build time (`scripts/prerender.mjs`) and at Cloudflare Worker runtime (`worker/index.js`).
  */
 
+import { buildThemeCssStyleText } from '../../src/theme/themeCssVars.js';
+
 export function escapeHtmlAttr(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -48,6 +50,11 @@ export function routeToPrerenderAssetPath(pathname) {
     if (!isSafeSlug(slug)) return null;
     return `/__pages/product/${slug}.html`;
   }
+  if (clean.startsWith('/health-tips/')) {
+    const slug = clean.slice('/health-tips/'.length);
+    if (!isSafeSlug(slug)) return null;
+    return `/__pages/health-tips/${slug}.html`;
+  }
   const segment = clean.slice(1);
   if (!isSafeSlug(segment)) return null;
   return `/__pages/${segment}.html`;
@@ -56,6 +63,7 @@ export function routeToPrerenderAssetPath(pathname) {
 export function renderHeadTagsHtml(meta) {
   if (!meta) return '';
   const tags = [
+    `<style id="medicsys-theme-tokens">${buildThemeCssStyleText()}</style>`,
     `<title>${escapeHtmlText(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtmlAttr(meta.description)}" />`,
     `<meta name="robots" content="${escapeHtmlAttr(meta.robots || 'index, follow')}" />`,
@@ -88,7 +96,7 @@ export function renderHeadTagsHtml(meta) {
 
   if (meta.preloadHero) {
     tags.push(
-      '<link rel="preload" as="image" href="/images/doctor-560.avif" imagesrcset="/images/doctor-560.avif 560w, /images/doctor.avif 1124w" imagesizes="(max-width: 960px) 82vw, 480px" fetchpriority="high" />'
+      '<link rel="preload" as="image" href="/images/doctor-560.avif" imagesrcset="/images/doctor-560.avif 560w, /images/doctor.avif 1124w" imagesizes="(max-width: 640px) 130px, 480px" fetchpriority="high" />'
     );
   }
 
@@ -128,6 +136,7 @@ export function injectPrerenderedDocument(templateHtml, { meta, appHtml, initial
 
 function stripManagedHeadTags(html) {
   return String(html || '')
+    .replace(/<style\b[^>]*id=["']medicsys-theme-tokens["'][^>]*>[\s\S]*?<\/style>\s*/gi, '')
     .replace(/<title\b[^>]*>[\s\S]*?<\/title>\s*/gi, '')
     .replace(/<meta\b[^>]*name=["'](?:description|robots|twitter:[^"']+)["'][^>]*\/?>\s*/gi, '')
     .replace(/<meta\b[^>]*property=["']og:[^"']+["'][^>]*\/?>\s*/gi, '')
@@ -192,7 +201,7 @@ export function renderEdgeFallbackBody({
       `<h1>${escapeHtmlText(product.name)}${product.packSize ? ` (${escapeHtmlText(product.packSize)})` : ''}</h1>`,
       `<p>${escapeHtmlText(product.description || meta?.description || '')}</p>`,
       `<p>Price: ₹${price}${product.brand ? ` &bull; Brand: ${escapeHtmlText(product.brand)}` : ''}${product.requiresPrescription ? ' &bull; Valid prescription required' : ''}</p>`,
-      `<p>Store pickup free at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Home delivery available within 5 km of Satanpur at ₹20/km.</p>`,
+      `<p>Store pickup free at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Home delivery available within 15 km of Satanpur (first 5 km free, then ₹20/km).</p>`,
       `<nav aria-label="Pharmacy Links">${navLinks}</nav>`,
       '</div>',
       '</section>',
@@ -274,6 +283,7 @@ export async function rewriteHtmlResponse(
   if (typeof HTMLRewriter === 'function') {
     const headTags = renderHeadTagsHtml(meta);
     let rewriter = new HTMLRewriter()
+      .on('style#medicsys-theme-tokens', { element: (el) => el.remove() })
       .on('title', { element: (el) => el.remove() })
       .on('meta[name="description"]', { element: (el) => el.remove() })
       .on('meta[name="robots"]', { element: (el) => el.remove() })

@@ -28,6 +28,7 @@ import {
   routeToPrerenderAssetPath,
 } from '../worker/lib/seoRewriter.js';
 import { buildAllSitemapXmlMap } from '../worker/lib/sitemap.js';
+import { buildLlmsFullTxt, buildLlmsTxt } from '../worker/lib/llmsGenerator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -262,6 +263,22 @@ export async function runPrerender({
   for (const [filename, xml] of Object.entries(sitemaps)) {
     writeFileSync(join(distClientDir, filename), xml, 'utf8');
   }
+
+  writeFileSync(
+    join(distClientDir, 'llms.txt'),
+    buildLlmsTxt({ categories: catalog.categories, products: catalog.products }),
+    'utf8'
+  );
+  writeFileSync(
+    join(distClientDir, 'llms-full.txt'),
+    buildLlmsFullTxt({
+      categories: catalog.categories,
+      products: catalog.products,
+      doctors: catalog.doctors,
+      labTests: catalog.labTests,
+    }),
+    'utf8'
+  );
 
   const manifestPath = join(pagesDir, 'manifest.json');
   writeFileSync(

@@ -176,7 +176,8 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
     assert.equal(fallbackCatalog.data.products.length, 0);
     assert.equal(fallbackCatalog.data.deliveryConfig.allowedVillage, 'Satanpur');
     assert.equal(fallbackCatalog.data.deliveryConfig.ratePerKmInr, 20);
-    assert.equal(fallbackCatalog.data.deliveryConfig.maxDistanceKm, 5);
+    assert.equal(fallbackCatalog.data.deliveryConfig.freeDistanceKm, 5);
+    assert.equal(fallbackCatalog.data.deliveryConfig.maxDistanceKm, 15);
 
     // 2. Reject delivery outside Satanpur village
     const env = createCatalogEnv({ withSupabase: true, withRazorpay: true });
@@ -196,7 +197,7 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
     assert.equal(nonSatanpur.response.status, 400);
     assert.match(nonSatanpur.data.error, /Satanpur/i);
 
-    // 3. Reject delivery > 5 km
+    // 3. Reject delivery > 15 km
     const tooFar = await callWorker(env, '/api/orders', {
       method: 'POST',
       body: {
@@ -206,12 +207,12 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
         paymentMethod: 'offline',
         villageName: 'Satanpur',
         addressLine: 'Outer Ward, Satanpur',
-        distanceKm: 5.5,
+        distanceKm: 15.5,
         items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 150 }],
       },
     });
     assert.equal(tooFar.response.status, 400);
-    assert.match(tooFar.data.error, /5 km/);
+    assert.match(tooFar.data.error, /15 km/);
 
     // 4. Reject legacy mock payment method and missing/invalid Razorpay signature
     const legacyMockRejected = await callWorker(env, '/api/orders', {
@@ -255,7 +256,7 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
     assert.equal(forgedSig.response.status, 400);
     assert.match(forgedSig.data.error, /signature verification failed/i);
 
-    // 5. Full Razorpay flow: create order (tampered price=1 overridden to ₹150*2 + 3.5km*₹20 = ₹370 = 37000 paise)
+    // 5. Full Razorpay flow: create order (tampered price=1 overridden to ₹150*2 + (8.5-5)*₹20 = ₹370 = 37000 paise)
     const envWithMail = {
       ...env,
       MAILJET_API_KEY: 'test-mj-key',
@@ -268,7 +269,7 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
       fulfillmentType: 'delivery',
       villageName: 'satanpur',
       addressLine: 'Ward 4, Near Shiv Mandir, Satanpur',
-      distanceKm: 3.5,
+      distanceKm: 8.5,
       items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 2, price: 1 }],
     };
 
@@ -338,6 +339,8 @@ test('Catalog returns empty admin-only catalog when unconfigured and Satanpur ch
     assert.equal(sentEmails[0].Messages[0].From.Email, 'account@medicsyspharmacy.in');
     assert.equal(sentEmails[0].Messages[0].Attachments[0].ContentType, 'application/pdf');
     assert.match(sentEmails[0].Messages[0].Attachments[0].Filename, /^Medicsys-Invoice-MED-/);
+    assert.equal(sentEmails[0].Messages[0].InlinedAttachments[0].ContentType, 'image/png');
+    assert.equal(sentEmails[0].Messages[0].InlinedAttachments[0].ContentID, 'medicsys-qr-pass');
     assert.equal(savedOrders.length, 1);
     assert.equal(savedOrderItems.length, 1);
 

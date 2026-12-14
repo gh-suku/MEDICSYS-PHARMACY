@@ -197,8 +197,8 @@ export function CartDrawer({
   return (
     <OverlayShell title={`Your Cart (${totalCount})`} onClose={onClose} drawer>
       <div className="demo-notice">
-        <strong>Store Pickup (₹0)</strong> or <strong>Satanpur Home Delivery</strong> (₹20/km,
-        within 5 km) available at checkout.
+        <strong>Store Pickup (₹0)</strong> or <strong>Satanpur Home Delivery</strong> (first 5 km
+        FREE, then ₹20/km up to 15 km) available at checkout.
       </div>
 
       {items.length === 0 ? (

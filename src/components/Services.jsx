@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope } from 'lucide-react';
+import { ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope, Truck } from 'lucide-react';
 import { assets } from '../assets/images';
 import { pharmacyServices } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
@@ -8,7 +8,7 @@ import { IconGlyph } from './IconGlyph';
 /**
  * Section 3 — Pharmacy Services, Doctor Consultancy & Lab Tests
  * Features responsive quick booking entry points (with role-gated Delivery QR Desk),
- * interactive Prescription upload entry, and dedicated service guideline pages.
+ * link to dedicated Satanpur Delivery & Ordering Summary, and service guideline pages.
  */
 export function Services({ canScanQr = false }) {
   return (
@@ -21,8 +21,8 @@ export function Services({ canScanQr = false }) {
               More Than <span className="text-accent">Just a Pharmacy</span>
             </h2>
             <p className="section-subtitle">
-              Your Complete Healthcare Partner — prescription fulfillment, specialist doctor
-              consultations, and diagnostic lab tests in Satanpur.
+              Your Complete Healthcare Partner &mdash; home delivery of medicines in Satanpur,
+              doctor consultation in Samastipur, and lab test home collection within 15 km.
             </p>
           </div>
 
@@ -34,6 +34,10 @@ export function Services({ canScanQr = false }) {
             <AppLink to="/lab-tests" className="btn btn--accent btn--sm">
               <FlaskConical size={16} aria-hidden="true" />
               <span>Book Lab Tests</span>
+            </AppLink>
+            <AppLink to="/satanpur-delivery" className="btn btn--secondary btn--sm">
+              <Truck size={16} aria-hidden="true" />
+              <span>Delivery &amp; Ordering Guide</span>
             </AppLink>
             {canScanQr && (
               <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
@@ -82,7 +86,7 @@ export function Services({ canScanQr = false }) {
             </div>
             <div className="trust-pill-badge">
               <ShieldCheck size={18} className="text-primary-brand" aria-hidden="true" />
-              <span>Trusted by Millions for a Healthier Tomorrow.</span>
+              <span>Trusted by Families Across Satanpur &amp; Samastipur.</span>
             </div>
           </div>
         </div>

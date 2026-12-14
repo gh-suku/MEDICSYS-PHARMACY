@@ -28,6 +28,13 @@ export function saveCookiePrefs(prefs) {
   } catch {
     // Ignore storage restriction errors in private contexts
   }
+  try {
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('medicsys:cookie-consent', { detail: payload }));
+    }
+  } catch {
+    // Ignore custom event errors in minimal SSR mocks
+  }
   return payload;
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,17 +18,20 @@ import {
   Wallet,
 } from 'lucide-react';
 import { QrPassCard } from '../components/QrPassCard';
-import { DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/catalogApi';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
+import { loadCachedPlacedOrders, saveCachedPlacedOrder } from '../utils/localStoreCache';
 
-const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
+const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
+const DEFAULT_PRODUCT_THUMB = '/images/products/tablets-capsules.svg';
 
 /**
  * 1mg-inspired Storefront Checkout Page (/checkout).
- * 1. Delivery mode: Store Pickup (₹0) vs Satanpur Home Delivery (₹20/km, max 5 km)
+ * 1. Delivery mode: Store Pickup (₹0) vs Satanpur Home Delivery (first 5 km FREE, ₹20/km after 5 km, max 15 km)
  * 2. Contact details (auto-collapsed summary when logged in) + optional extras toggle
  * 3. Payment method: Razorpay Online Payment (UPI, Cards, Netbanking) or Offline
  * Right sticky Bill Summary card with MRP savings & single Pay / Place Order CTA.
@@ -63,6 +66,12 @@ export function CheckoutPage({
   const [submittingStep, setSubmittingStep] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
+  const [cachedOrders, setCachedOrders] = useState([]);
+  const summaryRef = useRef(null);
+
+  useEffect(() => {
+    setCachedOrders(loadCachedPlacedOrders());
+  }, []);
 
   useEffect(() => {
     if (currentUser) {
@@ -82,10 +91,27 @@ export function CheckoutPage({
     }
   }, [paymentConfig, paymentMethod]);
 
+  const beginCheckoutSentRef = useRef(false);
+
   const subtotal = cartItems.reduce(
     (sum, item) => sum + Number(item.price || 0) * item.quantity,
     0
   );
+
+  useEffect(() => {
+    if (beginCheckoutSentRef.current || cartItems.length === 0) return;
+    beginCheckoutSentRef.current = true;
+    trackEvent('begin_checkout', {
+      currency: 'INR',
+      value: Number(subtotal || 0),
+      items: cartItems.map((item) => ({
+        item_id: item.id,
+        item_name: item.name,
+        quantity: item.quantity,
+        price: Number(item.price || 0),
+      })),
+    });
+  }, [cartItems, subtotal]);
   const totalMrp = cartItems.reduce(
     (sum, item) => sum + Number(item.mrp ?? item.price ?? 0) * item.quantity,
     0
@@ -104,7 +130,7 @@ export function CheckoutPage({
 
   const deliveryFee =
     isDelivery && isVillageSatanpur && distanceValidPositive && !distanceExceedsMax
-      ? Math.round(parsedDistance * DELIVERY_CONFIG.ratePerKmInr * 100) / 100
+      ? calculateDeliveryFeeInr(parsedDistance)
       : 0;
 
   const grandTotal = Math.round((subtotal + deliveryFee) * 100) / 100;
@@ -113,7 +139,7 @@ export function CheckoutPage({
     ? !isVillageSatanpur
       ? `Home delivery is available exclusively for ${DELIVERY_CONFIG.allowedVillage} village. Choose Pickup from Store for other locations.`
       : !distanceValidPositive
-        ? 'Enter a valid distance between 0.1 km and 5 km from our Satanpur store.'
+        ? `Enter a valid distance between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km from our Satanpur store.`
         : distanceExceedsMax
           ? `Delivery is limited to ${DELIVERY_CONFIG.maxDistanceKm} km from our ${DELIVERY_CONFIG.allowedVillage} store. Select Pickup from Store instead.`
           : ''
@@ -137,6 +163,23 @@ export function CheckoutPage({
       quantity: item.quantity,
     })),
   });
+
+  const enrichOrderForCache = (orderObj) => {
+    if (!orderObj) return orderObj;
+    const thumbById = new Map(cartItems.map((c) => [String(c.id), c.imageUrl || DEFAULT_PRODUCT_THUMB]));
+    const thumbByName = new Map(cartItems.map((c) => [String(c.name || '').toLowerCase(), c.imageUrl || DEFAULT_PRODUCT_THUMB]));
+    const items = Array.isArray(orderObj.items)
+      ? orderObj.items.map((it) => ({
+          ...it,
+          imageUrl:
+            it.imageUrl ||
+            thumbById.get(String(it.productId || it.id || '')) ||
+            thumbByName.get(String(it.productName || it.name || '').toLowerCase()) ||
+            DEFAULT_PRODUCT_THUMB,
+        }))
+      : [];
+    return { ...orderObj, items };
+  };
 
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
@@ -163,7 +206,19 @@ export function CheckoutPage({
           ...basePayload,
           paymentMethod: 'offline',
         });
-        setCompletedOrder(res);
+        const enrichedOrder = enrichOrderForCache(res?.order);
+        const finalResult = { ...res, order: enrichedOrder };
+        setCompletedOrder(finalResult);
+        if (enrichedOrder) {
+          setCachedOrders(saveCachedPlacedOrder(enrichedOrder));
+        }
+        trackEvent('purchase', {
+          transaction_id: enrichedOrder?.orderNumber || '',
+          currency: 'INR',
+          value: Number(enrichedOrder?.totalInr ?? enrichedOrder?.totalPaise / 100 ?? subtotal),
+          payment_type: 'offline',
+          fulfillment_type: fulfillmentType,
+        });
         onClearCart?.();
       } catch (err) {
         if (!customerName.trim() || !customerPhone.trim()) {
@@ -214,7 +269,19 @@ export function CheckoutPage({
         checkoutToken: rzpOrder.checkoutToken,
       });
 
-      setCompletedOrder(res);
+      const enrichedOrder = enrichOrderForCache(res?.order);
+      const finalResult = { ...res, order: enrichedOrder };
+      setCompletedOrder(finalResult);
+      if (enrichedOrder) {
+        setCachedOrders(saveCachedPlacedOrder(enrichedOrder));
+      }
+      trackEvent('purchase', {
+        transaction_id: enrichedOrder?.orderNumber || '',
+        currency: 'INR',
+        value: Number(enrichedOrder?.totalInr ?? enrichedOrder?.totalPaise / 100 ?? subtotal),
+        payment_type: 'razorpay',
+        fulfillment_type: fulfillmentType,
+      });
       onClearCart?.();
     } catch (err) {
       if (!customerName.trim() || !customerPhone.trim()) {
@@ -312,7 +379,7 @@ export function CheckoutPage({
                 <span className="benefit-card__desc">
                   Delivery Fee{' '}
                   {order.fulfillmentType === 'delivery'
-                    ? `(${order.distanceKm} km × ₹${DELIVERY_CONFIG.ratePerKmInr}/km)`
+                    ? `(${order.distanceKm} km${Number(order.distanceKm) <= DELIVERY_CONFIG.freeDistanceKm ? ' — First 5 km Free' : ` • ₹${DELIVERY_CONFIG.ratePerKmInr}/km after 5 km`})`
                     : '(Store Pickup)'}
                 </span>
                 <span>
@@ -327,6 +394,35 @@ export function CheckoutPage({
               </div>
             </div>
 
+            {Array.isArray(order.items) && order.items.length > 0 && (
+              <div className="checkout-items-list">
+                {order.items.map((item, idx) => {
+                  const itemName = item.productName || item.name || 'Medicine Item';
+                  const itemQty = Number(item.quantity || 1);
+                  const itemLineTotal = Number(
+                    item.lineTotalInr ?? Number(item.unitPriceInr ?? item.price ?? 0) * itemQty
+                  );
+                  return (
+                    <div key={`${item.productId || item.id || itemName}-${idx}`} className="checkout-item-compact">
+                      <div className="checkout-item-compact__info">
+                        <img
+                          src={item.imageUrl || DEFAULT_PRODUCT_THUMB}
+                          alt={itemName}
+                          className="cart-item-thumb"
+                        />
+                        <div className="checkout-item-compact__text">
+                          <div className="tip-row-card__title">{itemName}</div>
+                          <div className="tip-row-card__desc">
+                            Qty: {itemQty} &bull; <strong>₹{itemLineTotal.toFixed(2)}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {order.fulfillmentType === 'delivery' && (
               <QrPassCard
                 kind="order"
@@ -334,8 +430,8 @@ export function CheckoutPage({
                 customerName={order.customerName}
                 qrToken={order.qrToken || ''}
                 qrVerifyUrl={order.qrVerifyUrl || ''}
-                title="Delivery Confirmation QR Pass"
-                subtitle="Scan or open this QR pass with Customer Name & Order ID upon Satanpur delivery to mark it Done."
+                title="Customer Delivery Confirmation QR Pass"
+                subtitle="Show this QR pass to your delivery partner upon Satanpur doorstep handover to mark the order Completed."
               />
             )}
 
@@ -375,6 +471,38 @@ export function CheckoutPage({
                 <span>Browse Medicines &amp; Products</span>
               </AppLink>
             </div>
+
+            {cachedOrders.length > 0 && (
+              <>
+                <hr className="admin-section-divider" />
+                <div className="auth-row-between">
+                  <h2 className="auth-card__title">Recent Placed Orders</h2>
+                  <span className="card-pill-tag">{cachedOrders.length} Saved</span>
+                </div>
+                <div className="checkout-items-list">
+                  {cachedOrders.slice(0, 6).map((ord) => (
+                    <div key={ord.orderNumber} className="cart-item-row">
+                      <div>
+                        <div className="tip-row-card__title">{ord.orderNumber}</div>
+                        <div className="tip-row-card__desc">
+                          {ord.fulfillmentType === 'delivery'
+                            ? `Satanpur Delivery (${ord.distanceKm} km)`
+                            : 'Store Pickup'}{' '}
+                          &bull; <strong>₹{Number(ord.totalInr).toFixed(2)}</strong> ({ord.paymentStatus})
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={() => setCompletedOrder({ ok: true, order: ord })}
+                      >
+                        View Receipt
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -413,6 +541,15 @@ export function CheckoutPage({
             <ShieldCheck size={16} className="text-primary-brand" aria-hidden="true" />
             <span>100% Genuine &bull; Satanpur Pharmacy</span>
           </div>
+
+          <button
+            type="button"
+            className="btn btn--accent btn--sm checkout-mobile-jump"
+            onClick={() => summaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            <span>Bill &amp; Pay (₹{grandTotal.toFixed(0)})</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
         </div>
 
         <form className="checkout-layout" onSubmit={handleCheckoutSubmit}>
@@ -473,11 +610,11 @@ export function CheckoutPage({
                     <span className="icon-circle">
                       <Home size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">₹{DELIVERY_CONFIG.ratePerKmInr}/km</span>
+                    <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
                   </div>
                   <div className="tip-row-card__title">Delivery at Home</div>
                   <p className="benefit-card__desc">
-                    {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km)
+                    {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
                   </p>
                 </button>
               </div>
@@ -486,25 +623,28 @@ export function CheckoutPage({
                 <div className="checkout-delivery-box">
                   <div className="checkout-distance-header">
                     <span className="field-label">
-                      Distance from Store ({DELIVERY_CONFIG.allowedVillage} • ₹
-                      {DELIVERY_CONFIG.ratePerKmInr}/km)
+                      Distance from Store ({DELIVERY_CONFIG.allowedVillage} &bull; First{' '}
+                      {DELIVERY_CONFIG.freeDistanceKm} km FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km)
                     </span>
                   </div>
 
                   <div className="checkout-distance-pills" role="group" aria-label="Quick distance">
-                    {DISTANCE_PRESETS.map((km) => (
-                      <button
-                        key={km}
-                        type="button"
-                        disabled={submitting}
-                        className={`policy-pill-link ${
-                          Number(distanceInput) === km ? 'policy-pill-link--active' : ''
-                        }`}
-                        onClick={() => setDistanceInput(String(km))}
-                      >
-                        {km} km (₹{km * DELIVERY_CONFIG.ratePerKmInr})
-                      </button>
-                    ))}
+                    {DISTANCE_PRESETS.map((km) => {
+                      const presetFee = calculateDeliveryFeeInr(km);
+                      return (
+                        <button
+                          key={km}
+                          type="button"
+                          disabled={submitting}
+                          className={`policy-pill-link ${
+                            Number(distanceInput) === km ? 'policy-pill-link--active' : ''
+                          }`}
+                          onClick={() => setDistanceInput(String(km))}
+                        >
+                          {km} km ({presetFee === 0 ? 'FREE' : `₹${presetFee}`})
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="auth-two-col">
@@ -522,11 +662,14 @@ export function CheckoutPage({
                     </label>
 
                     <label className="field-group">
-                      <span className="field-label">Exact Distance (km)</span>
+                      <span className="field-label">
+                        Exact Distance (km, max {DELIVERY_CONFIG.maxDistanceKm})
+                      </span>
                       <input
                         type="number"
                         step="0.1"
                         min="0.1"
+                        max={DELIVERY_CONFIG.maxDistanceKm}
                         className="form-input"
                         value={distanceInput}
                         onChange={(e) => setDistanceInput(e.target.value)}
@@ -776,7 +919,11 @@ export function CheckoutPage({
           </div>
 
           {/* Right Column: 1mg-style Sticky Order & Bill Summary */}
-          <aside className="card account-sidebar checkout-summary-sidebar">
+          <aside
+            id="checkout-bill-summary"
+            ref={summaryRef}
+            className="card account-sidebar checkout-summary-sidebar"
+          >
             <div className="auth-row-between">
               <h2 className="auth-card__title">Bill Summary</h2>
               <span className="benefit-card__desc">
@@ -792,13 +939,11 @@ export function CheckoutPage({
                 return (
                   <div key={item.id} className="checkout-item-compact">
                     <div className="checkout-item-compact__info">
-                      {item.imageUrl && (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="cart-item-thumb"
-                        />
-                      )}
+                      <img
+                        src={item.imageUrl || DEFAULT_PRODUCT_THUMB}
+                        alt={item.name}
+                        className="cart-item-thumb"
+                      />
                       <div className="checkout-item-compact__text">
                         <div className="tip-row-card__title">{item.name}</div>
                         <div className="tip-row-card__desc">
@@ -859,7 +1004,11 @@ export function CheckoutPage({
                     : ''}
                 </span>
                 <span className={deliveryFee === 0 ? 'checkout-free-text' : ''}>
-                  {deliveryFee === 0 ? 'FREE (₹0.00)' : `₹${deliveryFee.toFixed(2)}`}
+                  {deliveryFee === 0
+                    ? isDelivery
+                      ? 'FREE (First 5 km free)'
+                      : 'FREE (₹0.00)'
+                    : `₹${deliveryFee.toFixed(2)}`}
                 </span>
               </div>
               <div className="auth-row-between checkout-total-row">

@@ -1,3 +1,8 @@
+# Medicsys Pharmacy (medicsyspharmacy.in) Crawl & AI Search Policy
+# Public pharmacy catalog, services, and educational health guides are open for search & answer engines.
+# NOTE FOR OWNER (Cloudflare Dashboard): Ensure Cloudflare's managed "Block AI bots" / "AI Crawl Control"
+# setting does not overwrite this robots.txt with a blanket Disallow.
+
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -14,4 +19,145 @@ Disallow: /*?*cart=
 Disallow: /*?*token=
 Disallow: /*?*qty=
 
+# ------------------------------------------------------------------
+# AI Search & Citation Crawlers (Answer Engines / Real-Time Retrieval)
+# ------------------------------------------------------------------
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+# ------------------------------------------------------------------
+# AI Model Training Crawlers (TRAINING vs SEARCH POLICY TOGGLE)
+# Currently ALLOWED on public medical/catalog guides so AI assistants can cite accurate local info.
+# TO BLOCK MODEL TRAINING WHILE KEEPING AI SEARCH: change "Allow: /" to "Disallow: /" on the 4 agents below.
+# ------------------------------------------------------------------
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+
 Sitemap: https://medicsyspharmacy.in/sitemap.xml
+# LLM Context Files: https://medicsyspharmacy.in/llms.txt | https://medicsyspharmacy.in/llms-full.txt

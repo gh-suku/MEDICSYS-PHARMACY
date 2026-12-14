@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS public.lab_test_bookings (
   collection_mode text NOT NULL DEFAULT 'lab_visit' CHECK (collection_mode IN ('lab_visit', 'home_collection')),
   village_name text NOT NULL DEFAULT 'Satanpur',
   address_line text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   test_fee_inr numeric(10, 2) NOT NULL CHECK (test_fee_inr > 0),
   collection_fee_inr numeric(10, 2) NOT NULL DEFAULT 0 CHECK (collection_fee_inr >= 0),
   total_inr numeric(10, 2) NOT NULL CHECK (total_inr > 0),
@@ -76,6 +76,11 @@ CREATE TABLE IF NOT EXISTS public.lab_test_bookings (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.lab_test_bookings DROP CONSTRAINT IF EXISTS lab_test_bookings_distance_km_check;
+ALTER TABLE public.lab_test_bookings
+  ADD CONSTRAINT lab_test_bookings_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
 
 CREATE INDEX IF NOT EXISTS idx_lab_test_bookings_created
   ON public.lab_test_bookings (created_at DESC);

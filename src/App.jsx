@@ -22,6 +22,12 @@ import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
 import { getRouteMeta } from './seo/routeMeta';
+import { setupAnalyticsConsentListener, trackEvent } from './utils/analytics';
+import {
+  CART_CACHE_KEY,
+  loadCachedCart,
+  saveCachedCart,
+} from './utils/localStoreCache';
 
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
@@ -39,6 +45,14 @@ const PrescriptionMedicinesPage = lazyNamed(() => import('./pages/PrescriptionMe
 const ServiceGuidePage = lazyNamed(() => import('./pages/ServiceGuidePage'), 'ServiceGuidePage');
 const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
 const PolicyPage = lazyNamed(() => import('./pages/PolicyPage'), 'PolicyPage');
+const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage');
+const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
+const HealthTipPage = lazyNamed(() => import('./pages/HealthTipPage'), 'HealthTipPage');
+const EditorialPolicyPage = lazyNamed(
+  () => import('./pages/EditorialPolicyPage'),
+  'EditorialPolicyPage'
+);
+const DeliveryGuidePage = lazyNamed(() => import('./pages/DeliveryGuidePage'), 'DeliveryGuidePage');
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
@@ -131,11 +145,18 @@ function AppShell() {
   const isAdminRoute = isAdminPath(pathname);
 
   const [cartItems, setCartItems] = useState([]);
+  const isFirstCartPersistRef = useRef(true);
   const [catalogCategories, setCatalogCategories] = useState(() =>
     Array.isArray(initialCatalog?.categories) ? initialCatalog.categories : []
   );
   const [catalogProducts, setCatalogProducts] = useState(() =>
     Array.isArray(initialCatalog?.products) ? initialCatalog.products : []
+  );
+  const [catalogDoctors, setCatalogDoctors] = useState(() =>
+    Array.isArray(initialCatalog?.doctors) ? initialCatalog.doctors : []
+  );
+  const [catalogLabTests, setCatalogLabTests] = useState(() =>
+    Array.isArray(initialCatalog?.labTests) ? initialCatalog.labTests : []
   );
   const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalog);
   const [catalogError, setCatalogError] = useState(false);
@@ -167,10 +188,21 @@ function AppShell() {
       pathname,
       category: activeCategory,
       product: activeProduct,
+      categories: catalogCategories,
+      products: catalogProducts,
+      doctors: catalogDoctors,
+      labTests: catalogLabTests,
       statusCode,
     });
     syncClientDocumentHead(meta);
-  }, [pathname, catalogCategories, catalogProducts, statusCode]);
+  }, [
+    pathname,
+    catalogCategories,
+    catalogProducts,
+    catalogDoctors,
+    catalogLabTests,
+    statusCode,
+  ]);
 
   const loadCatalog = React.useCallback(({ silent = false } = {}) => {
     if (!silent) {
@@ -211,6 +243,30 @@ function AppShell() {
   useEffect(() => {
     loadCatalog({ silent: Boolean(initialCatalog) });
   }, [loadCatalog, initialCatalog]);
+
+  useEffect(() => setupAnalyticsConsentListener(), []);
+
+  useEffect(() => {
+    const cached = loadCachedCart();
+    if (cached.length > 0) {
+      setCartItems(cached);
+    }
+    const handleStorage = (event) => {
+      if (event.key === CART_CACHE_KEY) {
+        setCartItems(loadCachedCart());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
+    if (isFirstCartPersistRef.current) {
+      isFirstCartPersistRef.current = false;
+      return;
+    }
+    saveCachedCart(cartItems);
+  }, [cartItems]);
 
   useEffect(() => {
     if (wasAdminRouteRef.current && !isAdminRoute) {
@@ -281,6 +337,18 @@ function AppShell() {
       }
       return [...prev, { ...product, quantity: qtyToAdd }];
     });
+    trackEvent('add_to_cart', {
+      currency: 'INR',
+      value: Number(product.price || 0) * qtyToAdd,
+      items: [
+        {
+          item_id: product.id || product.slug,
+          item_name: product.name,
+          quantity: qtyToAdd,
+          price: Number(product.price || 0),
+        },
+      ],
+    });
     setSelectedCategoryId(null);
     if (openDrawer) {
       setCartOpen(true);
@@ -327,6 +395,11 @@ function AppShell() {
   const ActiveSignupPage = ssrPages?.SignupPage || SignupPage;
   const ActiveAccountSettingsPage = ssrPages?.AccountSettingsPage || AccountSettingsPage;
   const ActivePolicyPage = ssrPages?.PolicyPage || PolicyPage;
+  const ActiveAboutPage = ssrPages?.AboutPage || AboutPage;
+  const ActiveContactPage = ssrPages?.ContactPage || ContactPage;
+  const ActiveHealthTipPage = ssrPages?.HealthTipPage || HealthTipPage;
+  const ActiveEditorialPolicyPage = ssrPages?.EditorialPolicyPage || EditorialPolicyPage;
+  const ActiveDeliveryGuidePage = ssrPages?.DeliveryGuidePage || DeliveryGuidePage;
 
   const renderPage = () => {
     if (pathname === '/') {
@@ -404,6 +477,7 @@ function AppShell() {
           currentUser={currentUser}
           initialDoctors={initialCatalog?.doctors}
           initialSlots={initialCatalog?.doctorSlots}
+          onDoctorsLoaded={setCatalogDoctors}
         />
       );
     }
@@ -414,6 +488,7 @@ function AppShell() {
           currentUser={currentUser}
           initialLabTests={initialCatalog?.labTests}
           initialSlots={initialCatalog?.labSlots}
+          onLabTestsLoaded={setCatalogLabTests}
         />
       );
     }
@@ -468,6 +543,29 @@ function AppShell() {
           onOpenCookiePrefs={() => setCookieModalOpen(true)}
         />
       );
+    }
+
+    if (pathname === '/about') {
+      return <ActiveAboutPage />;
+    }
+
+    if (pathname === '/contact') {
+      return <ActiveContactPage />;
+    }
+
+    if (pathname === '/satanpur-delivery') {
+      return <ActiveDeliveryGuidePage />;
+    }
+
+    if (pathname === '/editorial-policy') {
+      return <ActiveEditorialPolicyPage />;
+    }
+
+    if (pathname === '/health-tips' || pathname.startsWith('/health-tips/')) {
+      const tipSlug = pathname.startsWith('/health-tips/')
+        ? decodeURIComponent(pathname.slice('/health-tips/'.length))
+        : '';
+      return <ActiveHealthTipPage slug={tipSlug} />;
     }
 
     if (POLICY_PAGES[pathname]) {

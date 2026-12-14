@@ -924,7 +924,7 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
       { customerName: 'Ramesh', customerPhone: '9876543210', fulfillmentType: 'pickup', paymentMethod: 'offline', items: [{ id: 'x', name: '', price: 10, quantity: 1 }] },
       { customerName: 'Ramesh', customerPhone: '9876543210', fulfillmentType: 'delivery', paymentMethod: 'offline', villageName: 'Satanpur', addressLine: 'abc', distanceKm: 2, items: [{ id: 'x', name: 'P', price: 10, quantity: 1 }] },
       { customerName: 'Ramesh', customerPhone: '9876543210', fulfillmentType: 'delivery', paymentMethod: 'offline', villageName: 'Satanpur', addressLine: 'Ward 5, Satanpur', distanceKm: 0, items: [{ id: 'x', name: 'P', price: 10, quantity: 1 }] },
-      { customerName: 'Ramesh', customerPhone: '9876543210', fulfillmentType: 'delivery', paymentMethod: 'offline', villageName: 'Satanpur', addressLine: 'Ward 5, Satanpur', distanceKm: 5.01, items: [{ id: 'x', name: 'P', price: 10, quantity: 1 }] },
+      { customerName: 'Ramesh', customerPhone: '9876543210', fulfillmentType: 'delivery', paymentMethod: 'offline', villageName: 'Satanpur', addressLine: 'Ward 5, Satanpur', distanceKm: 15.01, items: [{ id: 'x', name: 'P', price: 10, quantity: 1 }] },
     ];
 
     for (const payload of invalidOrderCases) {
@@ -932,7 +932,7 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
       assert.equal(bad.response.status, 400);
     }
 
-    // Exact 5.0 km boundary in SATANPUR succeeds with ₹100 delivery fee and authoritative Supabase price (₹125)
+    // Exact 5.0 km boundary in SATANPUR succeeds with FREE (₹0) delivery fee and authoritative Supabase price (₹125)
     const exact5Km = await callWorker(supabaseEnv, '/api/orders', {
       method: 'POST',
       body: {
@@ -948,8 +948,26 @@ test('Catalog & Orders API: Supabase live catalog, empty/error fallback, Satanpu
     });
     assert.equal(exact5Km.response.status, 201);
     assert.equal(exact5Km.data.order.subtotalInr, 125); // Authoritative Supabase price overrides tampered price=1!
-    assert.equal(exact5Km.data.order.deliveryFeeInr, 100);
-    assert.equal(exact5Km.data.order.totalInr, 225);
+    assert.equal(exact5Km.data.order.deliveryFeeInr, 0);
+    assert.equal(exact5Km.data.order.totalInr, 125);
+
+    // Exact 15.0 km boundary charges (15 - 5) * ₹20 = ₹200 delivery fee
+    const exact15Km = await callWorker(supabaseEnv, '/api/orders', {
+      method: 'POST',
+      body: {
+        customerName: 'Ramesh Kumar',
+        customerPhone: '9876543210',
+        fulfillmentType: 'delivery',
+        paymentMethod: 'offline',
+        villageName: 'Satanpur',
+        addressLine: 'Ward 12, Outer Satanpur',
+        distanceKm: 15,
+        items: [{ id: '22222222-2222-4222-8222-222222222222', quantity: 1, price: 1 }],
+      },
+    });
+    assert.equal(exact15Km.response.status, 201);
+    assert.equal(exact15Km.data.order.deliveryFeeInr, 200);
+    assert.equal(exact15Km.data.order.totalInr, 325);
 
     // Preview mode when orders table not created yet
     supabaseMode = 'missing-orders-table';

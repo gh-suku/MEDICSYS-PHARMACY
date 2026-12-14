@@ -12,13 +12,15 @@ import {
   Store,
   Upload,
 } from 'lucide-react';
-import { DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { submitPrescriptionRequest } from '../services/servicesApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
+import { trackEvent } from '../utils/analytics';
 
-const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
+const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
 const RX_GUIDELINES = [
   {
@@ -135,6 +137,9 @@ export function PrescriptionMedicinesPage({ currentUser }) {
     try {
       const res = await submitPrescriptionRequest(formData);
       setSubmittedRx(res.prescription);
+      trackEvent('upload_prescription', {
+        fulfillment_type: fulfillmentType,
+      });
       setNotes('');
       setImageFile(null);
       setImageMeta(null);
@@ -245,6 +250,26 @@ export function PrescriptionMedicinesPage({ currentUser }) {
             or home delivery.
           </p>
         </div>
+
+        <AeoKeyFacts
+          id="rx-upload-facts"
+          eyebrow="Prescription Filing Guide"
+          question="How do I upload a doctor prescription (parchi) at Medicsys Pharmacy?"
+          directAnswer="Capture a well-lit photo showing your doctor's name, registration number, patient details, date, and medicine list, select Store Pickup (₹0) or Satanpur Home Delivery within 15 km (first 5 km FREE, then ₹20/km), and submit securely. Our licensed pharmacist verifies Schedule H/H1 prescriptions and confirms availability before packing."
+          facts={[
+            { label: 'Accepted Formats', value: 'JPG, PNG, or WebP compressed safely before upload' },
+            { label: 'Review Authority', value: 'Licensed Pharmacist at Ward 01, Satanpur' },
+            { label: 'Delivery Coverage', value: 'Free Pickup or Satanpur within 15 km (first 5 km FREE, then ₹20/km)' },
+            { label: 'Privacy Storage', value: 'Private non-public files accessible only to owner & reviewing staff' },
+          ]}
+          stepsHeading="How to Upload a Prescription in 4 Steps"
+          steps={[
+            { title: 'Check Doctor Signature & Date', detail: 'Ensure all medicine strengths and instructions remain sharp and uncropped.' },
+            { title: 'Select & Optimize Photo', detail: 'Choose your prescription image; it compresses cleanly inside your browser.' },
+            { title: 'Choose Pickup or Delivery', detail: 'Pick ₹0 Counter Pickup or Satanpur Home Delivery within 15 km (first 5 km free).' },
+            { title: 'Confirm Availability by Phone', detail: 'Our pharmacy desk confirms exact items and total before dispatch.' },
+          ]}
+        />
 
         <div className="checkout-layout">
           <div className="checkout-main-col">
@@ -395,11 +420,11 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                     <span className="icon-circle">
                       <Home size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">₹{DELIVERY_CONFIG.ratePerKmInr}/km</span>
+                    <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
                   </div>
                   <div className="tip-row-card__title">Delivery at Home</div>
                   <p className="benefit-card__desc">
-                    {DELIVERY_CONFIG.allowedVillage} only (up to {DELIVERY_CONFIG.maxDistanceKm} km)
+                    {DELIVERY_CONFIG.allowedVillage} only (up to {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
                   </p>
                 </button>
               </div>
@@ -407,18 +432,21 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               {isDelivery && (
                 <div className="checkout-delivery-box">
                   <div className="checkout-distance-pills">
-                    {DISTANCE_PRESETS.map((km) => (
-                      <button
-                        key={km}
-                        type="button"
-                        className={`policy-pill-link ${
-                          Number(distanceInput) === km ? 'policy-pill-link--active' : ''
-                        }`}
-                        onClick={() => setDistanceInput(String(km))}
-                      >
-                        {km} km (₹{km * DELIVERY_CONFIG.ratePerKmInr})
-                      </button>
-                    ))}
+                    {DISTANCE_PRESETS.map((km) => {
+                      const fee = calculateDeliveryFeeInr(km);
+                      return (
+                        <button
+                          key={km}
+                          type="button"
+                          className={`policy-pill-link ${
+                            Number(distanceInput) === km ? 'policy-pill-link--active' : ''
+                          }`}
+                          onClick={() => setDistanceInput(String(km))}
+                        >
+                          {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="auth-two-col">
                     <label className="field-group">

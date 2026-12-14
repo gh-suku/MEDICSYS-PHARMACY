@@ -3,11 +3,11 @@
  * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/orders`).
  * Reads ONLY Admin-created active categories & products from Supabase
  * (no hardcoded starter catalog fallback), enforces Store Pickup vs Satanpur-only
- * Home Delivery (₹20/km, max 5 km), sends themed payment invoice emails with PDF
+ * Home Delivery (first 5 km free, ₹20/km beyond 5 km, max 15 km), sends themed payment invoice emails with PDF
  * attachments from `account@medicsyspharmacy.in`, and generates Delivery QR tokens.
  */
 
-import { DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
 import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
 import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
 import {
@@ -203,7 +203,7 @@ async function validateAndPrepareOrderData(payload, env) {
       return {
         ok: false,
         response: errorResponse(
-          'Please enter your distance from our Satanpur pharmacy (greater than 0 km and up to 5 km).',
+          `Please enter your distance from our Satanpur pharmacy (greater than 0 km and up to ${DELIVERY_CONFIG.maxDistanceKm} km).`,
           400
         ),
       };
@@ -223,7 +223,7 @@ async function validateAndPrepareOrderData(payload, env) {
     validatedAddress = cleanAddress;
     validatedLandmark = typeof landmark === 'string' ? landmark.trim().slice(0, 120) : '';
     validatedDistanceKm = Math.round(numericDistance * 100) / 100;
-    deliveryFeeInr = Math.round(validatedDistanceKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
+    deliveryFeeInr = calculateDeliveryFeeInr(validatedDistanceKm);
   }
 
   // Verify authoritative product prices from Admin-added Supabase products
