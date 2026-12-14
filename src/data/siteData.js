@@ -644,8 +644,9 @@ export const footerColumns = [
     links: [
       { label: 'About Medicsys Pharmacy', href: '/about' },
       { label: 'Contact & Store Directions', href: '/contact' },
+      { label: 'Editorial & Medical Policy', href: '/editorial-policy' },
       { label: 'Our Services', href: '/#services' },
-      { label: 'Health Tips', href: '/#health-tips' },
+      { label: 'Health Tips & Guides', href: '/health-tips' },
       { label: 'FAQs', href: '/#faq' },
       { label: 'System Error Page', href: '/error', rel: 'nofollow' },
     ],
@@ -666,6 +667,7 @@ export const footerColumns = [
     links: [
       { label: 'Security Policy (security.txt)', href: '/.well-known/security.txt', external: true },
       { label: 'AI Summary (llms.txt)', href: '/llms.txt', external: true },
+      { label: 'Full AI Reference (llms-full.txt)', href: '/llms-full.txt', external: true },
       { label: 'Robots Directive (robots.txt)', href: '/robots.txt', external: true },
       { label: 'XML Sitemap (sitemap.xml)', href: '/sitemap.xml', external: true },
     ],

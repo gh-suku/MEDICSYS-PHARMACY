@@ -23,6 +23,7 @@ import {
   submitConsultationBooking,
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
 
 /**
  * Doctor Consultancy Booking Page (`/doctor-consultancy`).
@@ -170,6 +171,12 @@ export function DoctorConsultancyPage({
           paymentMethod: 'offline',
         });
         setConfirmedResult(res);
+        trackEvent('book_consultation', {
+          currency: 'INR',
+          value: Number(selectedDoctor?.consultationFeeInr || 0),
+          consultation_mode: consultationMode,
+          payment_type: 'offline',
+        });
         await loadData();
         return;
       }
@@ -203,6 +210,12 @@ export function DoctorConsultancyPage({
         checkoutToken: rzpOrder.checkoutToken,
       });
       setConfirmedResult(res);
+      trackEvent('book_consultation', {
+        currency: 'INR',
+        value: Number(selectedDoctor?.consultationFeeInr || 0),
+        consultation_mode: consultationMode,
+        payment_type: 'razorpay',
+      });
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Unable to confirm your doctor booking.');

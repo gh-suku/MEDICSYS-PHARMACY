@@ -174,6 +174,10 @@ export function AboutPage() {
                   <Award size={14} aria-hidden="true" />
                   <span>Refund Policy</span>
                 </AppLink>
+                <AppLink to="/editorial-policy" className="policy-pill-link">
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  <span>Editorial Policy</span>
+                </AppLink>
               </div>
             </div>
           </aside>

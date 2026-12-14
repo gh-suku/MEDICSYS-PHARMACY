@@ -25,6 +25,7 @@ const STATIC_PRIORITY = {
   '/health-tips/manage-stress': '0.8',
   '/about': '0.8',
   '/contact': '0.8',
+  '/editorial-policy': '0.6',
   '/privacy-policy': '0.5',
   '/terms-and-conditions': '0.5',
   '/cookie-policy': '0.5',

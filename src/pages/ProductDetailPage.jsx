@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -16,6 +16,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
+import { trackEvent } from '../utils/analytics';
 
 /**
  * 1mg-inspired Product Detail Page (`/product/:slug`).
@@ -73,6 +74,21 @@ export function ProductDetailPage({
     }
     return map;
   }, [cartItems]);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    trackEvent('view_item', {
+      currency: 'INR',
+      value: product.requiresPrescription ? 0 : Number(product.price || 0),
+      items: [
+        {
+          item_id: product.id || product.slug,
+          item_name: product.name,
+          item_category: product.categoryName || category?.name || 'Pharmacy',
+        },
+      ],
+    });
+  }, [product?.id, product?.slug, product?.name, product?.price, product?.requiresPrescription, product?.categoryName, category?.name]);
 
   if (catalogLoading && products.length === 0) {
     return (

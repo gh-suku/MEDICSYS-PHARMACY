@@ -22,6 +22,7 @@ import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
 import { getRouteMeta } from './seo/routeMeta';
+import { setupAnalyticsConsentListener, trackEvent } from './utils/analytics';
 
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
@@ -42,6 +43,10 @@ const PolicyPage = lazyNamed(() => import('./pages/PolicyPage'), 'PolicyPage');
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
 const HealthTipPage = lazyNamed(() => import('./pages/HealthTipPage'), 'HealthTipPage');
+const EditorialPolicyPage = lazyNamed(
+  () => import('./pages/EditorialPolicyPage'),
+  'EditorialPolicyPage'
+);
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
@@ -232,6 +237,8 @@ function AppShell() {
     loadCatalog({ silent: Boolean(initialCatalog) });
   }, [loadCatalog, initialCatalog]);
 
+  useEffect(() => setupAnalyticsConsentListener(), []);
+
   useEffect(() => {
     if (wasAdminRouteRef.current && !isAdminRoute) {
       loadCatalog();
@@ -301,6 +308,18 @@ function AppShell() {
       }
       return [...prev, { ...product, quantity: qtyToAdd }];
     });
+    trackEvent('add_to_cart', {
+      currency: 'INR',
+      value: Number(product.price || 0) * qtyToAdd,
+      items: [
+        {
+          item_id: product.id || product.slug,
+          item_name: product.name,
+          quantity: qtyToAdd,
+          price: Number(product.price || 0),
+        },
+      ],
+    });
     setSelectedCategoryId(null);
     if (openDrawer) {
       setCartOpen(true);
@@ -350,6 +369,7 @@ function AppShell() {
   const ActiveAboutPage = ssrPages?.AboutPage || AboutPage;
   const ActiveContactPage = ssrPages?.ContactPage || ContactPage;
   const ActiveHealthTipPage = ssrPages?.HealthTipPage || HealthTipPage;
+  const ActiveEditorialPolicyPage = ssrPages?.EditorialPolicyPage || EditorialPolicyPage;
 
   const renderPage = () => {
     if (pathname === '/') {
@@ -501,6 +521,10 @@ function AppShell() {
 
     if (pathname === '/contact') {
       return <ActiveContactPage />;
+    }
+
+    if (pathname === '/editorial-policy') {
+      return <ActiveEditorialPolicyPage />;
     }
 
     if (pathname === '/health-tips' || pathname.startsWith('/health-tips/')) {

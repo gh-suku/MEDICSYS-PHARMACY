@@ -35,6 +35,11 @@ import {
   buildProductsSitemapXml,
   buildSitemapIndexXml,
 } from './lib/sitemap.js';
+import {
+  buildLlmsFullTxt,
+  buildLlmsTxt,
+  buildPageMarkdown,
+} from './lib/llmsGenerator.js';
 
 const CANONICAL_APEX_HOST = 'medicsyspharmacy.in';
 const CANONICAL_WWW_HOST = 'www.medicsyspharmacy.in';
@@ -382,6 +387,82 @@ async function handleSitemapRequest(request, env, url) {
   return null;
 }
 
+async function fetchPublicMarkdownCatalog(env) {
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasReadAccess) {
+    return { categories: [], products: [], doctors: [], labTests: [] };
+  }
+  try {
+    const [catRows, prodRows, docRows, labRows] = await Promise.all([
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'categories?select=id,name,slug,badge,subtitle,description,is_active&is_active=eq.true&order=display_order.asc&limit=40',
+        })
+      ).catch(() => []),
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'products?select=id,category_id,name,slug,sku,brand,pack_size,price,mrp,stock_count,requires_prescription,description,is_active&is_active=eq.true&order=created_at.desc&limit=60',
+        })
+      ).catch(() => []),
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'doctors?select=id,full_name,specialty,consultation_fee,is_active&is_active=eq.true&limit=25',
+        })
+      ).catch(() => []),
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'lab_tests?select=id,name,sample_type,report_time,price,is_active&is_active=eq.true&limit=40',
+        })
+      ).catch(() => []),
+    ]);
+    const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
+    const catMap = new Map(categories.map((c) => [c.id, c]));
+    const products = (Array.isArray(prodRows) ? prodRows : []).map((r) => serializeProductRow(r, catMap));
+    const doctors = (Array.isArray(docRows) ? docRows : []).map((d) => ({
+      id: d.id,
+      fullName: d.full_name,
+      specialty: d.specialty,
+      consultationFeeInr: Number(d.consultation_fee || 0) / 100,
+      isActive: d.is_active !== false,
+    }));
+    const labTests = (Array.isArray(labRows) ? labRows : []).map((t) => ({
+      id: t.id,
+      name: t.name,
+      sampleType: t.sample_type,
+      reportTime: t.report_time,
+      priceInr: Number(t.price || 0) / 100,
+      isActive: t.is_active !== false,
+    }));
+    return { categories, products, doctors, labTests };
+  } catch {
+    return { categories: [], products: [], doctors: [], labTests: [] };
+  }
+}
+
+function buildMarkdownResponse(markdown, canonicalPath, method = 'GET', isLocalHost = false) {
+  const canonicalUrl = `https://medicsyspharmacy.in${canonicalPath === '/' ? '/' : canonicalPath}`;
+  return new Response(method === 'HEAD' ? null : markdown, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'X-Robots-Tag': 'index, follow',
+      Link: `<${canonicalUrl}>; rel="canonical"`,
+      Vary: 'Accept',
+      'Cache-Control': isLocalHost
+        ? 'no-store'
+        : 'public, max-age=300, stale-while-revalidate=3600',
+    },
+  });
+}
+
 async function handlePublicHtmlRequest(request, env) {
   const url = new URL(request.url);
   const rawPathname = url.pathname;
@@ -410,6 +491,70 @@ async function handlePublicHtmlRequest(request, env) {
     ) {
       const sitemapRes = await handleSitemapRequest(request, env, url);
       if (sitemapRes) return sitemapRes;
+    }
+
+    if (rawPathname === '/llms.txt' || rawPathname === '/llms-full.txt') {
+      const isLocalHost = isLocalOrPreviewHost(url.hostname);
+      const mdCatalog = await fetchPublicMarkdownCatalog(env);
+      const bodyText =
+        rawPathname === '/llms-full.txt'
+          ? buildLlmsFullTxt(mdCatalog)
+          : buildLlmsTxt(mdCatalog);
+      return new Response(request.method === 'HEAD' ? null : bodyText, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Robots-Tag': 'index, follow',
+          'Cache-Control': isLocalHost
+            ? 'no-store'
+            : 'public, max-age=300, stale-while-revalidate=3600',
+        },
+      });
+    }
+
+    const acceptHeader = String(request.headers.get('Accept') || '').toLowerCase();
+    const isMdSuffix = rawPathname.toLowerCase().endsWith('.md');
+    const prefersMarkdown = acceptHeader.includes('text/markdown') && !acceptHeader.includes('text/html');
+    if (isMdSuffix || prefersMarkdown) {
+      const isLocalHost = isLocalOrPreviewHost(url.hostname);
+      const targetRawPath = isMdSuffix
+        ? rawPathname.toLowerCase() === '/index.md'
+          ? '/'
+          : rawPathname.slice(0, -3) || '/'
+        : rawPathname;
+      const targetNorm = normalizePathname(targetRawPath);
+      if (isPrivatePathname(targetNorm)) {
+        return serveErrorPage(env, url, { pathname: targetNorm, statusCode: 404 });
+      }
+      if (targetNorm.startsWith('/category/') || targetNorm.startsWith('/product/')) {
+        const isCat = targetNorm.startsWith('/category/');
+        const slug = decodeURIComponent(
+          targetNorm.slice(isCat ? '/category/'.length : '/product/'.length)
+        );
+        const lookup = await lookupDynamicCatalogEntry(env, isCat ? 'category' : 'product', slug);
+        if (lookup.status === 'active') {
+          const md = buildPageMarkdown({
+            pathname: targetNorm,
+            category: lookup.category || null,
+            product: lookup.product || null,
+            products: lookup.products || [],
+          });
+          if (md) return buildMarkdownResponse(md, targetNorm, request.method, isLocalHost);
+        }
+        return serveErrorPage(env, url, { pathname: targetNorm, statusCode: 404 });
+      }
+      if (isStaticPublicPathname(targetNorm)) {
+        const mdCatalog =
+          targetNorm === '/' ||
+          targetNorm === '/products' ||
+          targetNorm === '/doctor-consultancy' ||
+          targetNorm === '/lab-tests'
+            ? await fetchPublicMarkdownCatalog(env)
+            : {};
+        const md = buildPageMarkdown({ pathname: targetNorm, ...mdCatalog });
+        if (md) return buildMarkdownResponse(md, targetNorm, request.method, isLocalHost);
+      }
+      return serveErrorPage(env, url, { pathname: targetNorm, statusCode: 404 });
     }
   }
 

@@ -15,6 +15,8 @@
     "test:frontend": "node --test tests/frontend-data-services.test.mjs",
     "test:images": "node --test tests/image-compression.test.mjs",
     "test:responsive": "node --test tests/responsive.test.mjs",
+    "seo:audit": "node scripts/seo-cwv-budget.mjs",
+    "seo:indexnow": "node scripts/ping-indexnow.mjs",
     "deploy": "npm run build && wrangler deploy",
     "db:config": "node scripts/configure-d1.mjs --show",
     "db:setup": "node scripts/configure-d1.mjs --local --migrate --verify",

@@ -2,6 +2,7 @@ import React from 'react';
 import { Clock, Globe, Mail, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
+import { trackEvent } from '../utils/analytics';
 import { BrandLogo } from './BrandLogo';
 
 const SOCIAL_LINKS = [
@@ -66,8 +67,19 @@ export function Footer({ onOpenCookiePrefs }) {
               <li className="footer-meta-item">
                 <Phone size={15} className="text-primary-brand" aria-hidden="true" />
                 <span>
-                  <a href={companyInfo.telHref}>{companyInfo.phone}</a> &bull;{' '}
-                  <a href={companyInfo.whatsappHref} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={companyInfo.telHref}
+                    onClick={() => trackEvent('click_call', { location: 'footer' })}
+                  >
+                    {companyInfo.phone}
+                  </a>{' '}
+                  &bull;{' '}
+                  <a
+                    href={companyInfo.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackEvent('click_whatsapp', { location: 'footer' })}
+                  >
                     WhatsApp
                   </a>
                 </span>

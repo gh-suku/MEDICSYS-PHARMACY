@@ -38,6 +38,7 @@ export const STATIC_PUBLIC_ROUTES = [
   ...HEALTH_TIP_ROUTES,
   '/about',
   '/contact',
+  '/editorial-policy',
   '/privacy-policy',
   '/terms-and-conditions',
   '/cookie-policy',
@@ -261,6 +262,12 @@ const STATIC_ROUTE_META = {
     title: 'Contact & Directions — Medicsys Pharmacy Satanpur',
     description:
       'Call +91 7254063005, WhatsApp, or visit Medicsys Pharmacy at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Open everyday 8 AM to 10 PM.',
+    ogType: 'website',
+  },
+  '/editorial-policy': {
+    title: 'Editorial & Medical Review Policy | Medicsys Pharmacy',
+    description:
+      'Learn how Medicsys Pharmacy researches, updates, cites CDSCO/MoHFW/ICMR/WHO health guides, and enforces safe Schedule H prescription standards.',
     ogType: 'website',
   },
   '/login': {
@@ -647,6 +654,22 @@ export function getRouteMeta({
           mainEntity: { '@id': `${canonicalOrigin}/#pharmacy` },
           isPartOf: { '@id': `${canonicalOrigin}/#website` },
         });
+      } else if (normPath === '/editorial-policy') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+            citations: [
+              { '@type': 'CreativeWork', name: 'CDSCO India', url: 'https://cdsco.gov.in/' },
+              { '@type': 'CreativeWork', name: 'MoHFW India', url: 'https://www.mohfw.gov.in/' },
+              { '@type': 'CreativeWork', name: 'ICMR India', url: 'https://www.icmr.gov.in/' },
+              { '@type': 'CreativeWork', name: 'World Health Organization', url: 'https://www.who.int/' },
+            ],
+          })
+        );
       } else {
         nodes.push({
           '@type': 'WebPage',

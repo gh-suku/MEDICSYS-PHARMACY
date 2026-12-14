@@ -18,6 +18,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { submitPrescriptionRequest } from '../services/servicesApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
+import { trackEvent } from '../utils/analytics';
 
 const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
 
@@ -136,6 +137,9 @@ export function PrescriptionMedicinesPage({ currentUser }) {
     try {
       const res = await submitPrescriptionRequest(formData);
       setSubmittedRx(res.prescription);
+      trackEvent('upload_prescription', {
+        fulfillment_type: fulfillmentType,
+      });
       setNotes('');
       setImageFile(null);
       setImageMeta(null);

@@ -81,12 +81,12 @@ export function Hero() {
               <picture>
                 <source
                   srcSet="/images/doctor-560.avif 560w, /images/doctor.avif 1124w"
-                  sizes="(max-width: 960px) 82vw, 480px"
+                  sizes="(max-width: 640px) 130px, 480px"
                   type="image/avif"
                 />
                 <source
                   srcSet="/images/doctor-560.webp 560w, /images/doctor.webp 1124w"
-                  sizes="(max-width: 960px) 82vw, 480px"
+                  sizes="(max-width: 640px) 130px, 480px"
                   type="image/webp"
                 />
                 <img

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { trackEvent } from '../utils/analytics';
 
 /**
  * Single consistent NAP (Name, Address, Phone) block consumed across
@@ -20,7 +21,11 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
           <Phone size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
             Phone:{' '}
-            <a href={companyInfo.telHref} className="nap-link">
+            <a
+              href={companyInfo.telHref}
+              className="nap-link"
+              onClick={() => trackEvent('click_call', { location: 'nap_block' })}
+            >
               {companyInfo.phone}
             </a>
           </span>
@@ -34,6 +39,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
               target="_blank"
               rel="noopener noreferrer"
               className="nap-link"
+              onClick={() => trackEvent('click_whatsapp', { location: 'nap_block' })}
             >
               {companyInfo.whatsappNumber}
             </a>
@@ -68,7 +74,11 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
 
       {!compact && (
         <div className="nap-actions">
-          <a href={companyInfo.telHref} className="btn btn--primary btn--sm">
+          <a
+            href={companyInfo.telHref}
+            className="btn btn--primary btn--sm"
+            onClick={() => trackEvent('click_call', { location: 'nap_cta' })}
+          >
             <Phone size={15} aria-hidden="true" />
             <span>Call {companyInfo.phone}</span>
           </a>
@@ -77,6 +87,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn--secondary btn--sm"
+            onClick={() => trackEvent('click_whatsapp', { location: 'nap_cta' })}
           >
             <MessageCircle size={15} aria-hidden="true" />
             <span>WhatsApp Pharmacy</span>
@@ -86,6 +97,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn--secondary btn--sm"
+            onClick={() => trackEvent('get_directions', { location: 'nap_cta' })}
           >
             <ExternalLink size={15} aria-hidden="true" />
             <span>Get Directions</span>

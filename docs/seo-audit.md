@@ -156,3 +156,25 @@ All 35 probed paths below were tested against `wrangler dev` (`dist/medicsys_pha
   - No medical review / author attribution / last-reviewed date / authoritative medical citations (`CDSCO`, `ICMR`, `MoHFW`, `WHO`, `NHP India`) on guideline pages (`serviceGuidesData.js`).
   - `policiesData.js` and `llms.txt` contain outdated pre-launch phrasing (`"once live services launch"`, `"frontend preview"`).
   - `Services.jsx` claims `"Trusted by Millions for a Healthier Tomorrow."` — unverifiable marketing claim that should be replaced with factual, compliant community pharmacy language under YMYL safety guardrails.
+
+---
+
+## 6. Post-Optimization Before vs After Summary (Phases 1–6 Complete)
+
+Updated after completing Phases 1–6 (`npm run build` + `npm run seo:audit` against local built Cloudflare Worker + `dist/client/` with Brotli/Gzip wire compression, `390×844` Mobile Chromium):
+
+| Area / Metric | Phase 0 Before (Baseline) | Phase 6 After (Verified) |
+| :--- | :--- | :--- |
+| **Non-JS HTML Crawlability (`/`)** | Empty `<div id="root"></div>`, `0` H1, `0` links, no canonical/OG/JSON-LD | Full build-time prerendered React HTML (`24` static routes + dynamic categories/products + `404`), Worker `HTMLRewriter` fallback for newly added catalog slugs, `<noscript>` nav block |
+| **Unknown URL Handling** | Soft 404 (`200 OK` returning `index.html`) | True **HTTP `404`** (and **`410 Gone`** for deactivated catalog entries) with helpful `/404` recovery links |
+| **Canonicalization & Security** | No http/www/trailing-slash/case redirects; no `noindex` on private routes; signed QR query URLs lacked referrer guard | `301` redirects (`http→https`, `www→apex`, strip trailing slashes, lowercase); `X-Robots-Tag: noindex` & `<meta name="robots" content="noindex, nofollow">` on `/admin*`, `/api/*`, `/scan-qr`, `/checkout`, `/login`, `/signup`, `/account`, `/profile`; `Referrer-Policy: no-referrer` on `/scan-qr` |
+| **Hero LCP Image Asset** | `/images/doctor.png` (**1,568,700 bytes** / 1.53 MB PNG, no `width`/`height` or `srcset`) | Mobile `srcset` selects `/images/doctor-560.avif` (**29,923 bytes** AVIF — **98.1% smaller**), `fetchPriority="high"`, explicit `width`/`height` & `aspect-ratio` |
+| **Unthrottled Mobile LCP (`390×844`)** | `476 ms` (text fallback while 1.57 MB PNG stalled) | **`1,092 ms`** (`IMG` — `/images/doctor-560.avif` loaded & painted cleanly) |
+| **Slow 4G Mobile LCP (`1.6 Mbps`, `150ms`, `4× CPU`)** | `1,512 ms` text fallback (1.57 MB PNG stalled ~8–10s after `load`) | **`1,668 ms`** (`< 2,500 ms` budget; `/images/doctor-560.avif`) |
+| **Slow 4G Mobile CLS** | `0.0036` before below-fold scroll (`0.3436` exposed during scroll without aspect-ratio reservations) | **`0.0000`** (`0` layout shifts across load & scroll, `< 0.1` budget) |
+| **Slow 4G Mobile INP (Interaction Latency)** | `289.4 ms` (failed `< 200 ms` target) | **`56 ms`** real Event Timing INP (`32 ms` unthrottled — `< 200 ms` budget) |
+| **Automated Mobile SEO Score (`npm run seo:audit`)** | Multiple failures (missing canonicals, duplicates, soft 404s, unlabeled inputs, empty HTML) | **`100 / 100`** (`92 / 92` SEO audit checks passed; `lighthouserc.json` budgets added for CI) |
+| **Structured Data (JSON-LD)** | `0` schemas | Connected `@graph` (`Organization`, `Pharmacy` LocalBusiness, `WebSite` + `SearchAction`, `BreadcrumbList`, `FAQPage` matching 17 Q&As, `Service`, `CollectionPage`/`ItemList`, `Product`/`Offer` w/ Option A Rx protection, `MedicalClinic`/`Physician`, `MedicalTest`, `MedicalWebPage` + `Article`) |
+| **Local SEO & E-E-A-T** | Incomplete address, pre-launch copy, no `/about` or `/contact`, unverifiable `"Trusted by Millions"` copy | Verified Satanpur NAP (`Satanpur - Salempur Rd, Ward 01, Samastipur 848132`, `+91 7254063005`, `8 AM–10 PM`), `/about`, `/contact` with Google Maps embed, `/editorial-policy` (`CDSCO`/`MoHFW`/`NHP`/`ICMR`/`WHO`), clean YMYL Rx Option A display, Razorpay `5–7 business days` refund wording |
+| **AEO & GEO Readiness** | 6 FAQs (only 1 visible), modal-only Health Tips, stale `llms.txt` referencing `/login`, missing `llms-full.txt` | Top-5 FAQs + **"See More FAQs"** revealing 17 topic-grouped Q&As in crawlable HTML, 4 indexable `/health-tips/:slug` pages, key-facts `<table>` + ordered `<ol>` steps, AI Search-friendly `robots.txt` w/ training toggle, synced `/llms.txt`, `/llms-full.txt`, `.md` / `Accept: text/markdown` endpoints, IndexNow script, and consent-gated GA4 + AI referrer attribution |
+| **Lighthouse CLI Status** | Not installed in offline sandbox | `lighthouse` CLI unavailable offline; `lighthouserc.json` + headless Chromium budget script (`npm run seo:audit`) enforces SEO `>= 95`, LCP `< 2.5s`, CLS `< 0.1`, INP `< 200ms` automatically |

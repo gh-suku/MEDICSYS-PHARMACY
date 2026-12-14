@@ -24,6 +24,7 @@ import {
   submitLabTestBooking,
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
 
 const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
 
@@ -191,6 +192,12 @@ export function LabTestsPage({
           paymentMethod: 'offline',
         });
         setConfirmedResult(res);
+        trackEvent('book_lab_test', {
+          currency: 'INR',
+          value: Number(selectedTest?.priceInr || 0),
+          collection_mode: collectionMode,
+          payment_type: 'offline',
+        });
         await loadData();
         return;
       }
@@ -224,6 +231,12 @@ export function LabTestsPage({
         checkoutToken: rzpOrder.checkoutToken,
       });
       setConfirmedResult(res);
+      trackEvent('book_lab_test', {
+        currency: 'INR',
+        value: Number(selectedTest?.priceInr || 0),
+        collection_mode: collectionMode,
+        payment_type: 'razorpay',
+      });
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Unable to confirm your lab test booking.');

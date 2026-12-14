@@ -15,6 +15,7 @@ import { PolicyPage } from './pages/PolicyPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { HealthTipPage } from './pages/HealthTipPage';
+import { EditorialPolicyPage } from './pages/EditorialPolicyPage';
 import { healthTipsList } from './data/siteData';
 import { getRouteMeta, normalizePathname } from './seo/routeMeta';
 
@@ -34,6 +35,7 @@ const SSR_PAGES = {
   AboutPage,
   ContactPage,
   HealthTipPage,
+  EditorialPolicyPage,
 };
 
 /**

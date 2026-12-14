@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -23,6 +23,7 @@ import { AppLink } from '../router/RouterContext';
 import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/catalogApi';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import { theme } from '../theme/theme';
+import { trackEvent } from '../utils/analytics';
 
 const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
 
@@ -82,10 +83,27 @@ export function CheckoutPage({
     }
   }, [paymentConfig, paymentMethod]);
 
+  const beginCheckoutSentRef = useRef(false);
+
   const subtotal = cartItems.reduce(
     (sum, item) => sum + Number(item.price || 0) * item.quantity,
     0
   );
+
+  useEffect(() => {
+    if (beginCheckoutSentRef.current || cartItems.length === 0) return;
+    beginCheckoutSentRef.current = true;
+    trackEvent('begin_checkout', {
+      currency: 'INR',
+      value: Number(subtotal || 0),
+      items: cartItems.map((item) => ({
+        item_id: item.id,
+        item_name: item.name,
+        quantity: item.quantity,
+        price: Number(item.price || 0),
+      })),
+    });
+  }, [cartItems, subtotal]);
   const totalMrp = cartItems.reduce(
     (sum, item) => sum + Number(item.mrp ?? item.price ?? 0) * item.quantity,
     0
@@ -164,6 +182,13 @@ export function CheckoutPage({
           paymentMethod: 'offline',
         });
         setCompletedOrder(res);
+        trackEvent('purchase', {
+          transaction_id: res?.order?.orderNumber || '',
+          currency: 'INR',
+          value: Number(res?.order?.totalInr ?? res?.order?.totalPaise / 100 ?? subtotal),
+          payment_type: 'offline',
+          fulfillment_type: fulfillmentType,
+        });
         onClearCart?.();
       } catch (err) {
         if (!customerName.trim() || !customerPhone.trim()) {
@@ -215,6 +240,13 @@ export function CheckoutPage({
       });
 
       setCompletedOrder(res);
+      trackEvent('purchase', {
+        transaction_id: res?.order?.orderNumber || '',
+        currency: 'INR',
+        value: Number(res?.order?.totalInr ?? res?.order?.totalPaise / 100 ?? subtotal),
+        payment_type: 'razorpay',
+        fulfillment_type: fulfillmentType,
+      });
       onClearCart?.();
     } catch (err) {
       if (!customerName.trim() || !customerPhone.trim()) {
