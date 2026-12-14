@@ -55,11 +55,14 @@ function isStaticAssetPath(pathname) {
   if (
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/images/') ||
-    pathname.startsWith('/.well-known/')
+    pathname.startsWith('/.well-known/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/src/') ||
+    pathname.startsWith('/node_modules/')
   ) {
     return true;
   }
-  return /\.(?:css|js|mjs|map|json|webmanifest|txt|xml|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|eot)$/i.test(
+  return /\.(?:css|js|jsx|ts|tsx|mjs|cjs|map|json|webmanifest|txt|xml|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|eot|wasm)$/i.test(
     pathname
   );
 }
@@ -156,9 +159,11 @@ async function routeApiRequest(request, env) {
 async function fetchAsset(env, requestUrl, assetPath, method = 'GET') {
   if (!env?.ASSETS?.fetch) return null;
   const targetUrl = new URL(assetPath, requestUrl);
+  const headers = assetPath === '/index.html' ? { Accept: 'text/html' } : undefined;
   return env.ASSETS.fetch(
     new Request(targetUrl.toString(), {
       method: method === 'HEAD' ? 'HEAD' : 'GET',
+      ...(headers ? { headers } : {}),
     })
   );
 }
@@ -378,7 +383,6 @@ async function handlePublicHtmlRequest(request, env) {
     if (indexAsset && indexAsset.status === 200) {
       return rewriteHtmlResponse(indexAsset, {
         meta,
-        edgeBodyHtml: renderEdgeFallbackBody({ pathname, meta }),
         statusCode: 200,
         headers: publicHeaders,
       });
@@ -462,6 +466,27 @@ async function handlePublicHtmlRequest(request, env) {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8', ...dynamicHeaders },
       });
+    }
+
+    if (liveLookup.status === 'error') {
+      const meta = getRouteMeta({ pathname, statusCode: 200 });
+      const fallbackHeaders = {
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      };
+      const indexAsset = await fetchAsset(env, url, '/index.html');
+      if (indexAsset && indexAsset.status === 200) {
+        return rewriteHtmlResponse(indexAsset, {
+          meta,
+          statusCode: 200,
+          headers: fallbackHeaders,
+        });
+      }
+      return new Response(
+        buildStandaloneFallbackHtml({ meta, bodyHtml: renderEdgeFallbackBody({ pathname, meta }) }),
+        { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...fallbackHeaders } }
+      );
     }
 
     return serveErrorPage(env, url, { pathname, statusCode: 404 });

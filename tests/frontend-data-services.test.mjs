@@ -345,7 +345,14 @@ test('Config & CLI: wrangler.jsonc routes worker first for public/API/admin path
   assert.equal(wranglerCfg.main, './worker/index.js');
   assert.equal(wranglerCfg.assets.not_found_handling, 'none');
   assert.equal(wranglerCfg.assets.html_handling, 'none');
-  assert.deepEqual(wranglerCfg.assets.run_worker_first, ['/*', '!/assets/*', '!/images/*']);
+  assert.deepEqual(wranglerCfg.assets.run_worker_first, [
+    '/*',
+    '!/assets/*',
+    '!/images/*',
+    '!/@*',
+    '!/src/*',
+    '!/node_modules/*',
+  ]);
 
   const cliPath = join(PROJECT_ROOT, 'scripts/create-admin.mjs');
   const helpOut = execFileSync(process.execPath, [cliPath, '--help'], {

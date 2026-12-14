@@ -10,7 +10,10 @@
 		"run_worker_first": [
 			"/*",
 			"!/assets/*",
-			"!/images/*"
+			"!/images/*",
+			"!/@*",
+			"!/src/*",
+			"!/node_modules/*"
 		]
 	},
 	"d1_databases": [

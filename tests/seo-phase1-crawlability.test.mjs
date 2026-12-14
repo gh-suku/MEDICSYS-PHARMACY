@@ -232,6 +232,17 @@ test('Phase 1 Worker: 301 canonicalization, X-Robots-Tag noindex, strict QR Refe
           { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         );
       }
+      if (
+        p === '/@vite/client' ||
+        p === '/@react-refresh' ||
+        p === '/src/main.jsx' ||
+        p.startsWith('/node_modules/')
+      ) {
+        return new Response(`ASSET:${p}`, {
+          status: 200,
+          headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+        });
+      }
       return new Response('Not Found', { status: 404 });
     },
   };
@@ -287,6 +298,13 @@ test('Phase 1 Worker: 301 canonicalization, X-Robots-Tag noindex, strict QR Refe
   const rApi = await worker.fetch(new Request('https://medicsyspharmacy.in/api/health'), env);
   assert.equal(rApi.status, 200);
   assert.match(rApi.headers.get('X-Robots-Tag') || '', /noindex,\s*nofollow/);
+
+  // 6. Vite dev modules & source files always pass through cleanly without 404 or 301 mangling
+  for (const devPath of ['/@vite/client', '/@react-refresh', '/src/main.jsx', '/node_modules/.vite/deps/react.js?v=1']) {
+    const rDev = await worker.fetch(new Request(`http://localhost:5173${devPath}`), env);
+    assert.equal(rDev.status, 200, `Expected dev asset ${devPath} to return 200`);
+    assert.match(await rDev.text(), /^ASSET:/);
+  }
 });
 
 test('Phase 1 Edge Dynamic Routes: un-prerendered active product gets edge SEO metadata + SWR cache, discontinued gets 410', async () => {
