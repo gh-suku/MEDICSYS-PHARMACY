@@ -118,8 +118,8 @@ export function CategoryPage({
             <div className="auth-trust-row">
               <span className="card-pill-tag">
                 <Truck size={13} aria-hidden="true" style={{ marginRight: '5px' }} />
-                {DELIVERY_CONFIG.allowedVillage} Delivery: ₹{DELIVERY_CONFIG.ratePerKmInr}/km (Max{' '}
-                {DELIVERY_CONFIG.maxDistanceKm} km)
+                {DELIVERY_CONFIG.allowedVillage} Delivery: First {DELIVERY_CONFIG.freeDistanceKm} km
+                FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km (Max {DELIVERY_CONFIG.maxDistanceKm} km)
               </span>
               <span className="card-pill-tag">Store Pickup: ₹0</span>
               <span className="card-pill-tag">

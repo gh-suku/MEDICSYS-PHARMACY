@@ -1,8 +1,11 @@
 /**
- * Zero-dependency pure-JS PDF 1.4 Payment Invoice generator for Cloudflare Workers.
+ * Pure-JS PDF 1.4 Payment Invoice generator for Cloudflare Workers.
  * Generates a styled Medicsys Pharmacy invoice PDF (`Uint8Array` + Base64)
- * compatible with Mailjet `Attachments` and all desktop/mobile PDF viewers.
+ * with embedded vector QR matrix compatible with Mailjet `Attachments`
+ * and all desktop/mobile PDF viewers.
  */
+
+import qrcode from 'qrcode-generator';
 
 function toPdfAscii(value) {
   return String(value ?? '')
@@ -77,6 +80,7 @@ export function buildPaymentInvoicePdfBytes({
   extraFeeInr = 0,
   totalInr = 0,
   qrToken = '',
+  qrVerifyUrl = '',
 }) {
   const ops = [];
   const addText = (x, y, text, { size = 10, bold = false, rgb = '0.024 0.294 0.196' } = {}) => {
@@ -110,8 +114,8 @@ export function buildPaymentInvoicePdfBytes({
     rgb: '0.78 0.93 0.84',
   });
 
-  // Payment Invoice pill on header right
-  addRect(415, 754, 130, 32, '0.027 0.541 0.239');
+  // Payment Invoice pill on header right (Tomato Red #F3272F)
+  addRect(415, 754, 130, 32, '0.953 0.153 0.184');
   addText(432, 767, 'PAYMENT INVOICE', { size: 10, bold: true, rgb: '1 1 1' });
 
   // Invoice & Payment metadata boxes
@@ -200,23 +204,50 @@ export function buildPaymentInvoicePdfBytes({
   addText(324, summaryTop - 56, 'TOTAL PAID (INR):', { size: 11, bold: true });
   addText(468, summaryTop - 56, formatInrPdf(totalInr), { size: 11, bold: true, rgb: '0.027 0.541 0.239' });
 
-  // QR Verification Box on left of Totals if present
-  if (qrToken) {
-    addRect(36, summaryTop - 68, 258, 74, '0.973 0.988 0.973', '0.863 0.925 0.878');
-    addText(48, summaryTop - 14, 'VERIFICATION QR CODE REFERENCE', {
-      size: 8.5,
+  // QR Verification Box on left of Totals if present (includes crisp vector QR matrix)
+  if (qrToken || qrVerifyUrl) {
+    addRect(36, summaryTop - 68, 260, 74, '0.973 0.988 0.973', '0.863 0.925 0.878');
+    addText(46, summaryTop - 13, 'VERIFICATION QR CODE REFERENCE', {
+      size: 7.5,
       bold: true,
       rgb: '0.027 0.541 0.239',
     });
-    addText(48, summaryTop - 32, `Verification Code: ${qrToken}`, { size: 9.5, bold: true });
-    addText(48, summaryTop - 48, 'Present QR pass at delivery / clinic / lab visit', {
-      size: 8,
+    if (qrToken) {
+      addText(46, summaryTop - 30, `Verification Code: ${qrToken}`, { size: 7.8, bold: true });
+    }
+    addText(46, summaryTop - 45, 'Present QR pass at delivery / visit', {
+      size: 7.8,
       rgb: '0.325 0.400 0.357',
     });
-    addText(48, summaryTop - 60, 'Verify at: medicsyspharmacy.in/scan-qr', {
-      size: 8,
+    addText(46, summaryTop - 58, 'Verify: medicsyspharmacy.in/scan-qr', {
+      size: 7.5,
       rgb: '0.027 0.541 0.239',
     });
+
+    const qrPayload = String(qrVerifyUrl || qrToken || '').trim();
+    if (qrPayload) {
+      const qr = qrcode(0, 'M');
+      qr.addData(qrPayload);
+      qr.make();
+      const count = qr.getModuleCount();
+      const boxSize = 58;
+      const boxX = 231;
+      const boxY = summaryTop - 61;
+      addRect(boxX, boxY, boxSize, boxSize, '1 1 1', '0.804 0.898 0.827');
+      const pad = 4;
+      const modSize = (boxSize - pad * 2) / count;
+      ops.push('0.024 0.294 0.196 rg');
+      for (let r = 0; r < count; r += 1) {
+        for (let c = 0; c < count; c += 1) {
+          if (qr.isDark(r, c)) {
+            const rx = (boxX + pad + c * modSize).toFixed(2);
+            const ry = (boxY + boxSize - pad - (r + 1) * modSize).toFixed(2);
+            const rw = modSize.toFixed(2);
+            ops.push(`${rx} ${ry} ${rw} ${rw} re f`);
+          }
+        }
+      }
+    }
   }
 
   // Thank You Note & Footer

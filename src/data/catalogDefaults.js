@@ -7,8 +7,22 @@ export const DELIVERY_CONFIG = {
   allowedVillage: 'Satanpur',
   storeAddress: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
   ratePerKmInr: 20,
-  maxDistanceKm: 5,
+  freeDistanceKm: 5,
+  maxDistanceKm: 15,
 };
+
+/**
+ * Compute Satanpur local delivery / home sample collection fee:
+ * first 5 km are free (₹0), then ₹20/km beyond 5 km up to 15 km max.
+ */
+export function calculateDeliveryFeeInr(distanceKm) {
+  const num = Number(distanceKm);
+  if (!Number.isFinite(num) || num <= 0 || num > DELIVERY_CONFIG.maxDistanceKm) {
+    return 0;
+  }
+  const chargeableKm = Math.max(0, num - DELIVERY_CONFIG.freeDistanceKm);
+  return Math.round(chargeableKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
+}
 
 export const DESKTOP_INITIAL_CATEGORY_COUNT = 6;
 export const MOBILE_INITIAL_CATEGORY_COUNT = 4;

@@ -9,7 +9,7 @@ import { AppLink } from '../router/RouterContext';
 /**
  * Contact, Map & Local Delivery Coverage Page (`/contact`).
  * Renders single-source NAP details, interactive Google Maps embed, store hours,
- * Satanpur 5 km delivery explanation, and an accessible support inquiry form.
+ * Satanpur 15 km delivery explanation, and an accessible support inquiry form.
  */
 export function ContactPage() {
   const [name, setName] = useState('');
@@ -55,14 +55,15 @@ export function ContactPage() {
 
             <article className="card policy-clause-card">
               <h2 className="policy-clause-card__title">
-                Home Delivery Area in Satanpur (Within 5 km)
+                Home Delivery Area in Satanpur (Within {DELIVERY_CONFIG.maxDistanceKm} km)
               </h2>
               <p className="policy-clause-card__body">
                 You can pick up any medicine or wellness order free of charge at our counter during
                 store hours (<strong>{companyInfo.openingHours}</strong>). For patients needing home
                 delivery of medicines in Satanpur or lab test home collection in Satanpur, delivery
                 covers addresses within <strong>{DELIVERY_CONFIG.maxDistanceKm} km</strong> of our
-                store at <strong>₹{DELIVERY_CONFIG.ratePerKmInr} per km</strong>.
+                store (first <strong>{DELIVERY_CONFIG.freeDistanceKm} km FREE</strong>, then{' '}
+                <strong>₹{DELIVERY_CONFIG.ratePerKmInr} per km</strong>).
               </p>
               <div className="hero-cta-group" style={{ marginTop: 'var(--space-sm)' }}>
                 <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
@@ -200,8 +201,8 @@ export function ContactPage() {
                 <li className="footer-meta-item">
                   <Truck size={15} className="text-primary-brand" aria-hidden="true" />
                   <span>
-                    {DELIVERY_CONFIG.allowedVillage} delivery: up to {DELIVERY_CONFIG.maxDistanceKm} km (₹
-                    {DELIVERY_CONFIG.ratePerKmInr}/km)
+                    {DELIVERY_CONFIG.allowedVillage} delivery: up to {DELIVERY_CONFIG.maxDistanceKm} km (First{' '}
+                    {DELIVERY_CONFIG.freeDistanceKm} km FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km)
                   </span>
                 </li>
                 <li className="footer-meta-item">

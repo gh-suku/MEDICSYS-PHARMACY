@@ -28,6 +28,11 @@ import {
   verifySameOriginMutation,
 } from '../lib/http.js';
 import {
+  buildQrScanUrl,
+  createQrVerificationToken,
+  resolvePublicOrigin,
+} from '../lib/qr.js';
+import {
   deleteImageFromSupabaseBucket,
   fetchObjectFromSupabaseBucket,
   isMissingColumnError,
@@ -337,7 +342,52 @@ async function handleAdminLogout(request, db, env) {
   return adminJsonResponse({ ok: true }, 200, { 'Set-Cookie': clearCookie });
 }
 
-async function handleAdminOverview(env, session, db) {
+async function attachOrderQrPasses(row, origin, env) {
+  if (!row || row.fulfillment_type !== 'delivery' || !row.order_number) {
+    return row;
+  }
+  const dispatchQrToken = await createQrVerificationToken({
+    kind: 'order',
+    refNumber: row.order_number,
+    customerName: row.customer_name,
+    stage: 'dispatch',
+    env,
+  });
+  const deliveryQrToken =
+    row.qr_token ||
+    (await createQrVerificationToken({
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      stage: 'delivery',
+      env,
+    }));
+
+  return {
+    ...row,
+    dispatch_qr_token: dispatchQrToken,
+    dispatch_qr_url: buildQrScanUrl({
+      origin,
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      token: dispatchQrToken,
+      stage: 'dispatch',
+    }),
+    delivery_qr_token: deliveryQrToken,
+    delivery_qr_url: buildQrScanUrl({
+      origin,
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      token: deliveryQrToken,
+      stage: 'delivery',
+    }),
+  };
+}
+
+async function handleAdminOverview(env, session, db, request = null) {
+  const origin = resolvePublicOrigin(request);
   const cfg = resolveSupabaseConfig(env);
   let categories = [];
   let products = [];
@@ -407,7 +457,7 @@ async function handleAdminOverview(env, session, db) {
           const orderRows = await supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.secretKey,
-            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=50',
+            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,qr_token,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=50',
           });
           orders = Array.isArray(orderRows) ? orderRows : [];
         } catch (orderErr) {
@@ -537,7 +587,7 @@ async function handleAdminOverview(env, session, db) {
     },
     categories,
     products,
-    orders,
+    orders: await Promise.all(orders.map((row) => attachOrderQrPasses(row, origin, env))),
     doctors,
     doctorSlots,
     doctorBookings,
@@ -1454,7 +1504,7 @@ export async function handleAdminApiRequest(request, env) {
   }
 
   if (pathname === '/api/admin/overview' && method === 'GET') {
-    return handleAdminOverview(env, session, db);
+    return handleAdminOverview(env, session, db, request);
   }
 
   if (pathname === '/api/admin/categories' && method === 'POST') {
@@ -1542,7 +1592,7 @@ export async function handleAdminApiRequest(request, env) {
 
   if (pathname.startsWith('/api/admin/orders/') && pathname.endsWith('/delivery') && method === 'PATCH') {
     const orderId = pathname.slice('/api/admin/orders/'.length, -'/delivery'.length);
-    return handleAdminUpdateOrderDelivery(orderId, request, env);
+    return handleAdminUpdateOrderDelivery(orderId, request, env, db, session);
   }
 
   return adminErrorResponse('Admin API endpoint not found.', 404);
@@ -1836,7 +1886,7 @@ async function handleAdminDeleteDeliveryStaff(staffId, env) {
   }
 }
 
-async function handleAdminUpdateOrderDelivery(orderId, request, env) {
+async function handleAdminUpdateOrderDelivery(orderId, request, env, db = null, session = null) {
   if (!UUID_REGEX.test(orderId)) {
     return adminErrorResponse('Invalid order ID.', 400);
   }
@@ -1859,7 +1909,22 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env) {
   if (typeof parsed.data.orderStatus === 'string' && allowedStatuses.has(parsed.data.orderStatus)) {
     patch.order_status = parsed.data.orderStatus;
   }
-  if (parsed.data.assignedDeliveryEmail !== undefined) {
+
+  let matchedD1User = null;
+  const requestedUserId =
+    typeof parsed.data.assignedDeliveryUserId === 'string' ? parsed.data.assignedDeliveryUserId.trim() : '';
+  if (requestedUserId && db) {
+    matchedD1User = await db
+      .prepare('SELECT id, full_name, email, phone FROM users WHERE id = ? LIMIT 1')
+      .bind(requestedUserId)
+      .first()
+      .catch(() => null);
+    if (!matchedD1User) {
+      return adminErrorResponse('Selected user was not found.', 404);
+    }
+    patch.assigned_delivery_email = normalizeEmail(matchedD1User.email);
+    patch.assigned_delivery_name = normalizeFullName(matchedD1User.full_name).slice(0, 100);
+  } else if (parsed.data.assignedDeliveryEmail !== undefined) {
     const cleanEmail = parsed.data.assignedDeliveryEmail
       ? normalizeEmail(parsed.data.assignedDeliveryEmail)
       : '';
@@ -1877,6 +1942,52 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env) {
     return adminErrorResponse('No valid delivery updates provided.', 400);
   }
 
+  // Ensure the selected partner also has active QR scanner permission when assigned to an order
+  if (patch.assigned_delivery_email) {
+    try {
+      const existingStaffRows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `delivery_staff?email=eq.${encodeURIComponent(patch.assigned_delivery_email)}&limit=1`,
+      }).catch(() => []);
+      const existingStaff = Array.isArray(existingStaffRows) ? existingStaffRows[0] : null;
+      if (!existingStaff) {
+        await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: 'delivery_staff',
+          method: 'POST',
+          body: {
+            user_id: matchedD1User?.id || '',
+            email: patch.assigned_delivery_email,
+            full_name:
+              patch.assigned_delivery_name ||
+              normalizeFullName(matchedD1User?.full_name || '') ||
+              patch.assigned_delivery_email.split('@')[0],
+            phone: normalizePhone(matchedD1User?.phone || '') || '',
+            role: 'delivery_partner',
+            can_scan_qr: true,
+            is_active: true,
+            assigned_by: session?.admin?.email || 'admin',
+            notes: 'Assigned via Order delivery partner picker',
+          },
+        });
+      } else if (!existingStaff.is_active || !existingStaff.can_scan_qr) {
+        await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `delivery_staff?id=eq.${encodeURIComponent(existingStaff.id)}`,
+          method: 'PATCH',
+          body: { is_active: true, can_scan_qr: true },
+        });
+      }
+    } catch {
+      // Non-fatal if delivery_staff table has not been initialized yet
+    }
+  }
+
+  const origin = resolvePublicOrigin(request);
+
   try {
     const updated = await supabaseRestRequest({
       url: cfg.url,
@@ -1888,7 +1999,8 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env) {
     });
     const row = Array.isArray(updated) ? updated[0] : updated;
     if (!row) return adminErrorResponse('Order not found.', 404);
-    return adminJsonResponse({ ok: true, order: row });
+    const enriched = await attachOrderQrPasses(row, origin, env);
+    return adminJsonResponse({ ok: true, order: enriched });
   } catch (err) {
     if (isMissingColumnError(err) && patch.order_status) {
       const updated = await supabaseRestRequest({
@@ -1901,7 +2013,8 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env) {
       });
       const row = Array.isArray(updated) ? updated[0] : updated;
       if (!row) return adminErrorResponse('Order not found.', 404);
-      return adminJsonResponse({ ok: true, order: row });
+      const enriched = await attachOrderQrPasses(row, origin, env);
+      return adminJsonResponse({ ok: true, order: enriched });
     }
     return adminErrorResponse(err.message || 'Unable to update order delivery.', err.status || 502);
   }

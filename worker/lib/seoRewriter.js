@@ -201,7 +201,7 @@ export function renderEdgeFallbackBody({
       `<h1>${escapeHtmlText(product.name)}${product.packSize ? ` (${escapeHtmlText(product.packSize)})` : ''}</h1>`,
       `<p>${escapeHtmlText(product.description || meta?.description || '')}</p>`,
       `<p>Price: ₹${price}${product.brand ? ` &bull; Brand: ${escapeHtmlText(product.brand)}` : ''}${product.requiresPrescription ? ' &bull; Valid prescription required' : ''}</p>`,
-      `<p>Store pickup free at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Home delivery available within 5 km of Satanpur at ₹20/km.</p>`,
+      `<p>Store pickup free at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Home delivery available within 15 km of Satanpur (first 5 km free, then ₹20/km).</p>`,
       `<nav aria-label="Pharmacy Links">${navLinks}</nav>`,
       '</div>',
       '</section>',

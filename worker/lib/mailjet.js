@@ -1,11 +1,15 @@
 /**
  * Mailjet Send API v3.1 client for Medicsys Pharmacy OTP & Payment Invoice emails.
+ * Responsive table-based HTML emails themed in Medicsys Pharmacy Green, Crisp White,
+ * and Tomato Red accents with inline CID PNG QR images.
  */
 
 import { buildPaymentInvoicePdfBytes, uint8ArrayToBase64 } from './invoicePdf.js';
+import { generateQrPngBase64 } from './qr.js';
 
 const MAILJET_SEND_URL = 'https://api.mailjet.com/v3.1/send';
 const DEFAULT_ACCOUNTS_EMAIL = 'account@medicsyspharmacy.in';
+const QR_CID = 'medicsys-qr-pass';
 
 /**
  * UTF-8 safe Base64 encoder compatible with Cloudflare Workers.
@@ -28,9 +32,54 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function wrapResponsiveEmailDocument({ title, bodyHtml }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body, table, td, p, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+    @media only screen and (max-width: 600px) {
+      .email-outer-pad { padding: 12px 8px !important; }
+      .email-card { border-radius: 16px !important; }
+      .email-pad { padding: 18px 14px !important; }
+      .email-header-pad { padding: 20px 16px !important; }
+      .email-title { font-size: 20px !important; line-height: 1.25 !important; }
+      .email-otp-digits { font-size: 26px !important; letter-spacing: 0.14em !important; }
+      .email-stack-cell {
+        display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        border-left: none !important;
+        border-top: 1px solid #DCECE0 !important;
+      }
+      .email-stack-cell--first {
+        border-top: none !important;
+      }
+      .email-items-cell { padding: 8px 6px !important; font-size: 12px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background-color:#F8FCF8; font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; color:#064B32;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; background-color:#F8FCF8;">
+    <tr>
+      <td align="center" class="email-outer-pad" style="padding:24px 12px;">
+        ${bodyHtml}
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 function getOtpCopy(purpose) {
   if (purpose === 'signup') {
     return {
+      badge: 'Account Verification',
       subject: 'Verify your Medicsys Pharmacy account — OTP Code',
       heading: 'Verify your email address',
       intro:
@@ -39,6 +88,7 @@ function getOtpCopy(purpose) {
   }
   if (purpose === 'reset_password') {
     return {
+      badge: 'Password Reset',
       subject: 'Reset your Medicsys Pharmacy password — OTP Code',
       heading: 'Password reset verification',
       intro:
@@ -46,6 +96,7 @@ function getOtpCopy(purpose) {
     };
   }
   return {
+    badge: 'Secure Sign-In',
     subject: 'Your Medicsys Pharmacy sign-in OTP code',
     heading: 'Sign in with one-time verification code',
     intro:
@@ -54,7 +105,7 @@ function getOtpCopy(purpose) {
 }
 
 /**
- * Send a 6-digit OTP email through Mailjet v3.1.
+ * Send a responsive Green/White/Tomato-Red 6-digit OTP email through Mailjet v3.1.
  */
 export async function sendOtpEmail({
   toEmail,
@@ -105,35 +156,74 @@ export async function sendOtpEmail({
     'Support: support@medicsyspharmacy.in',
   ].join('\n');
 
-  const htmlPart = `
-    <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fcf8; padding:24px; color:#064b32;">
-      <div style="max-width:520px; margin:0 auto; background:#ffffff; border:1px solid #dcece0; border-radius:20px; padding:28px;">
-        <div style="font-size:13px; font-weight:700; color:#078a3d; letter-spacing:0.04em; text-transform:uppercase; margin-bottom:8px;">
-          Medicsys Pharmacy
-        </div>
-        <h2 style="margin:0 0 12px; font-size:22px; color:#064b32;">${escapeHtml(copy.heading)}</h2>
-        <p style="margin:0 0 18px; font-size:15px; line-height:1.6; color:#53665b;">
-          Hello ${safeName},<br />${escapeHtml(copy.intro)}
-        </p>
-        <div style="background:#eff9f0; border:1px solid #cde5d3; border-radius:14px; padding:18px; text-align:center; margin-bottom:18px;">
-          <div style="font-size:12px; color:#53665b; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.08em;">
-            One-Time Verification Code
-          </div>
-          <div style="font-size:32px; font-weight:800; letter-spacing:0.22em; color:#075c35;">
-            ${safeOtp}
-          </div>
-        </div>
-        <p style="margin:0 0 10px; font-size:13px; line-height:1.6; color:#53665b;">
-          This code expires in <strong>${expiresMinutes} minutes</strong>. Never share this OTP with anyone — Medicsys Pharmacy staff will never ask for it.
-        </p>
-        <hr style="border:none; border-top:1px solid #dcece0; margin:18px 0;" />
-        <p style="margin:0; font-size:12px; color:#53665b;">
-          Medicsys Pharmacy &bull; Healthy Life. Happier You.<br />
-          Need help? Contact <a href="mailto:support@medicsyspharmacy.in" style="color:#078a3d;">support@medicsyspharmacy.in</a>
-        </p>
-      </div>
-    </div>
+  const bodyHtml = `
+    <table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; width:100%; background-color:#FFFFFF; border:1px solid #DCECE0; border-radius:20px; overflow:hidden;">
+      <tr>
+        <td class="email-header-pad" style="background:linear-gradient(135deg,#064B32 0%,#078A3D 100%); padding:22px 26px; border-bottom:4px solid #F3272F;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="vertical-align:middle;">
+                <div style="font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#B8F0B7; margin-bottom:6px;">
+                  Medicsys Pharmacy &bull; Satanpur
+                </div>
+                <div class="email-title" style="font-size:21px; font-weight:800; line-height:1.25; color:#FFFFFF;">
+                  ${escapeHtml(copy.heading)}
+                </div>
+              </td>
+              <td align="right" style="vertical-align:top;">
+                <span style="display:inline-block; background-color:#F3272F; color:#FFFFFF; font-size:11px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; padding:5px 11px; border-radius:999px; white-space:nowrap;">
+                  ${escapeHtml(copy.badge)}
+                </span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td class="email-pad" style="padding:26px;">
+          <p style="margin:0 0 18px; font-size:15px; line-height:1.6; color:#53665B;">
+            Hello <strong style="color:#064B32;">${safeName}</strong>,<br />
+            ${escapeHtml(copy.intro)}
+          </p>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EFF9F0; border:1.5px solid #078A3D; border-radius:16px; margin-bottom:18px;">
+            <tr>
+              <td align="center" style="padding:20px 14px;">
+                <div style="font-size:11px; font-weight:700; color:#078A3D; margin-bottom:8px; text-transform:uppercase; letter-spacing:0.1em;">
+                  One-Time Verification Code
+                </div>
+                <div class="email-otp-digits" style="font-size:34px; font-weight:800; letter-spacing:0.22em; color:#075C35; line-height:1.15;">
+                  ${safeOtp}
+                </div>
+                <div style="margin-top:10px; font-size:12px; font-weight:700; color:#DE2028;">
+                  Valid for ${expiresMinutes} minutes only
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF5F5; border-left:4px solid #F3272F; border-radius:0 12px 12px 0; margin-bottom:18px;">
+            <tr>
+              <td style="padding:12px 14px; font-size:13px; line-height:1.55; color:#53665B;">
+                <strong style="color:#DE2028;">Security Notice:</strong> Never share this OTP with anyone. Medicsys Pharmacy staff will never call or message asking for your code.
+              </td>
+            </tr>
+          </table>
+
+          <hr style="border:none; border-top:1px solid #DCECE0; margin:18px 0;" />
+          <p style="margin:0; font-size:12px; line-height:1.6; color:#53665B;">
+            <strong style="color:#064B32;">Medicsys Pharmacy</strong> &bull; Healthy Life. Happier You.<br />
+            Need help? Contact <a href="mailto:support@medicsyspharmacy.in" style="color:#078A3D; font-weight:600;">support@medicsyspharmacy.in</a>
+          </p>
+        </td>
+      </tr>
+    </table>
   `;
+
+  const htmlPart = wrapResponsiveEmailDocument({
+    title: copy.subject,
+    bodyHtml,
+  });
 
   let mjRes;
   try {
@@ -192,8 +282,8 @@ export async function sendOtpEmail({
 }
 
 /**
- * Send a site-themed Payment Confirmation & PDF Invoice email from `account@medicsyspharmacy.in`
- * whenever a user completes a Razorpay payment (Orders, Doctor Consultancy, or Lab Tests).
+ * Send a responsive Green/White/Tomato-Red Payment Confirmation & PDF Invoice email
+ * from `account@medicsyspharmacy.in` with an inline CID PNG QR code image when QR is included.
  */
 export async function sendPaymentInvoiceEmail({
   toEmail,
@@ -255,13 +345,13 @@ export async function sendPaymentInvoiceEmail({
       const lineTotal = Number(item.lineTotalInr ?? unitPrice * qty);
       return `
         <tr>
-          <td style="padding:10px 12px; border-bottom:1px solid #dcece0; color:#064b32; font-size:14px;">
+          <td class="email-items-cell" style="padding:10px 12px; border-bottom:1px solid #DCECE0; color:#064B32; font-size:14px; word-break:break-word;">
             <strong style="display:block;">${name}</strong>
-            ${subtitle ? `<span style="font-size:12px; color:#53665b;">${subtitle}</span>` : ''}
+            ${subtitle ? `<span style="font-size:12px; color:#53665B;">${subtitle}</span>` : ''}
           </td>
-          <td style="padding:10px 8px; border-bottom:1px solid #dcece0; text-align:center; color:#064b32; font-size:14px;">${qty}</td>
-          <td style="padding:10px 8px; border-bottom:1px solid #dcece0; text-align:right; color:#53665b; font-size:14px;">&#8377;${unitPrice.toFixed(2)}</td>
-          <td style="padding:10px 12px; border-bottom:1px solid #dcece0; text-align:right; color:#064b32; font-weight:700; font-size:14px;">&#8377;${lineTotal.toFixed(2)}</td>
+          <td class="email-items-cell" style="padding:10px 8px; border-bottom:1px solid #DCECE0; text-align:center; color:#064B32; font-size:14px; white-space:nowrap;">${qty}</td>
+          <td class="email-items-cell" style="padding:10px 8px; border-bottom:1px solid #DCECE0; text-align:right; color:#53665B; font-size:14px; white-space:nowrap;">&#8377;${unitPrice.toFixed(2)}</td>
+          <td class="email-items-cell" style="padding:10px 12px; border-bottom:1px solid #DCECE0; text-align:right; color:#064B32; font-weight:700; font-size:14px; white-space:nowrap;">&#8377;${lineTotal.toFixed(2)}</td>
         </tr>
       `;
     })
@@ -276,21 +366,56 @@ export async function sendPaymentInvoiceEmail({
     })
     .join('\n');
 
-  const qrBlockHtml = qrVerifyUrl
-    ? `
-      <div style="background:#eff9f0; border:1px solid #cde5d3; border-radius:14px; padding:16px; margin:18px 0;">
-        <div style="font-size:12px; font-weight:700; color:#078a3d; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">
-          QR Verification Pass Included
-        </div>
-        <p style="margin:0 0 10px; font-size:13px; color:#53665b; line-height:1.5;">
-          Present your QR code or Verification ID <strong style="color:#064b32;">${escapeHtml(qrToken || referenceNumber)}</strong> to mark your ${safeType.toLowerCase()} as completed.
-        </p>
-        <a href="${escapeHtml(qrVerifyUrl)}" style="display:inline-block; background:#ff6b00; color:#ffffff; text-decoration:none; font-weight:700; font-size:13px; padding:10px 18px; border-radius:999px;">
-          Open QR Verification Pass
-        </a>
-      </div>
-    `
-    : '';
+  const safeCleanRef = String(referenceNumber || 'RECEIPT').replace(/[^A-Za-z0-9_-]/g, '');
+  let inlinedAttachments = [];
+  let qrBlockHtml = '';
+
+  if (qrVerifyUrl) {
+    const qrPngBase64 = generateQrPngBase64(qrVerifyUrl, {
+      scale: 6,
+      margin: 3,
+      darkRgb: [6, 75, 50],
+      lightRgb: [255, 255, 255],
+    });
+    inlinedAttachments = [
+      {
+        ContentType: 'image/png',
+        Filename: `Medicsys-QR-${safeCleanRef || 'PASS'}.png`,
+        ContentID: QR_CID,
+        Base64Content: qrPngBase64,
+      },
+    ];
+
+    qrBlockHtml = `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EFF9F0; border:1.5px solid #078A3D; border-radius:16px; margin:18px 0;">
+        <tr>
+          <td align="center" style="padding:18px 16px;">
+            <div style="font-size:12px; font-weight:700; color:#078A3D; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:6px;">
+              Delivery &amp; Verification QR Pass
+            </div>
+            <p style="margin:0 0 14px; font-size:13px; color:#53665B; line-height:1.5;">
+              Show this QR code image to the Medicsys delivery partner or clinic desk. Verification ID:
+              <strong style="color:#064B32;">${escapeHtml(qrToken || referenceNumber)}</strong>
+            </p>
+            <div style="display:inline-block; background-color:#FFFFFF; padding:10px; border:2px solid #078A3D; border-radius:14px; margin-bottom:14px;">
+              <img
+                src="cid:${QR_CID}"
+                alt="Verification QR Code for ${safeRef}"
+                width="176"
+                height="176"
+                style="display:block; width:176px; height:176px; max-width:100%; height:auto; margin:0 auto;"
+              />
+            </div>
+            <div>
+              <a href="${escapeHtml(qrVerifyUrl)}" style="display:inline-block; background-color:#F3272F; color:#FFFFFF; text-decoration:none; font-weight:700; font-size:13px; padding:10px 20px; border-radius:999px;">
+                Open QR Verification Pass
+              </a>
+            </div>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
 
   const textPart = [
     `Thank you for your payment to Medicsys Pharmacy!`,
@@ -310,7 +435,7 @@ export async function sendPaymentInvoiceEmail({
     `Subtotal: Rs. ${Number(subtotalInr || 0).toFixed(2)}`,
     `${extraFeeLabel}: ${Number(extraFeeInr) === 0 ? 'FREE' : `Rs. ${Number(extraFeeInr).toFixed(2)}`}`,
     `Total Paid: Rs. ${Number(totalInr || 0).toFixed(2)}`,
-    qrVerifyUrl ? `\nQR Verification Pass: ${qrVerifyUrl}` : null,
+    qrVerifyUrl ? `\nQR Verification Pass (attached inline QR image & link): ${qrVerifyUrl}` : null,
     '',
     'Thank you for trusting Medicsys Pharmacy — Healthy Life. Happier You.',
     'Accounts Desk: account@medicsyspharmacy.in | Support: support@medicsyspharmacy.in',
@@ -318,52 +443,64 @@ export async function sendPaymentInvoiceEmail({
     .filter(Boolean)
     .join('\n');
 
-  const htmlPart = `
-    <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fcf8; padding:24px; color:#064b32;">
-      <div style="max-width:600px; margin:0 auto; background:#ffffff; border:1px solid #dcece0; border-radius:20px; overflow:hidden;">
-        <div style="background:linear-gradient(135deg, #064b32 0%, #078a3d 100%); padding:26px 28px; color:#ffffff;">
-          <div style="font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#cde5d3; margin-bottom:6px;">
-            Medicsys Pharmacy &bull; Accounts &amp; Billing
-          </div>
-          <h1 style="margin:0 0 6px; font-size:22px; line-height:1.25; color:#ffffff;">
-            Payment Confirmed &mdash; Thank You, ${safeName}!
-          </h1>
-          <p style="margin:0; font-size:14px; color:#eff9f0;">
-            Your payment of <strong>&#8377;${Number(totalInr || 0).toFixed(2)}</strong> via Razorpay is verified. Your PDF invoice is attached.
-          </p>
-        </div>
-
-        <div style="padding:26px 28px;">
-          <table style="width:100%; border-collapse:collapse; margin-bottom:18px; background:#f8fcf8; border:1px solid #dcece0; border-radius:12px;">
+  const bodyHtml = `
+    <table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px; width:100%; background-color:#FFFFFF; border:1px solid #DCECE0; border-radius:20px; overflow:hidden;">
+      <tr>
+        <td class="email-header-pad" style="background:linear-gradient(135deg,#064B32 0%,#078A3D 100%); padding:24px 26px; color:#FFFFFF; border-bottom:4px solid #F3272F;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-              <td style="padding:14px 16px; vertical-align:top; width:50%;">
-                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#078a3d; margin-bottom:6px;">Account &amp; Customer</div>
-                <div style="font-size:14px; font-weight:700; color:#064b32;">${safeName}</div>
-                <div style="font-size:13px; color:#53665b; margin-top:2px;">${safeEmail}</div>
-                <div style="font-size:13px; color:#53665b;">${safePhone}</div>
+              <td style="vertical-align:top;">
+                <div style="font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#B8F0B7; margin-bottom:6px;">
+                  Medicsys Pharmacy &bull; Accounts &amp; Billing
+                </div>
+                <h1 class="email-title" style="margin:0 0 6px; font-size:22px; line-height:1.25; color:#FFFFFF;">
+                  Payment Confirmed &mdash; Thank You, ${safeName}!
+                </h1>
+                <p style="margin:0; font-size:14px; color:#EFF9F0; line-height:1.5;">
+                  Your payment of <strong>&#8377;${Number(totalInr || 0).toFixed(2)}</strong> via Razorpay is verified. Your PDF invoice is attached.
+                </p>
               </td>
-              <td style="padding:14px 16px; vertical-align:top; width:50%; border-left:1px solid #dcece0;">
-                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#078a3d; margin-bottom:6px;">Invoice &amp; Payment</div>
-                <div style="font-size:13px; color:#064b32;"><strong>Ref:</strong> ${safeRef}</div>
-                <div style="font-size:12px; color:#53665b; margin-top:2px;"><strong>Type:</strong> ${safeType}</div>
-                <div style="font-size:12px; color:#53665b;"><strong>Payment ID:</strong> ${safePaymentId}</div>
-                ${safeOrderId ? `<div style="font-size:12px; color:#53665b;"><strong>Order ID:</strong> ${safeOrderId}</div>` : ''}
-                <div style="font-size:12px; color:#53665b;"><strong>Date:</strong> ${formattedDate}</div>
+              <td align="right" style="vertical-align:top; padding-left:10px;">
+                <span style="display:inline-block; background-color:#F3272F; color:#FFFFFF; font-size:11px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; padding:5px 11px; border-radius:999px; white-space:nowrap;">
+                  Paid Invoice
+                </span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td class="email-pad" style="padding:24px 26px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; border-collapse:collapse; margin-bottom:16px; background-color:#F8FCF8; border:1px solid #DCECE0; border-radius:14px;">
+            <tr>
+              <td class="email-stack-cell email-stack-cell--first" style="padding:14px 16px; vertical-align:top; width:50%; word-break:break-word;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#078A3D; margin-bottom:6px;">Account &amp; Customer</div>
+                <div style="font-size:14px; font-weight:700; color:#064B32;">${safeName}</div>
+                <div style="font-size:13px; color:#53665B; margin-top:2px; overflow-wrap:anywhere;">${safeEmail}</div>
+                <div style="font-size:13px; color:#53665B;">${safePhone}</div>
+              </td>
+              <td class="email-stack-cell" style="padding:14px 16px; vertical-align:top; width:50%; border-left:1px solid #DCECE0; word-break:break-word;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#DE2028; margin-bottom:6px;">Invoice &amp; Payment</div>
+                <div style="font-size:13px; color:#064B32;"><strong>Ref:</strong> ${safeRef}</div>
+                <div style="font-size:12px; color:#53665B; margin-top:2px;"><strong>Type:</strong> ${safeType}</div>
+                <div style="font-size:12px; color:#53665B; overflow-wrap:anywhere;"><strong>Payment ID:</strong> ${safePaymentId}</div>
+                ${safeOrderId ? `<div style="font-size:12px; color:#53665B; overflow-wrap:anywhere;"><strong>Order ID:</strong> ${safeOrderId}</div>` : ''}
+                <div style="font-size:12px; color:#53665B;"><strong>Date:</strong> ${formattedDate}</div>
               </td>
             </tr>
           </table>
 
-          <div style="background:#eff9f0; border:1px solid #dcece0; border-radius:12px; padding:12px 16px; margin-bottom:18px; font-size:13px; color:#064b32;">
-            <strong>Service / Fulfillment:</strong> ${safeFulfillment}
+          <div style="background-color:#EFF9F0; border:1px solid #DCECE0; border-radius:12px; padding:12px 16px; margin-bottom:16px; font-size:13px; color:#064B32; line-height:1.5;">
+            <strong style="color:#078A3D;">Service / Fulfillment:</strong> ${safeFulfillment}
           </div>
 
-          <table style="width:100%; border-collapse:collapse; border:1px solid #dcece0; border-radius:12px; overflow:hidden; margin-bottom:18px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; border-collapse:collapse; border:1px solid #DCECE0; border-radius:12px; overflow:hidden; margin-bottom:16px;">
             <thead>
-              <tr style="background:#eff9f0;">
-                <th style="padding:10px 12px; text-align:left; font-size:12px; text-transform:uppercase; color:#064b32; border-bottom:1px solid #dcece0;">Item / Service</th>
-                <th style="padding:10px 8px; text-align:center; font-size:12px; text-transform:uppercase; color:#064b32; border-bottom:1px solid #dcece0;">Qty</th>
-                <th style="padding:10px 8px; text-align:right; font-size:12px; text-transform:uppercase; color:#064b32; border-bottom:1px solid #dcece0;">Rate</th>
-                <th style="padding:10px 12px; text-align:right; font-size:12px; text-transform:uppercase; color:#064b32; border-bottom:1px solid #dcece0;">Total</th>
+              <tr style="background-color:#EFF9F0;">
+                <th class="email-items-cell" style="padding:10px 12px; text-align:left; font-size:12px; text-transform:uppercase; color:#064B32; border-bottom:1px solid #DCECE0;">Item / Service</th>
+                <th class="email-items-cell" style="padding:10px 8px; text-align:center; font-size:12px; text-transform:uppercase; color:#064B32; border-bottom:1px solid #DCECE0;">Qty</th>
+                <th class="email-items-cell" style="padding:10px 8px; text-align:right; font-size:12px; text-transform:uppercase; color:#064B32; border-bottom:1px solid #DCECE0;">Rate</th>
+                <th class="email-items-cell" style="padding:10px 12px; text-align:right; font-size:12px; text-transform:uppercase; color:#064B32; border-bottom:1px solid #DCECE0;">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -371,44 +508,49 @@ export async function sendPaymentInvoiceEmail({
             </tbody>
           </table>
 
-          <div style="background:#f8fcf8; border:1px solid #dcece0; border-radius:14px; padding:16px; margin-bottom:18px;">
-            <table style="width:100%; border-collapse:collapse; font-size:14px;">
+          <div style="background-color:#F8FCF8; border:1px solid #DCECE0; border-radius:14px; padding:16px; margin-bottom:16px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; border-collapse:collapse; font-size:14px;">
               <tr>
-                <td style="padding:4px 0; color:#53665b;">Items / Service Subtotal</td>
-                <td style="padding:4px 0; text-align:right; color:#064b32; font-weight:600;">&#8377;${Number(subtotalInr || 0).toFixed(2)}</td>
+                <td style="padding:4px 0; color:#53665B;">Items / Service Subtotal</td>
+                <td style="padding:4px 0; text-align:right; color:#064B32; font-weight:600; white-space:nowrap;">&#8377;${Number(subtotalInr || 0).toFixed(2)}</td>
               </tr>
               <tr>
-                <td style="padding:4px 0; color:#53665b;">${escapeHtml(extraFeeLabel)}</td>
-                <td style="padding:4px 0; text-align:right; color:#064b32; font-weight:600;">${Number(extraFeeInr) === 0 ? 'FREE' : `&#8377;${Number(extraFeeInr).toFixed(2)}`}</td>
+                <td style="padding:4px 0; color:#53665B;">${escapeHtml(extraFeeLabel)}</td>
+                <td style="padding:4px 0; text-align:right; color:${Number(extraFeeInr) === 0 ? '#078A3D' : '#064B32'}; font-weight:700; white-space:nowrap;">${Number(extraFeeInr) === 0 ? 'FREE' : `&#8377;${Number(extraFeeInr).toFixed(2)}`}</td>
               </tr>
               <tr>
-                <td style="padding:10px 0 0; border-top:1px solid #dcece0; font-size:16px; font-weight:800; color:#064b32;">Total Paid (Razorpay)</td>
-                <td style="padding:10px 0 0; border-top:1px solid #dcece0; text-align:right; font-size:16px; font-weight:800; color:#078a3d;">&#8377;${Number(totalInr || 0).toFixed(2)}</td>
+                <td style="padding:10px 0 0; border-top:1px solid #DCECE0; font-size:16px; font-weight:800; color:#064B32;">Total Paid (Razorpay)</td>
+                <td style="padding:10px 0 0; border-top:1px solid #DCECE0; text-align:right; font-size:16px; font-weight:800; color:#DE2028; white-space:nowrap;">&#8377;${Number(totalInr || 0).toFixed(2)}</td>
               </tr>
             </table>
           </div>
 
           ${qrBlockHtml}
 
-          <div style="border-left:4px solid #078a3d; padding:10px 14px; background:#f8fcf8; border-radius:0 12px 12px 0; margin-bottom:18px;">
-            <div style="font-size:14px; font-weight:700; color:#064b32; margin-bottom:4px;">
+          <div style="border-left:4px solid #078A3D; padding:10px 14px; background-color:#F8FCF8; border-radius:0 12px 12px 0; margin-bottom:18px;">
+            <div style="font-size:14px; font-weight:700; color:#064B32; margin-bottom:4px;">
               A Note of Thanks from Medicsys Pharmacy
             </div>
-            <p style="margin:0; font-size:13px; line-height:1.6; color:#53665b;">
+            <p style="margin:0; font-size:13px; line-height:1.6; color:#53665B;">
               Thank you for choosing Medicsys Pharmacy. Your attached PDF payment invoice contains the complete billing breakdown for your records.
             </p>
           </div>
 
-          <hr style="border:none; border-top:1px solid #dcece0; margin:18px 0;" />
-          <p style="margin:0; font-size:12px; color:#53665b; line-height:1.6;">
-            Medicsys Pharmacy &bull; Healthy Life. Happier You. &bull; Satanpur, Samastipur, Bihar 848132<br />
-            Billing: <a href="mailto:account@medicsyspharmacy.in" style="color:#078a3d;">account@medicsyspharmacy.in</a> &bull;
-            Support: <a href="mailto:support@medicsyspharmacy.in" style="color:#078a3d;">support@medicsyspharmacy.in</a>
+          <hr style="border:none; border-top:1px solid #DCECE0; margin:18px 0;" />
+          <p style="margin:0; font-size:12px; color:#53665B; line-height:1.6;">
+            <strong style="color:#064B32;">Medicsys Pharmacy</strong> &bull; Healthy Life. Happier You. &bull; Satanpur, Samastipur, Bihar 848132<br />
+            Billing: <a href="mailto:account@medicsyspharmacy.in" style="color:#078A3D; font-weight:600;">account@medicsyspharmacy.in</a> &bull;
+            Support: <a href="mailto:support@medicsyspharmacy.in" style="color:#078A3D; font-weight:600;">support@medicsyspharmacy.in</a>
           </p>
-        </div>
-      </div>
-    </div>
+        </td>
+      </tr>
+    </table>
   `;
+
+  const htmlPart = wrapResponsiveEmailDocument({
+    title: `Payment Invoice ${referenceNumber} | Medicsys Pharmacy`,
+    bodyHtml,
+  });
 
   const pdfBytes = buildPaymentInvoicePdfBytes({
     invoiceType,
@@ -426,9 +568,10 @@ export async function sendPaymentInvoiceEmail({
     extraFeeInr,
     totalInr,
     qrToken: qrToken || (qrVerifyUrl ? referenceNumber : ''),
+    qrVerifyUrl,
   });
   const pdfBase64 = uint8ArrayToBase64(pdfBytes);
-  const safeFilename = `Medicsys-Invoice-${String(referenceNumber || 'RECEIPT').replace(/[^A-Za-z0-9_-]/g, '')}.pdf`;
+  const safeFilename = `Medicsys-Invoice-${safeCleanRef || 'RECEIPT'}.pdf`;
 
   let mjRes;
   try {
@@ -465,6 +608,7 @@ export async function sendPaymentInvoiceEmail({
                 Base64Content: pdfBase64,
               },
             ],
+            ...(inlinedAttachments.length > 0 ? { InlinedAttachments: inlinedAttachments } : {}),
           },
         ],
       }),

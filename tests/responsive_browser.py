@@ -421,16 +421,34 @@ def check_interactive_flows(base_url, browser):
         assert_no_horizontal_overflow(page, f"{vp['name']} SearchModal")
         page.get_by_label("Close Search Medicsys Pharmacy").click()
 
-        # 2. Add popular product to cart -> CartDrawer -> Checkout
+        # 2. Add popular product to cart -> verify cache across reload -> CartDrawer -> Checkout
         page.locator("#popular-products .sku-card__add-btn").first.click()
         assert page.locator(".cart-badge").inner_text().strip() == "1"
+        page.reload(wait_until="load")
+        page.wait_for_selector(".cart-badge")
+        assert page.locator(".cart-badge").inner_text().strip() == "1", f"[{vp['name']}] Cart items were not preserved across reload"
+
         page.get_by_label("Shopping cart", exact=False).click()
         assert_box_within_viewport(page, ".drawer-panel", f"{vp['name']} CartDrawer")
         assert_no_horizontal_overflow(page, f"{vp['name']} CartDrawer")
+        checkout_drawer_btn = page.get_by_role("button", name="Checkout", exact=False)
+        assert checkout_drawer_btn.is_visible(), f"[{vp['name']}] CartDrawer Checkout button not visible"
 
-        page.get_by_role("button", name="Checkout", exact=False).click()
+        checkout_drawer_btn.click()
         page.wait_for_selector(".checkout-layout")
         assert_no_horizontal_overflow(page, f"{vp['name']} CheckoutPage")
+
+        # Verify Bill Summary item product logo & title remain visible (not crushed to 0px on mobile)
+        summary_item = page.locator(".checkout-item-compact").first
+        summary_item.scroll_into_view_if_needed()
+        logo_box = summary_item.locator(".cart-item-thumb").bounding_box()
+        title_box = summary_item.locator(".checkout-item-compact__text .tip-row-card__title").bounding_box()
+        assert logo_box and logo_box["width"] >= 20 and logo_box["height"] >= 20, (
+            f"[{vp['name']}] Checkout summary product logo hidden/crushed: {logo_box}"
+        )
+        assert title_box and title_box["width"] >= 30 and title_box["height"] >= 10, (
+            f"[{vp['name']}] Checkout summary product name hidden/crushed: {title_box}"
+        )
 
         opt_cols = get_grid_column_count(page, ".checkout-option-grid")
         if vp["width"] <= 640:
@@ -438,25 +456,32 @@ def check_interactive_flows(base_url, browser):
         else:
             assert opt_cols == 2, f"[{vp['name']}] Expected 2 checkout option columns, got {opt_cols}"
 
-        # Switch to Home Delivery, test Satanpur validation and ₹20/km calculation
+        # Switch to Home Delivery, test Satanpur validation and 15 km / first 5 km FREE + ₹20/km rule
         page.get_by_role("button", name="Delivery at Home", exact=False).click()
         assert_no_horizontal_overflow(page, f"{vp['name']} Checkout-Delivery")
         page.locator("input[placeholder='Satanpur']").fill("Patna")
         assert page.locator(".auth-error-box").is_visible()
         page.locator("input[placeholder='Satanpur']").fill("Satanpur")
-        page.get_by_role("button", name="3 km (₹60)").click()
+        page.get_by_role("button", name="2 km (FREE)").click()
+        assert "FREE" in page.locator(".checkout-summary-sidebar").inner_text()
+        page.get_by_role("button", name="8 km (₹60)").click()
         assert "₹60.00" in page.locator(".checkout-summary-sidebar").inner_text()
 
-        # Fill contact & address, confirm Razorpay Checkout popup
+        # Fill contact & address, confirm submit CTA visibility + Razorpay Checkout popup
         page.locator("input[placeholder='Enter your name']").fill("Ramesh Kumar")
         page.locator("input[placeholder='+91 98XXXXXXXX']").fill("9876543210")
         page.locator("input[placeholder*='House No.']").fill("Ward 4, Near Shiv Mandir, Satanpur")
-        page.locator("button[type='submit']").click()
+        submit_btn = page.locator("button[type='submit']")
+        submit_btn.scroll_into_view_if_needed()
+        assert submit_btn.is_visible(), f"[{vp['name']}] Checkout submit button not visible"
+        submit_btn.click()
         page.wait_for_selector("#rzp-e2e-pay-btn", timeout=5000)
         assert_box_within_viewport(page, ".modal-panel", f"{vp['name']} RazorpayModal")
         page.get_by_role("button", name="Complete Razorpay Payment").click()
         page.wait_for_selector(".checkout-confirmation-card")
         assert_no_horizontal_overflow(page, f"{vp['name']} OrderConfirmed")
+        cached_orders = page.evaluate("() => localStorage.getItem('medicsys_placed_orders_v1') || ''")
+        assert "MED-" in cached_orders, f"[{vp['name']}] Placed order was not saved into browser local cache"
 
         # 3. Authenticated Admin Console across all 8 tabs
         ctx.add_cookies([{"name": "mock_admin", "value": "1", "url": base_url}])

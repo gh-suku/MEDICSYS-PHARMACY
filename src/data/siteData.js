@@ -457,7 +457,7 @@ export const faqItems = [
     id: 'delivery',
     question: 'Do you offer home delivery?',
     answer:
-      'Yes. Home delivery is available in Satanpur village within 5 km of our pharmacy at ₹20 per km, or you can collect your order free of charge from the store counter.',
+      'Yes. Home delivery is available in Satanpur village within 15 km of our pharmacy (first 5 km FREE, then ₹20 per km), or you can collect your order free of charge from the store counter.',
   },
   {
     id: 'support',
@@ -488,13 +488,13 @@ export const faqTopics = [
         id: 'delivery-satanpur',
         question: 'Does Medicsys Pharmacy deliver medicines in Satanpur (home delivery)?',
         answer:
-          'Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 5 km of our Satanpur - Salempur Rd store at ₹20 per km. Counter pickup at the store is always ₹0.',
+          'Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur - Salempur Rd store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.',
       },
       {
         id: 'order-steps',
         question: 'How do I order medicines online from Medicsys Pharmacy?',
         answer:
-          'Browse All Products or open a category, add non-prescription essentials to your cart, sign in to your account, select Free Store Pickup or Satanpur Home Delivery (up to 5 km), and confirm via Razorpay or Offline counter/cash payment.',
+          'Browse All Products or open a category, add non-prescription essentials to your cart, sign in to your account, select Free Store Pickup or Satanpur Home Delivery (up to 15 km, first 5 km free), and confirm via Razorpay or Offline counter/cash payment.',
       },
       {
         id: 'delivery-hours',
@@ -506,7 +506,7 @@ export const faqTopics = [
         id: 'outside-satanpur',
         question: 'Can customers outside Satanpur place an online order?',
         answer:
-          'Customers from nearby Samastipur blocks can order online for Free Store Pickup (₹0) and collect directly at our Satanpur counter. Doorstep home delivery and home lab sample pickup are strictly limited to Satanpur within 5 km.',
+          'Customers from nearby Samastipur blocks can order online for Free Store Pickup (₹0) and collect directly at our Satanpur counter. Doorstep home delivery and home lab sample pickup are strictly limited to Satanpur within 15 km (first 5 km free).',
       },
     ],
   },
@@ -536,7 +536,7 @@ export const faqTopics = [
         id: 'hinglish-order-payment',
         question: 'Kya Satanpur mein medicine order par cash ya UPI offline payment chalta hai?',
         answer:
-          'Haan. Medicsys Pharmacy par aap checkout mein Offline Payment choose karke counter par ya Satanpur (5 km ke andar) delivery ke samay cash ya UPI se payment kar sakte hain, ya Razorpay se turant online pay kar sakte hain.',
+          'Haan. Medicsys Pharmacy par aap checkout mein Offline Payment choose karke counter par ya Satanpur (15 km ke andar, pehle 5 km FREE) delivery ke samay cash ya UPI se payment kar sakte hain, ya Razorpay se turant online pay kar sakte hain.',
       },
     ],
   },
@@ -554,7 +554,7 @@ export const faqTopics = [
         id: 'upload-rx-steps',
         question: 'How do I upload a prescription (doctor parchi kaise upload karein)?',
         answer:
-          'Open Upload Prescription (/prescription-medicines), capture a flat clear photo showing doctor name, registration details, patient name, date, and medicine lines, select Store Pickup (₹0) or Satanpur Home Delivery (up to 5 km), and submit for pharmacist review.',
+          'Open Upload Prescription (/prescription-medicines), capture a flat clear photo showing doctor name, registration details, patient name, date, and medicine lines, select Store Pickup (₹0) or Satanpur Home Delivery (up to 15 km, first 5 km free), and submit for pharmacist review.',
       },
       {
         id: 'schedule-h-policy',
@@ -578,7 +578,7 @@ export const faqTopics = [
         id: 'lab-home-collection',
         question: 'How do I book a diagnostic lab test with home sample collection in Satanpur?',
         answer:
-          'Open Lab Tests (/lab-tests), select your required test, choose Lab Visit (₹0) or Home Sample Collection (Satanpur within 5 km at ₹20/km), pick an available slot, and enter patient details to confirm your sample appointment.',
+          'Open Lab Tests (/lab-tests), select your required test, choose Lab Visit (₹0) or Home Sample Collection (Satanpur within 15 km — first 5 km FREE, then ₹20/km), pick an available slot, and enter patient details to confirm your sample appointment.',
       },
       {
         id: 'lab-reports-time',

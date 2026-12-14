@@ -115,7 +115,7 @@ export function ServiceGuidePage({
               directAnswer={guide.subtitle}
               facts={[
                 { label: 'Store Counter', value: 'Satanpur - Salempur Rd, Ward 01, Samastipur 848132' },
-                { label: 'Local Delivery', value: 'Free Counter Pickup or ₹20/km in Satanpur (≤ 5 km)' },
+                { label: 'Local Delivery', value: 'Free Counter Pickup or Satanpur ≤ 15 km (first 5 km free, then ₹20/km)' },
                 { label: 'Pharmacist Help', value: 'Available daily 8:00 AM to 10:00 PM at +91 7254063005' },
               ]}
             />

@@ -16,8 +16,8 @@ Canonical URL: https://medicsyspharmacy.in/
 
 ## 2. Delivery Area, Fees & Fulfillment Rules
 - Store Counter Pickup: INR 0 (Free) at Satanpur - Salempur Rd, Ward 01, Ward 01, Satanpur.
-- Home Delivery Coverage: Strictly limited to Satanpur village within 5 km radius.
-- Home Delivery Fee: INR 20 per km (minimum address length 5 characters).
+- Home Delivery Coverage: Strictly limited to Satanpur village within 15 km radius.
+- Home Delivery Fee: First 5 km FREE (INR 0), then INR 20 per km beyond 5 km (minimum address length 5 characters).
 - Prescription (Rx / Schedule H / H1 / X) Medicines: Marked clearly as requiring a valid registered doctor prescription and licensed pharmacist verification prior to dispensing. No promotional advertising of Schedule H drugs.
 - Prescription Privacy: Uploaded prescription files are stored privately and never indexed or publicly exposed.
 
@@ -103,16 +103,16 @@ Disclaimer: Educational wellness information only; not a substitute for professi
 ## Frequently Asked Questions (Topic-Grouped)
 ### Ordering & Satanpur Home Delivery
 **Q: Does Medicsys Pharmacy deliver medicines in Satanpur (home delivery)?**
-A: Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 5 km of our Satanpur - Salempur Rd store at ₹20 per km. Counter pickup at the store is always ₹0.
+A: Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur - Salempur Rd store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.
 
 **Q: How do I order medicines online from Medicsys Pharmacy?**
-A: Browse All Products or open a category, add non-prescription essentials to your cart, sign in to your account, select Free Store Pickup or Satanpur Home Delivery (up to 5 km), and confirm via Razorpay or Offline counter/cash payment.
+A: Browse All Products or open a category, add non-prescription essentials to your cart, sign in to your account, select Free Store Pickup or Satanpur Home Delivery (up to 15 km, first 5 km free), and confirm via Razorpay or Offline counter/cash payment.
 
 **Q: What are Medicsys Pharmacy store and delivery hours?**
 A: Our Satanpur - Salempur Rd, Ward 01 pharmacy counter is open Everyday from 8:00 AM to 10:00 PM for walk-in pickup, consultations, and local delivery. Online order and support assistance runs 24 x 7.
 
 **Q: Can customers outside Satanpur place an online order?**
-A: Customers from nearby Samastipur blocks can order online for Free Store Pickup (₹0) and collect directly at our Satanpur counter. Doorstep home delivery and home lab sample pickup are strictly limited to Satanpur within 5 km.
+A: Customers from nearby Samastipur blocks can order online for Free Store Pickup (₹0) and collect directly at our Satanpur counter. Doorstep home delivery and home lab sample pickup are strictly limited to Satanpur within 15 km (first 5 km free).
 
 ### Payments, Cancellation & Razorpay Refunds
 **Q: What payment methods are accepted (online & cash on counter)?**
@@ -125,14 +125,14 @@ A: Approved refunds for eligible returns or cancelled prepaid orders are process
 A: Items delivered damaged, expired, tampered with, or mismatched from your invoice are eligible for return or replacement when reported promptly with intact original packaging. Opened medicines, cold-chain items, and hygiene consumables cannot be returned.
 
 **Q: Kya Satanpur mein medicine order par cash ya UPI offline payment chalta hai?**
-A: Haan. Medicsys Pharmacy par aap checkout mein Offline Payment choose karke counter par ya Satanpur (5 km ke andar) delivery ke samay cash ya UPI se payment kar sakte hain, ya Razorpay se turant online pay kar sakte hain.
+A: Haan. Medicsys Pharmacy par aap checkout mein Offline Payment choose karke counter par ya Satanpur (15 km ke andar, pehle 5 km FREE) delivery ke samay cash ya UPI se payment kar sakte hain, ya Razorpay se turant online pay kar sakte hain.
 
 ### Prescriptions (Rx) & Medicine Safety
 **Q: Are all medicines at Medicsys Pharmacy genuine and batch-verified?**
 A: Yes. Every medicine and health product is sourced strictly from authorized distributors, stored in clean conditions at our Ward 01 pharmacy, and checked for batch number and expiry date before packing or counter handover.
 
 **Q: How do I upload a prescription (doctor parchi kaise upload karein)?**
-A: Open Upload Prescription (/prescription-medicines), capture a flat clear photo showing doctor name, registration details, patient name, date, and medicine lines, select Store Pickup (₹0) or Satanpur Home Delivery (up to 5 km), and submit for pharmacist review.
+A: Open Upload Prescription (/prescription-medicines), capture a flat clear photo showing doctor name, registration details, patient name, date, and medicine lines, select Store Pickup (₹0) or Satanpur Home Delivery (up to 15 km, first 5 km free), and submit for pharmacist review.
 
 **Q: Why are prescription (Rx / Schedule H) medicines not sold freely without review?**
 A: Under Indian pharmacy norms and patient safety guidelines, medicines marked Rx or Schedule H/H1/X require a valid registered doctor’s prescription reviewed by our licensed pharmacist prior to dispensing or pickup.
@@ -142,7 +142,7 @@ A: Under Indian pharmacy norms and patient safety guidelines, medicines marked R
 A: Visit Doctor Consultancy (/doctor-consultancy), select a listed doctor and Clinic Visit (Satanpur) or Online Video/Phone mode, pick an open date and time slot (locked to prevent double-booking), and confirm your appointment via Razorpay or Pay at Clinic.
 
 **Q: How do I book a diagnostic lab test with home sample collection in Satanpur?**
-A: Open Lab Tests (/lab-tests), select your required test, choose Lab Visit (₹0) or Home Sample Collection (Satanpur within 5 km at ₹20/km), pick an available slot, and enter patient details to confirm your sample appointment.
+A: Open Lab Tests (/lab-tests), select your required test, choose Lab Visit (₹0) or Home Sample Collection (Satanpur within 15 km — first 5 km FREE, then ₹20/km), pick an available slot, and enter patient details to confirm your sample appointment.
 
 **Q: When and how are diagnostic lab reports shared?**
 A: Expected report turnaround time is displayed alongside each listed lab test (commonly same-day or within 24 hours). Reports are shared digitally via your registered contact details and can also be collected printed from our Satanpur desk.

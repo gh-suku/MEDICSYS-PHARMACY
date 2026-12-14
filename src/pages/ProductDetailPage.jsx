@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
-import { DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
 
@@ -305,23 +305,27 @@ export function ProductDetailPage({
                 <div className="product-detail-fulfillment__row">
                   <Home size={15} className="text-primary-brand" aria-hidden="true" />
                   <span>
-                    <strong>Home Delivery ({DELIVERY_CONFIG.allowedVillage} Only):</strong> ₹
-                    {DELIVERY_CONFIG.ratePerKmInr}/km up to {DELIVERY_CONFIG.maxDistanceKm} km
+                    <strong>Home Delivery ({DELIVERY_CONFIG.allowedVillage} Only):</strong> First{' '}
+                    {DELIVERY_CONFIG.freeDistanceKm} km FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km
+                    up to {DELIVERY_CONFIG.maxDistanceKm} km
                   </span>
                 </div>
               </div>
 
               <div className="checkout-distance-pills" role="group" aria-label="Estimate Satanpur delivery fee">
-                {[1, 2, 3, 4, 5].map((km) => (
-                  <button
-                    key={km}
-                    type="button"
-                    className={`policy-pill-link ${estKm === km ? 'policy-pill-link--active' : ''}`}
-                    onClick={() => setEstKm(km)}
-                  >
-                    {km} km = ₹{km * DELIVERY_CONFIG.ratePerKmInr}
-                  </button>
-                ))}
+                {[2, 5, 8, 10, 12, 15].map((km) => {
+                  const fee = calculateDeliveryFeeInr(km);
+                  return (
+                    <button
+                      key={km}
+                      type="button"
+                      className={`policy-pill-link ${estKm === km ? 'policy-pill-link--active' : ''}`}
+                      onClick={() => setEstKm(km)}
+                    >
+                      {km} km = {fee === 0 ? 'FREE' : `₹${fee}`}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

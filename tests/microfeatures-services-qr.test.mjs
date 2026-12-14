@@ -625,15 +625,15 @@ test('Lab Tests 32: rejects home collection with zero or negative distance', asy
   assert.equal(status, 400);
 });
 
-test('Lab Tests 33: rejects home collection beyond 5 km boundary (5.1 km)', async () => {
+test('Lab Tests 33: rejects home collection beyond 15 km boundary (15.1 km)', async () => {
   const { status } = await callWorker(createServicesEnv(null), '/api/lab-tests/razorpay/order', {
     method: 'POST',
-    body: { labTestId: LAB_ID, slotId: LAB_SLOT_ID, patientName: 'Sita', patientPhone: '9876543210', collectionMode: 'home_collection', villageName: 'Satanpur', addressLine: 'Ward 2 Satanpur', distanceKm: 5.1 },
+    body: { labTestId: LAB_ID, slotId: LAB_SLOT_ID, patientName: 'Sita', patientPhone: '9876543210', collectionMode: 'home_collection', villageName: 'Satanpur', addressLine: 'Ward 2 Satanpur', distanceKm: 15.1 },
   });
   assert.equal(status, 400);
 });
 
-test('Lab Tests 34: computes lab home collection fee at Rs 20/km in Razorpay order (450 + 3*20 = 510)', async () => {
+test('Lab Tests 34: computes lab home collection fee at Rs 20/km beyond 5 km free zone in Razorpay order (450 + (8-5)*20 = 510)', async () => {
   const env = createServicesEnv(null);
   let paise = 0;
   await withMockedFetch(
@@ -662,7 +662,7 @@ test('Lab Tests 34: computes lab home collection fee at Rs 20/km in Razorpay ord
           collectionMode: 'home_collection',
           villageName: 'Satanpur',
           addressLine: 'Ward 4 Near School',
-          distanceKm: 3,
+          distanceKm: 8,
         },
       });
       assert.equal(status, 201);
@@ -854,14 +854,14 @@ test('Prescriptions 42: rejects Rx delivery outside Satanpur village with 400', 
   assert.equal(status, 400);
 });
 
-test('Prescriptions 43: rejects Rx delivery distance exceeding 5 km with 400', async () => {
+test('Prescriptions 43: rejects Rx delivery distance exceeding 15 km with 400', async () => {
   const fd = new FormData();
   fd.set('patientName', 'Geeta Devi');
   fd.set('patientPhone', '9876543210');
   fd.set('fulfillmentType', 'delivery');
   fd.set('villageName', 'Satanpur');
   fd.set('addressLine', 'Main Bazaar Ward 4');
-  fd.set('distanceKm', '6.5');
+  fd.set('distanceKm', '16.5');
   fd.set('prescriptionImage', new File(['img-bytes'], 'rx.png', { type: 'image/png' }));
   const { status } = await callWorker(createServicesEnv(null), '/api/prescriptions', { method: 'POST', formData: fd });
   assert.equal(status, 400);

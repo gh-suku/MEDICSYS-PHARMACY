@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { QrPassCard } from '../components/QrPassCard';
 import { AppLink, useRouter } from '../router/RouterContext';
 import {
   addDoctorSlotsInSupabase,
@@ -186,6 +187,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [staffNotes, setStaffNotes] = useState('');
   const [savingStaff, setSavingStaff] = useState(false);
   const [savingOrderId, setSavingOrderId] = useState('');
+  const [openQrOrderId, setOpenQrOrderId] = useState('');
 
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -887,21 +889,33 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
-  const handleOrderDeliveryUpdate = async (order, nextStatus, nextEmail) => {
+  const handleOrderDeliveryUpdate = async (order, nextStatus, nextEmail, nextUserId = '') => {
     setErrorMsg('');
     setSuccessMsg('');
     setSavingOrderId(order.id);
-    const matchedStaff = deliveryStaff.find(
-      (s) => s.email.toLowerCase() === String(nextEmail || '').toLowerCase()
-    );
+    const lowerNext = String(nextEmail || '').toLowerCase();
+    const matchedStaff = deliveryStaff.find((s) => s.email.toLowerCase() === lowerNext);
+    const matchedUser =
+      (nextUserId && registeredUsers.find((u) => u.id === nextUserId)) ||
+      registeredUsers.find((u) => u.email.toLowerCase() === lowerNext);
     try {
       const res = await updateOrderDeliveryInSupabase(order.id, {
         orderStatus: nextStatus,
         assignedDeliveryEmail: nextEmail,
-        assignedDeliveryName: matchedStaff?.fullName || '',
+        assignedDeliveryName: matchedStaff?.fullName || matchedUser?.fullName || '',
+        assignedDeliveryUserId: matchedUser?.id || '',
       });
       setOrders((prev) => prev.map((item) => (item.id === order.id ? res.order : item)));
-      setSuccessMsg(`Updated delivery assignment for order ${order.order_number}.`);
+      if (nextEmail && nextEmail !== (order.assigned_delivery_email || '')) {
+        setOpenQrOrderId(order.id);
+        setSuccessMsg(
+          `Assigned ${
+            res.order.assigned_delivery_name || nextEmail
+          } to ${order.order_number}. Dispatch QR & Customer QR passes are ready below.`
+        );
+      } else {
+        setSuccessMsg(`Updated delivery assignment for order ${order.order_number}.`);
+      }
     } catch (err) {
       setErrorMsg(formatAdminError(err));
     } finally {
@@ -2581,68 +2595,132 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 {order.order_status === 'completed' ? 'done' : order.order_status || order.payment_status}
                               </span>
                               {order.fulfillment_type === 'delivery' && (
-                                <AppLink
-                                  to={`/scan-qr?type=order&id=${encodeURIComponent(
-                                    order.order_number
-                                  )}&name=${encodeURIComponent(order.customer_name)}`}
-                                  className="btn btn--secondary btn--sm"
-                                >
-                                  <QrCode size={14} aria-hidden="true" />
-                                  <span>Scan QR</span>
-                                </AppLink>
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn--secondary btn--sm"
+                                    onClick={() =>
+                                      setOpenQrOrderId((prev) =>
+                                        prev === order.id ? '' : order.id
+                                      )
+                                    }
+                                  >
+                                    <QrCode size={14} aria-hidden="true" />
+                                    <span>{openQrOrderId === order.id ? 'Hide QRs' : 'Show QRs'}</span>
+                                  </button>
+                                  <AppLink
+                                    to={`/scan-qr?type=order&id=${encodeURIComponent(
+                                      order.order_number
+                                    )}&name=${encodeURIComponent(order.customer_name)}`}
+                                    className="btn btn--secondary btn--sm"
+                                  >
+                                    <ExternalLink size={14} aria-hidden="true" />
+                                    <span>Open Scan QR</span>
+                                  </AppLink>
+                                </>
                               )}
                             </div>
                           </div>
 
                           {order.fulfillment_type === 'delivery' && (
-                            <div className="auth-two-col">
-                              <label className="field-group">
-                                <span className="field-label">Assign Delivery Staff</span>
-                                <select
-                                  className="form-input"
-                                  disabled={savingOrderId === order.id}
-                                  value={order.assigned_delivery_email || ''}
-                                  onChange={(e) =>
-                                    handleOrderDeliveryUpdate(
-                                      order,
-                                      order.order_status || 'placed',
-                                      e.target.value
-                                    )
-                                  }
-                                >
-                                  <option value="">Any Assigned Delivery Staff</option>
-                                  {deliveryStaff
-                                    .filter((s) => s.isActive && s.canScanQr)
-                                    .map((s) => (
-                                      <option key={s.id} value={s.email}>
-                                        {s.fullName} ({s.email})
+                            <>
+                              <div className="auth-two-col">
+                                <label className="field-group">
+                                  <span className="field-label">Assign Delivery Partner</span>
+                                  <select
+                                    className="form-input"
+                                    disabled={savingOrderId === order.id}
+                                    value={order.assigned_delivery_email || ''}
+                                    onChange={(e) => {
+                                      const pickedEmail = e.target.value;
+                                      const matchedReg = registeredUsers.find(
+                                        (u) =>
+                                          u.email.toLowerCase() === pickedEmail.toLowerCase()
+                                      );
+                                      handleOrderDeliveryUpdate(
+                                        order,
+                                        order.order_status || 'placed',
+                                        pickedEmail,
+                                        matchedReg?.id || ''
+                                      );
+                                    }}
+                                  >
+                                    <option value="">Any Active Delivery Partner</option>
+                                    {deliveryStaff
+                                      .filter((s) => s.isActive && s.canScanQr)
+                                      .map((s) => (
+                                        <option key={`staff-${s.id}`} value={s.email}>
+                                          {s.fullName} {s.phone ? `(${s.phone})` : `(${s.email})`}
+                                        </option>
+                                      ))}
+                                    {registeredUsers
+                                      .filter(
+                                        (u) =>
+                                          !deliveryStaff.some(
+                                            (s) =>
+                                              s.isActive &&
+                                              s.canScanQr &&
+                                              s.email.toLowerCase() === u.email.toLowerCase()
+                                          )
+                                      )
+                                      .map((u) => (
+                                        <option key={`user-${u.id}`} value={u.email}>
+                                          {u.fullName} (User — Auto Grant QR)
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+
+                                <label className="field-group">
+                                  <span className="field-label">Order Status</span>
+                                  <select
+                                    className="form-input"
+                                    disabled={savingOrderId === order.id}
+                                    value={order.order_status || 'placed'}
+                                    onChange={(e) =>
+                                      handleOrderDeliveryUpdate(
+                                        order,
+                                        e.target.value,
+                                        order.assigned_delivery_email || ''
+                                      )
+                                    }
+                                  >
+                                    {ORDER_STATUS_OPTIONS.map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        {opt.label}
                                       </option>
                                     ))}
-                                </select>
-                              </label>
+                                  </select>
+                                </label>
+                              </div>
 
-                              <label className="field-group">
-                                <span className="field-label">Order Status</span>
-                                <select
-                                  className="form-input"
-                                  disabled={savingOrderId === order.id}
-                                  value={order.order_status || 'placed'}
-                                  onChange={(e) =>
-                                    handleOrderDeliveryUpdate(
-                                      order,
-                                      e.target.value,
-                                      order.assigned_delivery_email || ''
-                                    )
-                                  }
-                                >
-                                  {ORDER_STATUS_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </div>
+                              {openQrOrderId === order.id && (
+                                <div className="auth-two-col">
+                                  <QrPassCard
+                                    kind="order"
+                                    refNumber={order.order_number}
+                                    customerName={order.customer_name}
+                                    qrToken={order.dispatch_qr_token || ''}
+                                    qrVerifyUrl={order.dispatch_qr_url || ''}
+                                    stage="dispatch"
+                                    title="1. Delivery Partner Dispatch QR"
+                                    subtitle="Delivery partner scans at pharmacy dispatch to mark order Out for Delivery."
+                                    showScanLink
+                                  />
+                                  <QrPassCard
+                                    kind="order"
+                                    refNumber={order.order_number}
+                                    customerName={order.customer_name}
+                                    qrToken={order.delivery_qr_token || order.qr_token || ''}
+                                    qrVerifyUrl={order.delivery_qr_url || ''}
+                                    stage="delivery"
+                                    title="2. Customer Handover QR"
+                                    subtitle="Scan customer's QR pass from their order/invoice at doorstep to mark Done."
+                                    showScanLink
+                                  />
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       ))}
@@ -2675,93 +2753,114 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     {registeredUsers.length > 0 && (
                       <label className="field-group">
                         <span className="field-label">
-                          Quick Select Registered User ({registeredUsers.length})
+                          Pick Registered User by Name ({registeredUsers.length})
                         </span>
                         <select
                           className="form-input"
                           value={selectedUserId}
                           onChange={(e) => handlePickRegisteredUser(e.target.value)}
                         >
-                          <option value="">Choose a signed-up user (or enter email below)</option>
+                          <option value="">Select partner name...</option>
                           {registeredUsers.map((u) => (
                             <option key={u.id} value={u.id}>
-                              {u.fullName} — {u.email} ({u.phone})
+                              {u.fullName} ({u.phone || u.email})
                             </option>
                           ))}
                         </select>
                       </label>
                     )}
 
-                    <div className="auth-two-col">
-                      <label className="field-group">
-                        <span className="field-label">User Email</span>
-                        <input
-                          type="email"
-                          className="form-input"
-                          placeholder="staff@example.com"
-                          value={staffEmail}
-                          onChange={(e) => setStaffEmail(e.target.value)}
-                          required
-                        />
-                      </label>
+                    {staffName && staffEmail && (
+                      <div className="benefit-card">
+                        <strong>{staffName}</strong> &mdash; {staffEmail}
+                        {staffPhone ? ` (${staffPhone})` : ''}
+                      </div>
+                    )}
 
-                      <label className="field-group">
-                        <span className="field-label">Full Name</span>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Delivery Partner Name"
-                          value={staffName}
-                          onChange={(e) => setStaffName(e.target.value)}
-                        />
-                      </label>
-                    </div>
-
-                    <div className="auth-two-col">
-                      <label className="field-group">
-                        <span className="field-label">Phone (Optional)</span>
-                        <input
-                          type="tel"
-                          className="form-input"
-                          placeholder="+91 98XXXXXXXX"
-                          value={staffPhone}
-                          onChange={(e) => setStaffPhone(e.target.value)}
-                        />
-                      </label>
-
-                      <label className="field-group">
-                        <span className="field-label">Assigned Role</span>
-                        <select
-                          className="form-input"
-                          value={staffRole}
-                          onChange={(e) => setStaffRole(e.target.value)}
-                        >
-                          <option value="delivery_partner">Delivery Partner</option>
-                          <option value="clinic_staff">Clinic / Lab Staff</option>
-                          <option value="manager">Store Manager</option>
-                        </select>
-                      </label>
-                    </div>
-
-                    <label className="field-group">
-                      <span className="field-label">Assignment Notes (Optional)</span>
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="e.g. Satanpur East Ward morning route"
-                        value={staffNotes}
-                        onChange={(e) => setStaffNotes(e.target.value)}
-                      />
-                    </label>
-
-                    <div>
-                      <button type="submit" className="btn btn--primary" disabled={savingStaff}>
+                    <div className="hero-cta-group">
+                      <button
+                        type="submit"
+                        className="btn btn--primary"
+                        disabled={savingStaff || (!staffEmail && !selectedUserId)}
+                      >
                         <UserCheck size={17} aria-hidden="true" />
                         <span>
-                          {savingStaff ? 'Assigning Access...' : 'Assign Delivery & QR Access'}
+                          {savingStaff ? 'Assigning Partner...' : 'Assign as Delivery Partner'}
                         </span>
                       </button>
                     </div>
+
+                    <details
+                      className="benefit-card"
+                      {...(registeredUsers.length === 0 ? { open: true } : {})}
+                    >
+                      <summary className="field-label">
+                        Or enter / customize partner details manually
+                      </summary>
+                      <div className="auth-form" style={{ marginTop: 'var(--space-sm)' }}>
+                        <div className="auth-two-col">
+                          <label className="field-group">
+                            <span className="field-label">User Email</span>
+                            <input
+                              type="email"
+                              className="form-input"
+                              placeholder="staff@example.com"
+                              value={staffEmail}
+                              onChange={(e) => setStaffEmail(e.target.value)}
+                              required
+                            />
+                          </label>
+
+                          <label className="field-group">
+                            <span className="field-label">Full Name</span>
+                            <input
+                              type="text"
+                              className="form-input"
+                              placeholder="Delivery Partner Name"
+                              value={staffName}
+                              onChange={(e) => setStaffName(e.target.value)}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="auth-two-col">
+                          <label className="field-group">
+                            <span className="field-label">Phone (Optional)</span>
+                            <input
+                              type="tel"
+                              className="form-input"
+                              placeholder="+91 98XXXXXXXX"
+                              value={staffPhone}
+                              onChange={(e) => setStaffPhone(e.target.value)}
+                            />
+                          </label>
+
+                          <label className="field-group">
+                            <span className="field-label">Assigned Role</span>
+                            <select
+                              className="form-input"
+                              value={staffRole}
+                              onChange={(e) => setStaffRole(e.target.value)}
+                            >
+                              <option value="delivery_partner">Delivery Partner</option>
+                              <option value="clinic_staff">Clinic / Lab Staff</option>
+                              <option value="manager">Store Manager</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <label className="field-group">
+                          <span className="field-label">Assignment Notes (Optional)</span>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. Satanpur East Ward morning route"
+                            value={staffNotes}
+                            onChange={(e) => setStaffNotes(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    </details>
                   </form>
 
                   <div className="admin-list-section">

@@ -150,13 +150,13 @@ const STATIC_ROUTE_META = {
   '/': {
     title: 'Medicsys Pharmacy Satanpur | Medicines, Labs & Doctors',
     description:
-      'Order genuine medicines, upload prescriptions, and book doctor consultations or lab tests in Satanpur, Samastipur. Free pickup or ₹20/km delivery (5 km).',
+      'Order genuine medicines, upload prescriptions & book doctors or lab tests in Satanpur, Samastipur. Free pickup or delivery up to 15 km (5 km free).',
     ogType: 'website',
   },
   '/products': {
     title: 'All Pharmacy Products in Samastipur | Medicsys Pharmacy',
     description:
-      'Browse verified medicines, OTC health items, wellness & baby care at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery within 5 km.',
+      'Browse verified medicines, OTC items & baby care at Medicsys Pharmacy, Satanpur. Free counter pickup or home delivery within 15 km (first 5 km free).',
     ogType: 'website',
   },
   '/doctor-consultancy': {
@@ -168,19 +168,19 @@ const STATIC_ROUTE_META = {
   '/lab-tests': {
     title: 'Diagnostic Lab Tests in Satanpur | Medicsys Pharmacy',
     description:
-      'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home sample pickup within 5 km at ₹20/km.',
+      'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home pickup up to 15 km (first 5 km free).',
     ogType: 'website',
   },
   '/prescription-medicines': {
     title: 'Upload Prescription (Rx) Online | Medicsys Pharmacy',
     description:
-      'Upload your doctor prescription photo for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free store pickup or 5 km home delivery.',
+      'Upload your doctor prescription for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free pickup or 15 km delivery (first 5 km free).',
     ogType: 'website',
   },
   '/satanpur-delivery': {
     title: 'Satanpur Delivery & Ordering Summary | Medicsys Pharmacy',
     description:
-      'Medicine home delivery within 5 km of Satanpur at Rs 20/km, free counter pickup everyday 8 AM–10 PM, and step-by-step ordering guide.',
+      'Medicine home delivery within 15 km of Satanpur (first 5 km FREE, then Rs 20/km), free counter pickup everyday 8 AM–10 PM & ordering guide.',
     ogType: 'website',
   },
   '/otc-health-products': {
@@ -256,7 +256,7 @@ const STATIC_ROUTE_META = {
   '/shipping-policy': {
     title: 'Shipping & Delivery Policy (Satanpur) | Medicsys Pharmacy',
     description:
-      'Medicsys Pharmacy delivery rules: free Store Pickup at Satanpur or Home Delivery within 5 km of Satanpur at Rs 20/km, everyday 8 AM to 10 PM.',
+      'Medicsys Pharmacy delivery rules: free Store Pickup or Satanpur Home Delivery within 15 km (first 5 km free, Rs 20/km after), everyday 8 AM to 10 PM.',
     ogType: 'website',
   },
   '/about': {

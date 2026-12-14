@@ -620,7 +620,7 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
       collectionMode: 'home_collection',
       villageName: 'Satanpur',
       addressLine: 'Ward 5, Near Temple, Satanpur',
-      distanceKm: 2,
+      distanceKm: 7,
       patientName: 'Anjali Kumari',
       patientPhone: '9123456789',
       patientEmail: 'anjali@example.com',
@@ -630,7 +630,7 @@ test('Doctor Consultancy, Lab Tests, single-booking slot blocking, Razorpay invo
       body: labPayload,
     });
     assert.equal(rzpLabInit.response.status, 201);
-    assert.equal(rzpLabInit.data.amount, 44000); // ₹400 test + ₹40 (2 km * ₹20)
+    assert.equal(rzpLabInit.data.amount, 44000); // ₹400 test + ₹40 ((7 - 5) km * ₹20)
 
     const labSig = await computeRazorpaySignature({
       orderId: rzpLabInit.data.razorpayOrderId,

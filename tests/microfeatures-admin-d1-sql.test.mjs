@@ -1007,10 +1007,10 @@ test('Supabase SQL 54: keeps medicsys-prescriptions Storage bucket strictly priv
   assert.match(SUPABASE_COMPLETE_SQL, /DROP POLICY IF EXISTS "Public read medicsys prescriptions" ON storage\.objects/);
 });
 
-test('Supabase SQL 55: enforces chk_satanpur_delivery_rule in SQL orders constraint', () => {
+test('Supabase SQL 55: enforces chk_satanpur_delivery_rule in SQL orders constraint (15 km max)', () => {
   assert.match(SUPABASE_COMPLETE_SQL, /CONSTRAINT chk_satanpur_delivery_rule CHECK/);
   assert.match(SUPABASE_COMPLETE_SQL, /lower\(trim\(village_name\)\)\s*=\s*'satanpur'/);
-  assert.match(SUPABASE_COMPLETE_SQL, /distance_km\s*<=\s*5/);
+  assert.match(SUPABASE_COMPLETE_SQL, /distance_km\s*<=\s*15/);
 });
 
 test('Supabase SQL 56: allows razorpay, offline, and upi_razorpay_mock in orders payment_method', () => {

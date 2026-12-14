@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 4_orders.sql — Run FOURTH in Supabase SQL Editor (after 2_products.sql)
--- Stores Store Pickup & Satanpur-only Home Delivery (₹20/km, <= 5 km) orders.
+-- Stores Store Pickup & Satanpur-only Home Delivery (first 5 km free, ₹20/km beyond 5 km, <= 15 km) orders.
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.orders (
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   village_name text NOT NULL DEFAULT '',
   address_line text NOT NULL DEFAULT '',
   landmark text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   subtotal_inr numeric(10, 2) NOT NULL CHECK (subtotal_inr >= 0),
   delivery_fee_inr numeric(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee_inr >= 0),
   total_inr numeric(10, 2) NOT NULL CHECK (total_inr >= 0),
@@ -37,10 +37,28 @@ CREATE TABLE IF NOT EXISTS public.orders (
       lower(trim(village_name)) = 'satanpur'
       AND char_length(trim(address_line)) >= 5
       AND distance_km > 0
-      AND distance_km <= 5
+      AND distance_km <= 15
     )
   )
 );
+
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_distance_km_check;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
+
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS chk_satanpur_delivery_rule;
+ALTER TABLE public.orders
+  ADD CONSTRAINT chk_satanpur_delivery_rule
+  CHECK (
+    fulfillment_type = 'pickup'
+    OR (
+      lower(trim(village_name)) = 'satanpur'
+      AND char_length(trim(address_line)) >= 5
+      AND distance_km > 0
+      AND distance_km <= 15
+    )
+  );
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);

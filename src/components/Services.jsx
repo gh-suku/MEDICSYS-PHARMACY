@@ -22,7 +22,7 @@ export function Services({ canScanQr = false }) {
             </h2>
             <p className="section-subtitle">
               Your Complete Healthcare Partner &mdash; home delivery of medicines in Satanpur,
-              doctor consultation in Samastipur, and lab test home collection within 5 km.
+              doctor consultation in Samastipur, and lab test home collection within 15 km.
             </p>
           </div>
 

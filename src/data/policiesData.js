@@ -136,7 +136,7 @@ export const POLICY_PAGES = {
       },
       {
         heading: '2. Serviceable Locations & Delivery Fee',
-        body: `Orders are fulfilled from ${companyInfo.address}. You can choose free Store Pickup or Home Delivery exclusively in Satanpur village within 5 km at ₹20 per km.`,
+        body: `Orders are fulfilled from ${companyInfo.address}. You can choose free Store Pickup or Home Delivery exclusively in Satanpur village within 15 km (first 5 km FREE, then ₹20 per km beyond 5 km).`,
       },
       {
         heading: '3. Prescription Verification Prior to Dispatch',

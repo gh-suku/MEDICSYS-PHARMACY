@@ -36,7 +36,7 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
   const lines = [
     `# ${companyInfo.brandName}`,
     '',
-    `> Community pharmacy and diagnostic healthcare center at ${companyInfo.address}. Offers genuine medicines, licensed pharmacist prescription (Rx) verification, in-clinic & online doctor consultations, and diagnostic lab tests with free counter pickup or Satanpur home delivery within ${DELIVERY_CONFIG.maxDistanceKm} km at INR ${DELIVERY_CONFIG.ratePerKmInr}/km.`,
+    `> Community pharmacy and diagnostic healthcare center at ${companyInfo.address}. Offers genuine medicines, licensed pharmacist prescription (Rx) verification, in-clinic & online doctor consultations, and diagnostic lab tests with free counter pickup or Satanpur home delivery within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     '',
     `Last updated: ${EDITORIAL_LAST_UPDATED}`,
     `- Phone & WhatsApp: ${companyInfo.phone}`,
@@ -47,9 +47,9 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
     '## Core Pharmacy & Clinical Services',
     `- [Medicines & Categories](${base}/products): Browse active pharmacy medicines and health categories.`,
     `- [Upload Prescription (Rx)](${base}/prescription-medicines): Submit doctor prescriptions for pharmacist review.`,
-    `- [Satanpur Delivery & Ordering Guide](${base}/satanpur-delivery): 5 km distance slabs, INR 20/km delivery fee, free pickup (INR 0), and ordering steps.`,
+    `- [Satanpur Delivery & Ordering Guide](${base}/satanpur-delivery): ${DELIVERY_CONFIG.maxDistanceKm} km distance slabs (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km), free pickup (INR 0), and ordering steps.`,
     `- [Doctor Consultancy](${base}/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.`,
-    `- [Diagnostic Lab Tests](${base}/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= ${DELIVERY_CONFIG.maxDistanceKm} km, INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+    `- [Diagnostic Lab Tests](${base}/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     '',
     '## Consumer Healthcare & Safety Guides',
     ...Object.values(SERVICE_GUIDES).map(
@@ -65,7 +65,7 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
     `- [Editorial & Medical Policy](${base}/editorial-policy): E-E-A-T authoring, CDSCO/MoHFW/ICMR/WHO references, and Rx compliance.`,
     `- [Privacy Policy](${base}/privacy-policy): Customer record & private prescription protection.`,
     `- [Refund & Return Policy](${base}/refund-policy): Cancellations, damaged/expired returns, and Razorpay 5-7 business day refund rules.`,
-    `- [Shipping & Delivery Policy](${base}/shipping-policy): Free store pickup & Satanpur 5 km delivery rules.`,
+    `- [Shipping & Delivery Policy](${base}/shipping-policy): Free store pickup & Satanpur ${DELIVERY_CONFIG.maxDistanceKm} km delivery rules.`,
     `- [Terms & Conditions](${base}/terms-and-conditions): Platform usage & dispensing terms.`,
     `- [Cookie Policy](${base}/cookie-policy): Essential session storage and consent-gated analytics.`,
   ];
@@ -135,7 +135,7 @@ export function buildLlmsFullTxt({
     '## 2. Delivery Area, Fees & Fulfillment Rules',
     `- Store Counter Pickup: INR 0 (Free) at ${companyInfo.streetAddress}, Ward 01, Satanpur.`,
     `- Home Delivery Coverage: Strictly limited to ${DELIVERY_CONFIG.allowedVillage} village within ${DELIVERY_CONFIG.maxDistanceKm} km radius.`,
-    `- Home Delivery Fee: INR ${DELIVERY_CONFIG.ratePerKmInr} per km (minimum address length 5 characters).`,
+    `- Home Delivery Fee: First ${DELIVERY_CONFIG.freeDistanceKm} km FREE (INR 0), then INR ${DELIVERY_CONFIG.ratePerKmInr} per km beyond 5 km (minimum address length 5 characters).`,
     `- Prescription (Rx / Schedule H / H1 / X) Medicines: Marked clearly as requiring a valid registered doctor prescription and licensed pharmacist verification prior to dispensing. No promotional advertising of Schedule H drugs.`,
     '- Prescription Privacy: Uploaded prescription files are stored privately and never indexed or publicly exposed.',
     '',
@@ -261,7 +261,7 @@ export function buildPageMarkdown({
       `${companyInfo.brandName} is a community pharmacy at ${companyInfo.address}.`,
       `- Phone & WhatsApp: ${companyInfo.phone}`,
       `- Store Hours: ${companyInfo.openingHours} (24 x 7 Support Desk)`,
-      `- Local Delivery: Strictly Satanpur within ${DELIVERY_CONFIG.maxDistanceKm} km at INR ${DELIVERY_CONFIG.ratePerKmInr}/km; Store Pickup INR 0.`,
+      `- Local Delivery: Strictly Satanpur within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km free, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km); Store Pickup INR 0.`,
       `- Supervising Pharmacist: ${companyInfo.regulatory.pharmacistNameAndReg}`,
       `- Retail Drug Licence: ${companyInfo.regulatory.drugLicenceNumber}`,
       `- Grievance Officer: ${companyInfo.grievanceOfficer.name} (${companyInfo.grievanceOfficer.email})`,
@@ -285,7 +285,7 @@ export function buildPageMarkdown({
       `- Store Hours: ${companyInfo.openingHours}`,
       `- Coordinates: ${companyInfo.coordinates.latitude}, ${companyInfo.coordinates.longitude}`,
       `- Google Maps: ${companyInfo.googleMapsUrl}`,
-      `- Home Delivery Area: ${DELIVERY_CONFIG.allowedVillage} strictly within ${DELIVERY_CONFIG.maxDistanceKm} km at INR ${DELIVERY_CONFIG.ratePerKmInr}/km (Store Pickup INR 0).`,
+      `- Home Delivery Area: ${DELIVERY_CONFIG.allowedVillage} strictly within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km; Store Pickup INR 0).`,
       '',
     ].join('\n');
   }
@@ -331,7 +331,7 @@ export function buildPageMarkdown({
       `# Diagnostic Lab Tests — ${companyInfo.brandName}`,
       '',
       `Canonical URL: ${base}/lab-tests`,
-      `Free walk-in lab collection at Ward 01, Satanpur, or home sample pickup strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur at INR ${DELIVERY_CONFIG.ratePerKmInr}/km.`,
+      `Free walk-in lab collection at Ward 01, Satanpur, or home sample pickup strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
       '',
       ...(activeTests.length > 0
         ? [
@@ -350,7 +350,7 @@ export function buildPageMarkdown({
       `# Upload Prescription (Rx) — ${companyInfo.brandName}`,
       '',
       `Canonical URL: ${base}/prescription-medicines`,
-      `Upload a clear doctor prescription photo for licensed pharmacist verification at ${companyInfo.address}. Prescriptions are stored in private non-public storage accessible only to the account owner and verified pharmacy personnel. Pickup is INR 0; Satanpur delivery within ${DELIVERY_CONFIG.maxDistanceKm} km is INR ${DELIVERY_CONFIG.ratePerKmInr}/km.`,
+      `Upload a clear doctor prescription photo for licensed pharmacist verification at ${companyInfo.address}. Prescriptions are stored in private non-public storage accessible only to the account owner and verified pharmacy personnel. Pickup is INR 0; Satanpur delivery within ${DELIVERY_CONFIG.maxDistanceKm} km has first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km.`,
       '',
     ].join('\n');
   }
@@ -362,7 +362,7 @@ export function buildPageMarkdown({
       `Canonical URL: ${base}/satanpur-delivery`,
       `Last updated: ${EDITORIAL_LAST_UPDATED}`,
       '',
-      `Home delivery is available strictly within ${DELIVERY_CONFIG.allowedVillage} (up to ${DELIVERY_CONFIG.maxDistanceKm} km from ${companyInfo.streetAddress}) at INR ${DELIVERY_CONFIG.ratePerKmInr}/km. Store counter pickup is always INR 0 everyday ${companyInfo.openingHours}.`,
+      `Home delivery is available strictly within ${DELIVERY_CONFIG.allowedVillage} (up to ${DELIVERY_CONFIG.maxDistanceKm} km from ${companyInfo.streetAddress}): first ${DELIVERY_CONFIG.freeDistanceKm} km FREE (INR 0), then INR ${DELIVERY_CONFIG.ratePerKmInr}/km. Store counter pickup is always INR 0 everyday ${companyInfo.openingHours}.`,
       '',
     ].join('\n');
   }
@@ -490,7 +490,7 @@ export function buildPageMarkdown({
         ? ['- Status: **Prescription Required (Rx)** — dispensed only after valid doctor prescription verification by our licensed pharmacist.']
         : [`- Price: INR ${Number(product.price || 0).toFixed(2)}`]),
       `- Availability: ${Number(product.stockCount ?? 0) > 0 ? 'In Stock' : 'Out of Stock'}`,
-      `- Fulfillment: Free Store Pickup at Satanpur or Home Delivery within ${DELIVERY_CONFIG.maxDistanceKm} km (INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+      `- Fulfillment: Free Store Pickup at Satanpur or Home Delivery within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
       '',
       product.description || '',
       '',

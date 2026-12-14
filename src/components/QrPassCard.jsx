@@ -36,6 +36,7 @@ export function QrPassCard({
   customerName = '',
   qrToken = '',
   qrVerifyUrl = '',
+  stage = '',
   title = 'Verification QR Pass',
   subtitle = 'Show or save this QR pass for Medicsys delivery or clinic verification.',
   showScanLink = false,
@@ -46,8 +47,9 @@ export function QrPassCard({
     if (refNumber) params.set('id', refNumber);
     if (customerName) params.set('name', customerName);
     if (qrToken) params.set('token', qrToken);
+    if (stage === 'dispatch') params.set('stage', 'dispatch');
     return `/scan-qr?${params.toString()}`;
-  }, [kind, refNumber, customerName, qrToken]);
+  }, [kind, refNumber, customerName, qrToken, stage]);
 
   const payloadValue = useMemo(() => {
     if (qrVerifyUrl) return qrVerifyUrl;

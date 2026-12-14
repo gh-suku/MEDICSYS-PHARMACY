@@ -45,8 +45,8 @@ export function AboutPage() {
                 families across Satanpur and nearby Samastipur neighbourhoods with authentic
                 medicines, OTC healthcare essentials, nutrition supplements, and mother-baby care.
                 Patients can pick up orders free of charge at our pharmacy counter or schedule home
-                delivery of medicines in Satanpur within {DELIVERY_CONFIG.maxDistanceKm} km at ₹
-                {DELIVERY_CONFIG.ratePerKmInr}/km.
+                delivery of medicines in Satanpur within {DELIVERY_CONFIG.maxDistanceKm} km (first{' '}
+                {DELIVERY_CONFIG.freeDistanceKm} km free, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km).
               </p>
             </article>
 
@@ -118,7 +118,8 @@ export function AboutPage() {
               <p className="policy-clause-card__body">
                 Beyond medicine dispensing, families can book in-clinic or online doctor
                 consultations in Samastipur and schedule diagnostic lab tests with walk-in visits or
-                lab test home collection in Satanpur within 5 km at ₹20/km. Each appointment uses a
+                lab test home collection in Satanpur within {DELIVERY_CONFIG.maxDistanceKm} km (first{' '}
+                {DELIVERY_CONFIG.freeDistanceKm} km free, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km). Each appointment uses a
                 single-patient slot lock and a verifiable QR confirmation pass.
               </p>
               <div className="hero-cta-group" style={{ marginTop: 'var(--space-sm)' }}>
@@ -163,7 +164,7 @@ export function AboutPage() {
               <p className="benefit-card__desc">
                 Free counter pickup at {companyInfo.streetAddress}. Doorstep delivery &amp; home lab
                 sample collection are available strictly within {DELIVERY_CONFIG.maxDistanceKm} km
-                of Satanpur at ₹{DELIVERY_CONFIG.ratePerKmInr}/km.
+                of Satanpur (first {DELIVERY_CONFIG.freeDistanceKm} km free, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km).
               </p>
               <div className="hero-cta-group" style={{ marginTop: 'var(--space-sm)' }}>
                 <AppLink to="/shipping-policy" className="policy-pill-link">

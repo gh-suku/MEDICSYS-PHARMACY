@@ -23,6 +23,11 @@ import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
 import { getRouteMeta } from './seo/routeMeta';
 import { setupAnalyticsConsentListener, trackEvent } from './utils/analytics';
+import {
+  CART_CACHE_KEY,
+  loadCachedCart,
+  saveCachedCart,
+} from './utils/localStoreCache';
 
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
@@ -140,6 +145,7 @@ function AppShell() {
   const isAdminRoute = isAdminPath(pathname);
 
   const [cartItems, setCartItems] = useState([]);
+  const isFirstCartPersistRef = useRef(true);
   const [catalogCategories, setCatalogCategories] = useState(() =>
     Array.isArray(initialCatalog?.categories) ? initialCatalog.categories : []
   );
@@ -239,6 +245,28 @@ function AppShell() {
   }, [loadCatalog, initialCatalog]);
 
   useEffect(() => setupAnalyticsConsentListener(), []);
+
+  useEffect(() => {
+    const cached = loadCachedCart();
+    if (cached.length > 0) {
+      setCartItems(cached);
+    }
+    const handleStorage = (event) => {
+      if (event.key === CART_CACHE_KEY) {
+        setCartItems(loadCachedCart());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
+    if (isFirstCartPersistRef.current) {
+      isFirstCartPersistRef.current = false;
+      return;
+    }
+    saveCachedCart(cartItems);
+  }, [cartItems]);
 
   useEffect(() => {
     if (wasAdminRouteRef.current && !isAdminRoute) {

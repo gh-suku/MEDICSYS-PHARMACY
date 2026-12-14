@@ -1,6 +1,6 @@
 # Medicsys Pharmacy
 
-> Community pharmacy and diagnostic healthcare center at Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132. Offers genuine medicines, licensed pharmacist prescription (Rx) verification, in-clinic & online doctor consultations, and diagnostic lab tests with free counter pickup or Satanpur home delivery within 5 km at INR 20/km.
+> Community pharmacy and diagnostic healthcare center at Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132. Offers genuine medicines, licensed pharmacist prescription (Rx) verification, in-clinic & online doctor consultations, and diagnostic lab tests with free counter pickup or Satanpur home delivery within 15 km (first 5 km FREE, then INR 20/km).
 
 Last updated: 2026-12-14
 - Phone & WhatsApp: +91 7254063005
@@ -11,9 +11,9 @@ Last updated: 2026-12-14
 ## Core Pharmacy & Clinical Services
 - [Medicines & Categories](https://medicsyspharmacy.in/products): Browse active pharmacy medicines and health categories.
 - [Upload Prescription (Rx)](https://medicsyspharmacy.in/prescription-medicines): Submit doctor prescriptions for pharmacist review.
-- [Satanpur Delivery & Ordering Guide](https://medicsyspharmacy.in/satanpur-delivery): 5 km distance slabs, INR 20/km delivery fee, free pickup (INR 0), and ordering steps.
+- [Satanpur Delivery & Ordering Guide](https://medicsyspharmacy.in/satanpur-delivery): 15 km distance slabs (first 5 km FREE, then INR 20/km), free pickup (INR 0), and ordering steps.
 - [Doctor Consultancy](https://medicsyspharmacy.in/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.
-- [Diagnostic Lab Tests](https://medicsyspharmacy.in/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= 5 km, INR 20/km).
+- [Diagnostic Lab Tests](https://medicsyspharmacy.in/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= 15 km, first 5 km FREE, then INR 20/km).
 
 ## Consumer Healthcare & Safety Guides
 - [OTC Health Products & Guidelines](https://medicsyspharmacy.in/otc-health-products): Over-the-counter remedies help manage everyday fever, acidity, mild pain, and allergies when used responsibly with proper dosing and pharmacist guidance.
@@ -32,7 +32,7 @@ Last updated: 2026-12-14
 - [Editorial & Medical Policy](https://medicsyspharmacy.in/editorial-policy): E-E-A-T authoring, CDSCO/MoHFW/ICMR/WHO references, and Rx compliance.
 - [Privacy Policy](https://medicsyspharmacy.in/privacy-policy): Customer record & private prescription protection.
 - [Refund & Return Policy](https://medicsyspharmacy.in/refund-policy): Cancellations, damaged/expired returns, and Razorpay 5-7 business day refund rules.
-- [Shipping & Delivery Policy](https://medicsyspharmacy.in/shipping-policy): Free store pickup & Satanpur 5 km delivery rules.
+- [Shipping & Delivery Policy](https://medicsyspharmacy.in/shipping-policy): Free store pickup & Satanpur 15 km delivery rules.
 - [Terms & Conditions](https://medicsyspharmacy.in/terms-and-conditions): Platform usage & dispensing terms.
 - [Cookie Policy](https://medicsyspharmacy.in/cookie-policy): Essential session storage and consent-gated analytics.
 

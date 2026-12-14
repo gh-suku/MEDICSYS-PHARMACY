@@ -15,13 +15,14 @@
  * - `POST /api/qr/complete`
  */
 
-import { DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
 import { ensureSchema, resolveDatabase } from '../lib/db.js';
 import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
 import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
 import {
   buildQrScanUrl,
   createQrVerificationToken,
+  normalizeQrStage,
   resolvePublicOrigin,
   verifyQrVerificationToken,
 } from '../lib/qr.js';
@@ -765,7 +766,7 @@ async function validateLabTestBookingInput(payload, env) {
     }
     validatedAddress = cleanAddress;
     validatedDistanceKm = Math.round(numericDistance * 100) / 100;
-    collectionFeeInr = Math.round(validatedDistanceKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
+    collectionFeeInr = calculateDeliveryFeeInr(validatedDistanceKm);
   }
 
   let testRows;
@@ -1073,7 +1074,7 @@ function normalizeVerifyName(value) {
     .toLowerCase();
 }
 
-async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
+async function resolveQrRecord({ type, refNumber, name, token, stage = '', request, env }) {
   const writeCheck = requireSupabaseWriteOrError(env);
   if (!writeCheck.ok) return writeCheck;
   const { cfg } = writeCheck;
@@ -1123,13 +1124,32 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
       };
     }
 
+    const explicitStage = String(stage || '').trim().toLowerCase();
+    const cleanProvidedToken = String(token || '').trim().toUpperCase();
+    const dispatchQrToken = await createQrVerificationToken({
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      stage: 'dispatch',
+      env,
+    });
+    const resolvedStage =
+      explicitStage === 'dispatch'
+        ? 'dispatch'
+        : explicitStage === 'delivery'
+          ? 'delivery'
+          : cleanProvidedToken.startsWith('MQR-D-')
+            ? 'dispatch'
+            : 'delivery';
+
     if (token) {
       const tokenOk = await verifyQrVerificationToken({
         providedToken: token,
-        storedToken: row.qr_token || '',
+        storedToken: resolvedStage === 'dispatch' ? '' : row.qr_token || '',
         kind: 'order',
         refNumber: row.order_number,
         customerName: row.customer_name,
+        stage: resolvedStage,
         env,
       });
       if (!tokenOk) {
@@ -1149,13 +1169,32 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
         kind: 'order',
         refNumber: row.order_number,
         customerName: row.customer_name,
+        stage: 'delivery',
         env,
       }));
+
+    const dispatchQrVerifyUrl = buildQrScanUrl({
+      origin,
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      token: dispatchQrToken,
+      stage: 'dispatch',
+    });
+    const deliveryQrVerifyUrl = buildQrScanUrl({
+      origin,
+      kind: 'order',
+      refNumber: row.order_number,
+      customerName: row.customer_name,
+      token: expectedToken,
+      stage: 'delivery',
+    });
 
     return {
       ok: true,
       cfg,
       kind,
+      qrStage: resolvedStage,
       row,
       record: {
         type: 'order',
@@ -1165,7 +1204,11 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
         customerName: row.customer_name,
         customerPhone: row.customer_phone,
         status: row.order_status,
+        isOutForDelivery: row.order_status === 'out_for_delivery',
         isDone: row.order_status === 'completed',
+        qrStage: resolvedStage,
+        assignedDeliveryEmail: row.assigned_delivery_email || '',
+        assignedDeliveryName: row.assigned_delivery_name || '',
         paymentMethod: row.payment_method,
         paymentStatus: row.payment_status,
         totalInr: Number(row.total_inr ?? 0),
@@ -1176,13 +1219,9 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
           lineTotalInr: Number(it.line_total_inr ?? 0),
         })),
         qrToken: expectedToken,
-        qrVerifyUrl: buildQrScanUrl({
-          origin,
-          kind: 'order',
-          refNumber: row.order_number,
-          customerName: row.customer_name,
-          token: expectedToken,
-        }),
+        qrVerifyUrl: deliveryQrVerifyUrl,
+        dispatchQrToken,
+        dispatchQrVerifyUrl,
         verifiedAt: row.delivery_verified_at || null,
         createdAt: row.created_at,
       },
@@ -1700,7 +1739,7 @@ async function handleQrDeliveries(request, env) {
     orderRows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
+      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,qr_token,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
     });
   } catch (err) {
     if (isMissingColumnError(err)) {
@@ -1714,36 +1753,75 @@ async function handleQrDeliveries(request, env) {
     }
   }
 
+  const origin = resolvePublicOrigin(request);
   const actorEmailLower = String(authCheck.actor.email || '').toLowerCase();
   const isStaff = authCheck.actor.type === 'delivery_staff';
-  const deliveries = (Array.isArray(orderRows) ? orderRows : [])
-    .filter((row) => {
-      if (!isStaff) return true;
-      const assigned = String(row.assigned_delivery_email || '').trim().toLowerCase();
-      return !assigned || assigned === actorEmailLower;
+  const filteredRows = (Array.isArray(orderRows) ? orderRows : []).filter((row) => {
+    if (!isStaff) return true;
+    const assigned = String(row.assigned_delivery_email || '').trim().toLowerCase();
+    return !assigned || assigned === actorEmailLower;
+  });
+
+  const deliveries = await Promise.all(
+    filteredRows.map(async (row) => {
+      const dispatchQrToken = await createQrVerificationToken({
+        kind: 'order',
+        refNumber: row.order_number,
+        customerName: row.customer_name,
+        stage: 'dispatch',
+        env,
+      });
+      const deliveryQrToken =
+        row.qr_token ||
+        (await createQrVerificationToken({
+          kind: 'order',
+          refNumber: row.order_number,
+          customerName: row.customer_name,
+          stage: 'delivery',
+          env,
+        }));
+      return {
+        id: row.id,
+        orderNumber: row.order_number,
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone,
+        paymentMethod: row.payment_method,
+        paymentStatus: row.payment_status,
+        villageName: row.village_name || 'Satanpur',
+        addressLine: row.address_line || '',
+        landmark: row.landmark || '',
+        distanceKm: Number(row.distance_km ?? 0),
+        totalInr: Number(row.total_inr ?? 0),
+        orderStatus: row.order_status || 'placed',
+        assignedDeliveryEmail: row.assigned_delivery_email || '',
+        assignedDeliveryName: row.assigned_delivery_name || '',
+        assignedToMe: Boolean(
+          actorEmailLower && String(row.assigned_delivery_email || '').toLowerCase() === actorEmailLower
+        ),
+        dispatchQrToken,
+        dispatchQrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'order',
+          refNumber: row.order_number,
+          customerName: row.customer_name,
+          token: dispatchQrToken,
+          stage: 'dispatch',
+        }),
+        qrToken: deliveryQrToken,
+        qrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'order',
+          refNumber: row.order_number,
+          customerName: row.customer_name,
+          token: deliveryQrToken,
+          stage: 'delivery',
+        }),
+        deliveryVerifiedAt: row.delivery_verified_at || null,
+        deliveryVerifiedBy: row.delivery_verified_by || '',
+        createdAt: row.created_at,
+      };
     })
-    .map((row) => ({
-      id: row.id,
-      orderNumber: row.order_number,
-      customerName: row.customer_name,
-      customerPhone: row.customer_phone,
-      paymentMethod: row.payment_method,
-      paymentStatus: row.payment_status,
-      villageName: row.village_name || 'Satanpur',
-      addressLine: row.address_line || '',
-      landmark: row.landmark || '',
-      distanceKm: Number(row.distance_km ?? 0),
-      totalInr: Number(row.total_inr ?? 0),
-      orderStatus: row.order_status || 'placed',
-      assignedDeliveryEmail: row.assigned_delivery_email || '',
-      assignedDeliveryName: row.assigned_delivery_name || '',
-      assignedToMe: Boolean(
-        actorEmailLower && String(row.assigned_delivery_email || '').toLowerCase() === actorEmailLower
-      ),
-      deliveryVerifiedAt: row.delivery_verified_at || null,
-      deliveryVerifiedBy: row.delivery_verified_by || '',
-      createdAt: row.created_at,
-    }));
+  );
 
   return jsonResponse({
     ok: true,
@@ -1764,6 +1842,7 @@ async function handleQrLookup(request, env) {
     refNumber: parsed.data.refNumber || parsed.data.orderId || parsed.data.id,
     name: parsed.data.name || parsed.data.customerName,
     token: parsed.data.token || '',
+    stage: parsed.data.stage || '',
     request,
     env,
   });
@@ -1772,6 +1851,7 @@ async function handleQrLookup(request, env) {
   return jsonResponse({
     ok: true,
     actor: authCheck.actor,
+    qrStage: resolved.qrStage || normalizeQrStage(parsed.data.stage),
     record: resolved.record,
   });
 }
@@ -1788,22 +1868,92 @@ async function handleQrComplete(request, env) {
     refNumber: parsed.data.refNumber || parsed.data.orderId || parsed.data.id,
     name: parsed.data.name || parsed.data.customerName,
     token: parsed.data.token || '',
+    stage: parsed.data.stage || '',
     request,
     env,
   });
   if (!resolved.ok) return resolved.response;
 
-  const { cfg, kind, row, record } = resolved;
+  const { cfg, kind, row, record, qrStage = 'delivery' } = resolved;
+  const nowIso = new Date().toISOString();
+  const actorEmail = authCheck.actor.email || '';
+
+  if (kind === 'order' && qrStage === 'dispatch') {
+    if (record.isDone) {
+      return jsonResponse({
+        ok: true,
+        alreadyCompleted: true,
+        alreadyOutForDelivery: true,
+        qrStage: 'dispatch',
+        record,
+      });
+    }
+    if (row.order_status === 'out_for_delivery') {
+      return jsonResponse({
+        ok: true,
+        alreadyCompleted: false,
+        alreadyOutForDelivery: true,
+        qrStage: 'dispatch',
+        record,
+      });
+    }
+
+    const dispatchPatch = { order_status: 'out_for_delivery' };
+    if (!row.assigned_delivery_email && actorEmail) {
+      dispatchPatch.assigned_delivery_email = actorEmail;
+      dispatchPatch.assigned_delivery_name = authCheck.actor.name || '';
+    }
+
+    try {
+      await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+        method: 'PATCH',
+        body: dispatchPatch,
+      });
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        try {
+          await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+            method: 'PATCH',
+            body: { order_status: 'out_for_delivery' },
+          });
+        } catch (err2) {
+          return errorResponse(sanitizePublicError(err2, 'Unable to mark order out for delivery.'), 502);
+        }
+      } else {
+        return errorResponse(sanitizePublicError(err, 'Unable to mark order out for delivery.'), 502);
+      }
+    }
+
+    return jsonResponse({
+      ok: true,
+      alreadyCompleted: false,
+      alreadyOutForDelivery: false,
+      qrStage: 'dispatch',
+      record: {
+        ...record,
+        status: 'out_for_delivery',
+        isOutForDelivery: true,
+        isDone: false,
+        assignedDeliveryEmail: dispatchPatch.assigned_delivery_email || record.assignedDeliveryEmail || '',
+        assignedDeliveryName: dispatchPatch.assigned_delivery_name || record.assignedDeliveryName || '',
+      },
+    });
+  }
+
   if (record.isDone) {
     return jsonResponse({
       ok: true,
       alreadyCompleted: true,
+      qrStage: 'delivery',
       record,
     });
   }
-
-  const nowIso = new Date().toISOString();
-  const actorEmail = authCheck.actor.email || '';
 
   if (kind === 'order') {
     try {
@@ -1911,9 +2061,11 @@ async function handleQrComplete(request, env) {
   return jsonResponse({
     ok: true,
     alreadyCompleted: false,
+    qrStage: 'delivery',
     record: {
       ...record,
       status: 'completed',
+      isOutForDelivery: false,
       isDone: true,
       verifiedAt: nowIso,
       verifiedBy: actorEmail,

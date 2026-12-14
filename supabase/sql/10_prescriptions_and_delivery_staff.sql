@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.prescriptions (
   fulfillment_type text NOT NULL DEFAULT 'pickup' CHECK (fulfillment_type IN ('pickup', 'delivery')),
   village_name text NOT NULL DEFAULT 'Satanpur',
   address_line text NOT NULL DEFAULT '',
-  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 5),
+  distance_km numeric(4, 2) NOT NULL DEFAULT 0 CHECK (distance_km >= 0 AND distance_km <= 15),
   notes text NOT NULL DEFAULT '',
   image_bucket text NOT NULL DEFAULT 'medicsys-prescriptions',
   image_path text NOT NULL,
@@ -46,6 +46,11 @@ CREATE TABLE IF NOT EXISTS public.prescriptions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.prescriptions DROP CONSTRAINT IF EXISTS prescriptions_distance_km_check;
+ALTER TABLE public.prescriptions
+  ADD CONSTRAINT prescriptions_distance_km_check
+  CHECK (distance_km >= 0 AND distance_km <= 15);
 
 CREATE INDEX IF NOT EXISTS idx_prescriptions_created_at
   ON public.prescriptions (created_at DESC);
