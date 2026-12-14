@@ -305,6 +305,14 @@ test('Phase 1 Worker: 301 canonicalization, X-Robots-Tag noindex, strict QR Refe
     assert.equal(rDev.status, 200, `Expected dev asset ${devPath} to return 200`);
     assert.match(await rDev.text(), /^ASSET:/);
   }
+
+  // 7. Local dev host HTML disables browser caching (no-store) while production host allows caching
+  const rLocalHtml = await worker.fetch(new Request('http://localhost:5173/'), env);
+  assert.equal(rLocalHtml.status, 200);
+  assert.equal(rLocalHtml.headers.get('Cache-Control'), 'no-store');
+  const rProdHtml = await worker.fetch(new Request('https://medicsyspharmacy.in/products'), env);
+  assert.equal(rProdHtml.status, 200);
+  assert.match(rProdHtml.headers.get('Cache-Control') || '', /max-age=300/);
 });
 
 test('Phase 1 Edge Dynamic Routes: un-prerendered active product gets edge SEO metadata + SWR cache, discontinued gets 410', async () => {

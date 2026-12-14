@@ -357,9 +357,12 @@ async function handlePublicHtmlRequest(request, env) {
 
   if (isStaticPublicPathname(pathname)) {
     const meta = getRouteMeta({ pathname });
+    const isLocalHost = isLocalOrPreviewHost(url.hostname);
     const publicHeaders = {
       'X-Robots-Tag': 'index, follow',
-      'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+      'Cache-Control': isLocalHost
+        ? 'no-store'
+        : 'public, max-age=300, stale-while-revalidate=3600',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
     };
 
@@ -417,9 +420,12 @@ async function handlePublicHtmlRequest(request, env) {
       return serveErrorPage(env, url, { pathname, statusCode: 404 });
     }
 
+    const isLocalHost = isLocalOrPreviewHost(url.hostname);
     const dynamicHeaders = {
       'X-Robots-Tag': 'index, follow',
-      'Cache-Control': 'public, max-age=60, stale-while-revalidate=600',
+      'Cache-Control': isLocalHost
+        ? 'no-store'
+        : 'public, max-age=60, stale-while-revalidate=600',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
     };
 
