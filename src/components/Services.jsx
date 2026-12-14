@@ -21,8 +21,8 @@ export function Services({ canScanQr = false }) {
               More Than <span className="text-accent">Just a Pharmacy</span>
             </h2>
             <p className="section-subtitle">
-              Your Complete Healthcare Partner — prescription fulfillment, specialist doctor
-              consultations, and diagnostic lab tests in Satanpur.
+              Your Complete Healthcare Partner &mdash; home delivery of medicines in Satanpur,
+              doctor consultation in Samastipur, and lab test home collection within 5 km.
             </p>
           </div>
 

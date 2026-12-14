@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Globe, Mail, MapPin, UserCheck } from 'lucide-react';
+import { Clock, Globe, Mail, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { BrandLogo } from './BrandLogo';
@@ -58,14 +58,25 @@ export function Footer({ onOpenCookiePrefs }) {
               families across India.
             </p>
 
-            <ul className="footer-meta-list" aria-label="Address, Support, and Grievance Officer">
+            <ul className="footer-meta-list" aria-label="Address, Phone, Hours, and Grievance Officer">
               <li className="footer-meta-item">
                 <MapPin size={15} className="text-primary-brand" aria-hidden="true" />
                 <span>{companyInfo.address}</span>
               </li>
               <li className="footer-meta-item">
+                <Phone size={15} className="text-primary-brand" aria-hidden="true" />
+                <span>
+                  <a href={companyInfo.telHref}>{companyInfo.phone}</a> &bull;{' '}
+                  <a href={companyInfo.whatsappHref} target="_blank" rel="noopener noreferrer">
+                    WhatsApp
+                  </a>
+                </span>
+              </li>
+              <li className="footer-meta-item">
                 <Clock size={15} className="text-primary-brand" aria-hidden="true" />
-                <span>Open &amp; Support: {companyInfo.supportHours}</span>
+                <span>
+                  Store: {companyInfo.openingHours} &bull; Support: {companyInfo.supportHours}
+                </span>
               </li>
               <li className="footer-meta-item">
                 <Mail size={15} className="text-primary-brand" aria-hidden="true" />
@@ -81,6 +92,13 @@ export function Footer({ onOpenCookiePrefs }) {
                     {companyInfo.grievanceOfficer.email}
                   </a>
                   )
+                </span>
+              </li>
+              <li className="footer-meta-item">
+                {/* TODO(owner): Update regulatory placeholders in src/data/siteData.js */}
+                <span>
+                  Licence: {companyInfo.regulatory.drugLicenceNumber} &bull; Pharmacist:{' '}
+                  {companyInfo.regulatory.pharmacistNameAndReg}
                 </span>
               </li>
             </ul>
@@ -132,13 +150,11 @@ export function Footer({ onOpenCookiePrefs }) {
           </p>
 
           <div className="footer-socials" aria-label="Social media channels">
-            {SOCIAL_LINKS.map((social) => (
-              <AppLink
-                key={social.name}
-                to="/"
-                className="footer-social-btn"
-                aria-label={social.name}
-              >
+            {SOCIAL_LINKS.map((social) => {
+              const handleKey = social.name.toLowerCase();
+              const configuredUrl = companyInfo.socialProfiles?.[handleKey] || '';
+              const isLiveExternal = /^https?:\/\//i.test(configuredUrl);
+              const svgIcon = (
                 <svg
                   width="16"
                   height="16"
@@ -156,8 +172,35 @@ export function Footer({ onOpenCookiePrefs }) {
                   {social.dot && <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />}
                   {social.circle && <circle cx="4" cy="4" r="2" />}
                 </svg>
-              </AppLink>
-            ))}
+              );
+
+              if (isLiveExternal) {
+                return (
+                  <a
+                    key={social.name}
+                    href={configuredUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="footer-social-btn"
+                    aria-label={`${companyInfo.brandName} on ${social.name}`}
+                  >
+                    {svgIcon}
+                  </a>
+                );
+              }
+
+              return (
+                <AppLink
+                  key={social.name}
+                  to="/contact"
+                  className="footer-social-btn"
+                  aria-label={social.name}
+                  title={`Contact Medicsys Pharmacy (${social.name} link pending)`}
+                >
+                  {svgIcon}
+                </AppLink>
+              );
+            })}
           </div>
 
           <AppLink to="/" className="footer-domain">

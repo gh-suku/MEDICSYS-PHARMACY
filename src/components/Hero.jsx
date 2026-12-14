@@ -33,7 +33,8 @@ export function Hero() {
               <p className="hero-supporting">Healthy Life, Happier You.</p>
 
               <p className="hero-description">
-                Quality Medicines &bull; Trusted Care &bull; Better Tomorrow
+                Community Pharmacy in Satanpur &amp; Medical Store in Samastipur &bull; Quality
+                Medicines &bull; Doctor &amp; Lab Care
               </p>
             </div>
 

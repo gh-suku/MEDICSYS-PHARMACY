@@ -5,7 +5,7 @@
 
 export const DELIVERY_CONFIG = {
   allowedVillage: 'Satanpur',
-  storeAddress: 'Satanpur, Samastipur, Bihar 848132',
+  storeAddress: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
   ratePerKmInr: 20,
   maxDistanceKm: 5,
 };

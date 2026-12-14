@@ -4,15 +4,47 @@ export const companyInfo = {
   siteUrl: 'https://medicsyspharmacy.in',
   tagline: 'Healthy Life. Happier You.',
   secondaryTagline: 'Your Health, Our Priority.',
+  phone: '+91 7254063005',
+  phoneRaw: '7254063005',
+  telHref: 'tel:+917254063005',
+  whatsappNumber: '+91 7254063005',
+  whatsappHref: 'https://wa.me/917254063005',
   supportEmail: 'support@medicsyspharmacy.in',
   accountEmail: 'account@medicsyspharmacy.in',
+  openingHours: 'Everyday 8:00 AM to 10:00 PM',
   supportHours: '24 x 7',
-  address: 'Satanpur, Samastipur, Bihar 848132',
+  streetAddress: 'Satanpur - Salempur Rd, Ward 01',
+  locality: 'Satanpur, Samastipur',
+  region: 'Bihar',
+  postalCode: '848132',
+  address: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
+  coordinates: {
+    latitude: 25.75212200900229,
+    longitude: 85.7757575746452,
+  },
+  googleMapsUrl:
+    'https://www.google.com/maps/search/?api=1&query=25.75212200900229,85.7757575746452',
+  googleMapsEmbedUrl:
+    'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3593.558137175641!2d85.7757575746452!3d25.75212200900229!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39ed8f180062b711%3A0xc0358009ba264929!2sMedicsys%20pharmacy!5e0!3m2!1sen!2sin!4v1797222369870!5m2!1sen!2sin',
+  // TODO(owner): Replace regulatory, pharmacist, GBP, and social placeholders listed in docs/seo-todo-for-owner.md
+  regulatory: {
+    drugLicenceNumber: '[DRUG LICENCE NO.]',
+    gstin: '[GSTIN]',
+    pharmacistNameAndReg: '[PHARMACIST NAME + REGISTRATION NO.]',
+    googleBusinessProfileUrl: '[GOOGLE BUSINESS PROFILE URL]',
+  },
+  socialProfiles: {
+    // TODO(owner): Replace social profile URLs before Phase 4 sameAs publishing
+    facebook: '[SOCIAL PROFILES: Facebook URL]',
+    youtube: '[SOCIAL PROFILES: YouTube URL]',
+    instagram: '[SOCIAL PROFILES: Instagram URL]',
+    linkedin: '[SOCIAL PROFILES: LinkedIn URL]',
+  },
   grievanceOfficer: {
     name: 'Raju Kumar',
     title: 'Grievance Officer',
     email: 'raju@medicsyspharmacy.in',
-    address: 'Satanpur, Samastipur, Bihar 848132',
+    address: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
     availability: '24 x 7 Support Desk',
   },
 };
@@ -52,8 +84,8 @@ export const navigationLinks = [
       { label: 'Manage Stress', href: '/#health-tips', tipId: 'stress' },
     ],
   },
-  { id: 'about', label: 'About Us', href: '/#why-choose-us' },
-  { id: 'contact', label: 'Contact', href: '/#support-banner' },
+  { id: 'about', label: 'About Us', href: '/about' },
+  { id: 'contact', label: 'Contact', href: '/contact' },
 ];
 
 export const heroHighlights = [
@@ -259,7 +291,8 @@ export const footerColumns = [
   {
     title: 'Company & Help',
     links: [
-      { label: 'About Us', href: '/#why-choose-us' },
+      { label: 'About Medicsys Pharmacy', href: '/about' },
+      { label: 'Contact & Store Directions', href: '/contact' },
       { label: 'Our Services', href: '/#services' },
       { label: 'Health Tips', href: '/#health-tips' },
       { label: 'FAQs', href: '/#faq' },

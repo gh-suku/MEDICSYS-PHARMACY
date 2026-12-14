@@ -18,6 +18,8 @@ const STATIC_PRIORITY = {
   '/baby-care-products': '0.8',
   '/personal-care': '0.7',
   '/health-devices': '0.7',
+  '/about': '0.8',
+  '/contact': '0.8',
   '/privacy-policy': '0.5',
   '/terms-and-conditions': '0.5',
   '/cookie-policy': '0.5',

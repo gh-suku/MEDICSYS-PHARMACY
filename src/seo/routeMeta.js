@@ -19,6 +19,8 @@ export const STATIC_PUBLIC_ROUTES = [
   '/baby-care-products',
   '/personal-care',
   '/health-devices',
+  '/about',
+  '/contact',
   '/privacy-policy',
   '/terms-and-conditions',
   '/cookie-policy',
@@ -216,6 +218,18 @@ const STATIC_ROUTE_META = {
       'Medicsys Pharmacy delivery rules: free Store Pickup at Satanpur or Home Delivery within 5 km of Satanpur at Rs 20/km, everyday 8 AM to 10 PM.',
     ogType: 'website',
   },
+  '/about': {
+    title: 'About Medicsys Pharmacy | Satanpur, Samastipur',
+    description:
+      'Learn about Medicsys Pharmacy in Satanpur, Samastipur: verified medicines, pharmacist care, doctor clinics & diagnostic lab services 8 AM to 10 PM.',
+    ogType: 'website',
+  },
+  '/contact': {
+    title: 'Contact & Directions — Medicsys Pharmacy Satanpur',
+    description:
+      'Call +91 7254063005, WhatsApp, or visit Medicsys Pharmacy at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Open everyday 8 AM to 10 PM.',
+    ogType: 'website',
+  },
   '/login': {
     title: 'Sign In — Medicsys Pharmacy',
     description: 'Sign in to your Medicsys Pharmacy customer account.',
@@ -266,21 +280,22 @@ function buildBasePharmacyJsonLd(origin = CANONICAL_ORIGIN) {
     url: `${origin}/`,
     logo: `${origin}/images/medicsys-logo.svg`,
     image: `${origin}/images/medicsys-logo.svg`,
-    telephone: '+91-7254063005',
+    telephone: companyInfo.phone,
     email: companyInfo.supportEmail,
+    hasMap: companyInfo.googleMapsUrl,
     priceRange: '₹',
     address: {
       '@type': 'PostalAddress',
-      streetAddress: 'Satanpur - Salempur Rd, Ward 01',
-      addressLocality: 'Satanpur, Samastipur',
-      addressRegion: 'Bihar',
-      postalCode: '848132',
+      streetAddress: companyInfo.streetAddress,
+      addressLocality: companyInfo.locality,
+      addressRegion: companyInfo.region,
+      postalCode: companyInfo.postalCode,
       addressCountry: 'IN',
     },
     geo: {
       '@type': 'GeoCoordinates',
-      latitude: 25.75212200900229,
-      longitude: 85.7757575746452,
+      latitude: companyInfo.coordinates.latitude,
+      longitude: companyInfo.coordinates.longitude,
     },
     openingHoursSpecification: [
       {
@@ -546,7 +561,14 @@ export function getRouteMeta({
               publisher: { '@id': `${canonicalOrigin}/#pharmacy` },
             },
             {
-              '@type': guide ? 'MedicalWebPage' : 'WebPage',
+              '@type':
+                normPath === '/about'
+                  ? 'AboutPage'
+                  : normPath === '/contact'
+                    ? 'ContactPage'
+                    : guide
+                      ? 'MedicalWebPage'
+                      : 'WebPage',
               '@id': `${canonical}#webpage`,
               url: canonical,
               name: staticEntry.title,

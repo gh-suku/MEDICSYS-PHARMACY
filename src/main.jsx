@@ -36,6 +36,14 @@ async function loadPreloadedPagesForPath(pathname) {
     const mod = await import('./pages/ServiceGuidePage');
     return { ServiceGuidePage: mod.ServiceGuidePage };
   }
+  if (clean === '/about') {
+    const mod = await import('./pages/AboutPage');
+    return { AboutPage: mod.AboutPage };
+  }
+  if (clean === '/contact') {
+    const mod = await import('./pages/ContactPage');
+    return { ContactPage: mod.ContactPage };
+  }
   if (
     clean === '/privacy-policy' ||
     clean === '/terms-and-conditions' ||

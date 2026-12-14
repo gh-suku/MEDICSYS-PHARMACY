@@ -12,6 +12,8 @@ import { ScanQrPage } from './pages/ScanQrPage';
 import { LoginPage, SignupPage } from './pages/AuthPages';
 import { AccountSettingsPage } from './pages/AccountSettingsPage';
 import { PolicyPage } from './pages/PolicyPage';
+import { AboutPage } from './pages/AboutPage';
+import { ContactPage } from './pages/ContactPage';
 import { getRouteMeta, normalizePathname } from './seo/routeMeta';
 
 const SSR_PAGES = {
@@ -27,6 +29,8 @@ const SSR_PAGES = {
   SignupPage,
   AccountSettingsPage,
   PolicyPage,
+  AboutPage,
+  ContactPage,
 };
 
 /**

@@ -39,6 +39,8 @@ const PrescriptionMedicinesPage = lazyNamed(() => import('./pages/PrescriptionMe
 const ServiceGuidePage = lazyNamed(() => import('./pages/ServiceGuidePage'), 'ServiceGuidePage');
 const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
 const PolicyPage = lazyNamed(() => import('./pages/PolicyPage'), 'PolicyPage');
+const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage');
+const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
@@ -327,6 +329,8 @@ function AppShell() {
   const ActiveSignupPage = ssrPages?.SignupPage || SignupPage;
   const ActiveAccountSettingsPage = ssrPages?.AccountSettingsPage || AccountSettingsPage;
   const ActivePolicyPage = ssrPages?.PolicyPage || PolicyPage;
+  const ActiveAboutPage = ssrPages?.AboutPage || AboutPage;
+  const ActiveContactPage = ssrPages?.ContactPage || ContactPage;
 
   const renderPage = () => {
     if (pathname === '/') {
@@ -468,6 +472,14 @@ function AppShell() {
           onOpenCookiePrefs={() => setCookieModalOpen(true)}
         />
       );
+    }
+
+    if (pathname === '/about') {
+      return <ActiveAboutPage />;
+    }
+
+    if (pathname === '/contact') {
+      return <ActiveContactPage />;
     }
 
     if (POLICY_PAGES[pathname]) {

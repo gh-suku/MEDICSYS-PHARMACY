@@ -122,6 +122,8 @@ export function Header({
                     pathname === '/baby-care-products' ||
                     pathname === '/personal-care' ||
                     pathname === '/health-devices')) ||
+                (item.id === 'about' && pathname === '/about') ||
+                (item.id === 'contact' && pathname === '/contact') ||
                 (pathname === '/' && activeNav === item.id);
               const isActive = isRouteActive;
 
