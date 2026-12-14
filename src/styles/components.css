@@ -112,7 +112,7 @@
 }
 
 .btn--accent {
-  background-color: var(--color-accent-contrast);
+  background-color: var(--color-accent);
   color: var(--color-white);
   box-shadow: var(--shadow-accent);
 }
@@ -126,7 +126,7 @@
 }
 
 .btn--primary {
-  background-color: var(--color-primary-contrast);
+  background-color: var(--color-primary);
   color: var(--color-white);
   box-shadow: var(--shadow-primary);
 }
@@ -137,8 +137,8 @@
 
 .btn--secondary {
   background-color: var(--color-surface);
-  color: var(--color-primary-contrast);
-  border-color: var(--color-primary-contrast);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
   box-shadow: var(--shadow-sm);
 }
 
@@ -464,7 +464,7 @@
   height: 19px;
   padding-inline: 5px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-accent-contrast);
+  background-color: var(--color-accent);
   color: var(--color-white);
   font-size: 0.72rem;
   font-weight: var(--font-weight-heading);
@@ -3360,9 +3360,9 @@
 
 .policy-pill-link:hover,
 .policy-pill-link--active {
-  background-color: var(--color-primary-contrast);
+  background-color: var(--color-primary);
   color: var(--color-white);
-  border-color: var(--color-primary-contrast);
+  border-color: var(--color-primary);
 }
 
 .policy-grid {
@@ -4052,7 +4052,7 @@
   z-index: 2;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-primary-contrast);
+  background-color: var(--color-primary);
   color: var(--color-white);
   font-size: 0.7rem;
   font-weight: var(--font-weight-heading);

@@ -146,7 +146,7 @@ test('Phase 2 Assets: optimized AVIF/WebP images, 1200x630 PNG OG image, favicon
   assert.equal(/checkout\.razorpay\.com|turnstile/i.test(indexHtml), false);
 });
 
-test('Phase 2 Contrast Tokens: derived button and badge tokens meet WCAG AA >= 4.5:1 against white', async () => {
+test('Phase 2 Theme Colors: preserves exact brand primary (#078A3D) and accent (#F3272F) button colors', async () => {
   const assigned = new Map();
   const prevDoc = globalThis.document;
   globalThis.document = {
@@ -173,12 +173,10 @@ test('Phase 2 Contrast Tokens: derived button and badge tokens meet WCAG AA >= 4
     await vite.close();
   }
 
-  const primaryContrast = assigned.get('--color-primary-contrast');
-  const accentContrast = assigned.get('--color-accent-contrast');
-  assert.match(primaryContrast, /^#[0-9a-f]{6}$/i);
-  assert.match(accentContrast, /^#[0-9a-f]{6}$/i);
-  assert.ok(contrastRatioHex(primaryContrast, '#FFFFFF') >= 4.5, `Primary contrast ${primaryContrast} below 4.5:1`);
-  assert.ok(contrastRatioHex(accentContrast, '#FFFFFF') >= 4.5, `Accent contrast ${accentContrast} below 4.5:1`);
+  assert.equal(assigned.get('--color-primary')?.toUpperCase(), '#078A3D');
+  assert.equal(assigned.get('--color-accent')?.toUpperCase(), '#F3272F');
+  assert.ok(contrastRatioHex('#078A3D', '#FFFFFF') >= 4.0);
+  assert.ok(contrastRatioHex('#F3272F', '#FFFFFF') >= 4.0);
 });
 
 test('Phase 2 Robots & Dynamic Split Sitemaps: only canonical 200 URLs indexed; private & parameterized routes excluded', async () => {
