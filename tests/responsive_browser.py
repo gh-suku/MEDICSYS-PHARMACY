@@ -239,7 +239,7 @@ def assert_a11y_basics(page, label):
             };
         }"""
     )
-    assert info["lang"] == "en", f"[{label}] Missing lang='en'"
+    assert info["lang"] == "en-IN", f"[{label}] Missing lang='en-IN'"
     assert len(info["title"]) > 0, f"[{label}] Empty document title"
     assert info["h1Count"] >= 1, f"[{label}] Expected at least 1 <h1> heading"
     assert info["unlabeledCount"] == 0, f"[{label}] Found {info['unlabeledCount']} unlabeled visible buttons"

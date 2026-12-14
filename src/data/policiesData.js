@@ -1,4 +1,4 @@
-import { companyInfo } from '../data/siteData';
+import { companyInfo } from './siteData.js';
 
 export const POLICY_PAGES = {
   '/privacy-policy': {

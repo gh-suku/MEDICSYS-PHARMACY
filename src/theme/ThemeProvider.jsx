@@ -5,8 +5,11 @@
  * all CSS custom properties onto :root, deriving tonal shades, gradients,
  * shadows, and interactive alpha tokens directly from the base theme palette.
  */
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { theme as defaultTheme } from './theme';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 function hexToRgb(hex) {
   if (!hex || typeof hex !== 'string') return { r: 7, g: 138, b: 61 };
@@ -193,7 +196,7 @@ export function applyThemeTokens(activeTheme = defaultTheme) {
 applyThemeTokens(defaultTheme);
 
 export function ThemeProvider({ theme = defaultTheme, children }) {
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     applyThemeTokens(theme);
   }, [theme]);
 

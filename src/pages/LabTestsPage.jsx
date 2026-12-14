@@ -12,6 +12,7 @@ import {
   Store,
   Wallet,
 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { QrPassCard } from '../components/QrPassCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -30,14 +31,21 @@ const DISTANCE_PRESETS = [1, 2, 3, 4, 5];
  * Lists Admin-added diagnostic lab tests, daily available slots (with single-booking lock),
  * Walk-in vs Satanpur Home Sample Collection, Razorpay payment + invoice email, and QR Pass.
  */
-export function LabTestsPage({ currentUser }) {
-  const [loading, setLoading] = useState(true);
-  const [labTests, setLabTests] = useState([]);
-  const [slots, setSlots] = useState([]);
+export function LabTestsPage({
+  currentUser,
+  initialLabTests = null,
+  initialSlots = null,
+}) {
+  const hasInitial = Array.isArray(initialLabTests);
+  const [loading, setLoading] = useState(() => !hasInitial);
+  const [labTests, setLabTests] = useState(() => (hasInitial ? initialLabTests : []));
+  const [slots, setSlots] = useState(() => (Array.isArray(initialSlots) ? initialSlots : []));
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
 
-  const [selectedTestId, setSelectedTestId] = useState('');
+  const [selectedTestId, setSelectedTestId] = useState(() =>
+    hasInitial && initialLabTests[0] ? initialLabTests[0].id : ''
+  );
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState('');
 
@@ -66,8 +74,8 @@ export function LabTestsPage({ currentUser }) {
     }
   }, [currentUser]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetchLabTestsCatalog();
       const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
@@ -84,15 +92,15 @@ export function LabTestsPage({ currentUser }) {
         );
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to load available lab tests.');
+      if (!silent) setErrorMsg(err.message || 'Unable to load available lab tests.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadData({ silent: hasInitial });
+  }, [loadData, hasInitial]);
 
   const categories = useMemo(() => {
     const set = new Set(['All']);
@@ -311,6 +319,7 @@ export function LabTestsPage({ currentUser }) {
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
+        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Diagnostic Lab Tests' }]} />
         <div className="section-header">
           <span className="eyebrow-badge">
             <FlaskConical size={15} aria-hidden="true" />
@@ -769,6 +778,38 @@ export function LabTestsPage({ currentUser }) {
             </aside>
           </div>
         )}
+
+        <div className="card service-seo-overview">
+          <h2 className="auth-card__title">Diagnostic Lab Tests &amp; Home Sample Collection</h2>
+          <p className="benefit-card__desc">
+            Schedule blood tests and routine health checkups at Medicsys Pharmacy in Satanpur,
+            Samastipur. Choose free walk-in lab collection or home sample pickup strictly within
+            5 km of Satanpur at ₹20/km, open everyday 8:00 AM to 10:00 PM.
+          </p>
+          <div className="service-seo-overview__grid">
+            <div>
+              <h3 className="benefit-card__title">Satanpur Home Sample Pickup</h3>
+              <p className="benefit-card__desc">
+                Trained sample collection across Satanpur (up to 5 km radius, ₹20/km) or zero
+                collection charge when you visit our Satanpur - Salempur Rd counter.
+              </p>
+            </div>
+            <div>
+              <h3 className="benefit-card__title">Dedicated Daily Time Slots</h3>
+              <p className="benefit-card__desc">
+                Morning fasting and regular daily test slots lock automatically after booking to
+                avoid overlapping home visits or waiting room delays.
+              </p>
+            </div>
+            <div>
+              <h3 className="benefit-card__title">Transparent Billing &amp; QR Check-In</h3>
+              <p className="benefit-card__desc">
+                Server-verified test fees, instant booking confirmation, PDF email receipts, and
+                a verifiable QR pass scanned by staff during sample collection.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

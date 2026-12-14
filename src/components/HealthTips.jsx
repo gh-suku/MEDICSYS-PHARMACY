@@ -39,6 +39,7 @@ export function HealthTips({ onSelectTip }) {
                     </div>
                     <h3 className="tip-row-card__title">{tip.title}</h3>
                     <p className="tip-row-card__desc">{tip.description}</p>
+                    <p className="tip-row-card__note">{tip.fullNote}</p>
                   </div>
                 </div>
 
@@ -54,8 +55,12 @@ export function HealthTips({ onSelectTip }) {
             <div className="tips-visual-card">
               <img
                 src={assets.healthTips.wellnessBanner}
+                width={360}
+                height={320}
                 alt="Heart health pulse, stethoscope, and fresh wellness leaf artwork"
                 className="tips-visual-card__img"
+                loading="lazy"
+                decoding="async"
               />
               <div className="tips-visual-card__caption">
                 <Sparkles size={15} className="text-primary-brand" aria-hidden="true" />

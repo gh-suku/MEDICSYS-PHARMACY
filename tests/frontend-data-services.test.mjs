@@ -339,12 +339,20 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
 // Worker/SPA Config & Admin CLI Guard Tests
 // ============================================================================
 
-test('Config & CLI: wrangler.jsonc routes worker first for /api/* and /admin*, and create-admin CLI validates flags', () => {
+test('Config & CLI: wrangler.jsonc routes worker first for public/API/admin paths, and create-admin CLI validates flags', () => {
   const wranglerRaw = readFileSync(join(PROJECT_ROOT, 'wrangler.jsonc'), 'utf8');
   const wranglerCfg = JSON.parse(wranglerRaw);
   assert.equal(wranglerCfg.main, './worker/index.js');
-  assert.equal(wranglerCfg.assets.not_found_handling, 'single-page-application');
-  assert.deepEqual(wranglerCfg.assets.run_worker_first, ['/api/*', '/admin', '/admin/*']);
+  assert.equal(wranglerCfg.assets.not_found_handling, 'none');
+  assert.equal(wranglerCfg.assets.html_handling, 'none');
+  assert.deepEqual(wranglerCfg.assets.run_worker_first, [
+    '/*',
+    '!/assets/*',
+    '!/images/*',
+    '!/@*',
+    '!/src/*',
+    '!/node_modules/*',
+  ]);
 
   const cliPath = join(PROJECT_ROOT, 'scripts/create-admin.mjs');
   const helpOut = execFileSync(process.execPath, [cliPath, '--help'], {

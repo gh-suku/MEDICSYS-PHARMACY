@@ -143,24 +143,31 @@ export function FeaturedProducts({
                   productCountByCategory.get(category.slug) ??
                   0;
 
+                const catSlug = category.slug || category.id;
                 return (
-                  <article
+                  <AppLink
                     key={category.id || category.slug}
+                    to={`/category/${encodeURIComponent(catSlug)}`}
                     className="card product-card"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectCategory(category.slug || category.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                    onClick={(e) => {
+                      if (onSelectCategory) {
                         e.preventDefault();
-                        onSelectCategory(category.slug || category.id);
+                        onSelectCategory(catSlug);
                       }
                     }}
                   >
                     <div className="product-card__visual">
                       <span className="product-card__badge">{category.badge}</span>
                       <span className="product-card__ring" aria-hidden="true" />
-                      <img src={imageSrc} alt={title} className="product-card__img" />
+                      <img
+                        src={imageSrc}
+                        width={88}
+                        height={88}
+                        alt={title}
+                        className="product-card__img"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
 
                     <div className="product-card__body">
@@ -177,7 +184,7 @@ export function FeaturedProducts({
                         <ArrowRight size={15} aria-hidden="true" />
                       </span>
                     </div>
-                  </article>
+                  </AppLink>
                 );
               })}
             </div>

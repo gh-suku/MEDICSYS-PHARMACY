@@ -110,6 +110,7 @@ export function SearchModal({
         <input
           type="search"
           className="form-input"
+          aria-label="Search medicines, categories, services, or health tips"
           placeholder="Search medicines, categories, services, or health tips..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -443,11 +444,24 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
             setSubmitted(true);
           }}
         >
-          <input type="text" className="form-input" placeholder="Your full name" required />
-          <input type="email" className="form-input" placeholder="Your email address" required />
+          <input
+            type="text"
+            className="form-input"
+            aria-label="Your full name"
+            placeholder="Your full name"
+            required
+          />
+          <input
+            type="email"
+            className="form-input"
+            aria-label="Your email address"
+            placeholder="Your email address"
+            required
+          />
           <textarea
             rows="3"
             className="form-input"
+            aria-label="Your message for Medicsys Pharmacy support"
             placeholder="How can our pharmacy support team help you?"
             required
           />

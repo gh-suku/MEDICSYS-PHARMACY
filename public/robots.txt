@@ -1,7 +1,17 @@
 User-agent: *
 Allow: /
-Disallow: /account
 Disallow: /admin
 Disallow: /api/
+Disallow: /scan-qr
+Disallow: /checkout
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /profile
+Disallow: /error
+Disallow: /__pages/
+Disallow: /*?*cart=
+Disallow: /*?*token=
+Disallow: /*?*qty=
 
 Sitemap: https://medicsyspharmacy.in/sitemap.xml

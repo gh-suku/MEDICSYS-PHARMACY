@@ -77,11 +77,27 @@ export function Hero() {
                 </svg>
               </div>
 
-              <img
-                src={assets.heroDoctor}
-                alt="Smiling female doctor with white coat and stethoscope representing Medicsys Pharmacy care"
-                className="hero-visual__img hero-visual__img--doctor"
-              />
+              <picture>
+                <source
+                  srcSet="/images/doctor-560.avif 560w, /images/doctor.avif 1124w"
+                  sizes="(max-width: 960px) 82vw, 480px"
+                  type="image/avif"
+                />
+                <source
+                  srcSet="/images/doctor-560.webp 560w, /images/doctor.webp 1124w"
+                  sizes="(max-width: 960px) 82vw, 480px"
+                  type="image/webp"
+                />
+                <img
+                  src={assets.heroDoctor}
+                  width={1124}
+                  height={1399}
+                  alt="Smiling female doctor with white coat and stethoscope representing Medicsys Pharmacy care"
+                  className="hero-visual__img hero-visual__img--doctor"
+                  fetchPriority="high"
+                  decoding="sync"
+                />
+              </picture>
 
               <div className="hero-float-card">
                 <span className="hero-float-card__dot" aria-hidden="true" />

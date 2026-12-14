@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  ChevronRight,
   Home,
   Minus,
   Plus,
@@ -13,6 +12,7 @@ import {
   Store,
   Truck,
 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -99,6 +99,13 @@ export function ProductDetailPage({
     return (
       <section className="section page-hero-surface">
         <div className="container">
+          <Breadcrumbs
+            items={[
+              { label: 'Home', to: '/' },
+              { label: 'Products', to: '/products' },
+              { label: 'Product Unavailable' },
+            ]}
+          />
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">Product Unavailable</span>
             <h1 className="page-title">
@@ -150,33 +157,35 @@ export function ProductDetailPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <nav className="catalog-breadcrumb" aria-label="Breadcrumb">
-          <AppLink to="/" className="catalog-breadcrumb__link">
-            Home
-          </AppLink>
-          <ChevronRight size={14} aria-hidden="true" />
-          <AppLink
-            to={
-              category
-                ? `/category/${encodeURIComponent(category.slug)}`
-                : '/products'
-            }
-            className="catalog-breadcrumb__link"
-          >
-            {product.categoryName || category?.name || 'Products'}
-          </AppLink>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span className="catalog-breadcrumb__current">{product.name}</span>
-        </nav>
+        <Breadcrumbs
+          items={[
+            { label: 'Home', to: '/' },
+            ...(product.categorySlug
+              ? [
+                  {
+                    label: product.categoryName || category?.name || 'Products',
+                    to: `/category/${encodeURIComponent(product.categorySlug)}`,
+                  },
+                ]
+              : [{ label: 'Products', to: '/products' }]),
+            { label: product.name },
+          ]}
+        />
 
         <div className="card product-detail-grid">
           <div className="product-detail-media">
-            {discountPct > 0 && (
+            {!product.requiresPrescription && discountPct > 0 && (
               <span className="sku-card__discount product-detail-badge">
                 {discountPct}% OFF
               </span>
             )}
-            <img src={imageSrc} alt={product.name} className="product-detail-media__img" />
+            <img
+              src={imageSrc}
+              width={280}
+              height={280}
+              alt={product.name}
+              className="product-detail-media__img"
+            />
           </div>
 
           <div className="product-detail-info">
@@ -207,13 +216,19 @@ export function ProductDetailPage({
                 {hasDiscount && (
                   <>
                     <span className="product-detail-mrp">MRP ₹{mrp.toFixed(2)}</span>
-                    <span className="card-pill-tag">
-                      Save ₹{savings.toFixed(0)} ({discountPct}% OFF)
-                    </span>
+                    {!product.requiresPrescription && (
+                      <span className="card-pill-tag">
+                        Save ₹{savings.toFixed(0)} ({discountPct}% OFF)
+                      </span>
+                    )}
                   </>
                 )}
               </div>
-              <span className="benefit-card__desc">Inclusive of all taxes</span>
+              <span className="benefit-card__desc">
+                {product.requiresPrescription
+                  ? 'Inclusive of all taxes • Dispensed only against a valid doctor prescription reviewed by our pharmacist.'
+                  : 'Inclusive of all taxes'}
+              </span>
             </div>
 
             <div className="product-detail-actions">

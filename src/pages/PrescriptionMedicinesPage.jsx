@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { submitPrescriptionRequest } from '../services/servicesApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
 
@@ -225,6 +226,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
+        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Prescription Medicines' }]} />
         <div className="section-header">
           <AppLink to="/#services" className="btn btn--secondary btn--sm" style={{ width: 'fit-content' }}>
             <ArrowLeft size={15} aria-hidden="true" />

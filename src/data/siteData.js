@@ -249,9 +249,11 @@ export const footerColumns = [
       { label: 'OTC Health Guidelines', href: '/otc-health-products' },
       { label: 'Wellness & Nutrition', href: '/wellness-nutrition' },
       { label: 'Baby Care Guidelines', href: '/baby-care-products' },
-      { label: 'Login', href: '/login' },
-      { label: 'Sign Up', href: '/signup' },
-      { label: 'Profile & Account Settings', href: '/account' },
+      { label: 'Personal Care & Skin Hygiene', href: '/personal-care' },
+      { label: 'Home Health Devices', href: '/health-devices' },
+      { label: 'Login', href: '/login', rel: 'nofollow' },
+      { label: 'Sign Up', href: '/signup', rel: 'nofollow' },
+      { label: 'Profile & Account Settings', href: '/account', rel: 'nofollow' },
     ],
   },
   {
@@ -261,7 +263,7 @@ export const footerColumns = [
       { label: 'Our Services', href: '/#services' },
       { label: 'Health Tips', href: '/#health-tips' },
       { label: 'FAQs', href: '/#faq' },
-      { label: 'System Error Page', href: '/error' },
+      { label: 'System Error Page', href: '/error', rel: 'nofollow' },
     ],
   },
   {
