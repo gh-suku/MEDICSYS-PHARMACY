@@ -47,6 +47,7 @@ const EditorialPolicyPage = lazyNamed(
   () => import('./pages/EditorialPolicyPage'),
   'EditorialPolicyPage'
 );
+const DeliveryGuidePage = lazyNamed(() => import('./pages/DeliveryGuidePage'), 'DeliveryGuidePage');
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
@@ -370,6 +371,7 @@ function AppShell() {
   const ActiveContactPage = ssrPages?.ContactPage || ContactPage;
   const ActiveHealthTipPage = ssrPages?.HealthTipPage || HealthTipPage;
   const ActiveEditorialPolicyPage = ssrPages?.EditorialPolicyPage || EditorialPolicyPage;
+  const ActiveDeliveryGuidePage = ssrPages?.DeliveryGuidePage || DeliveryGuidePage;
 
   const renderPage = () => {
     if (pathname === '/') {
@@ -521,6 +523,10 @@ function AppShell() {
 
     if (pathname === '/contact') {
       return <ActiveContactPage />;
+    }
+
+    if (pathname === '/satanpur-delivery') {
+      return <ActiveDeliveryGuidePage />;
     }
 
     if (pathname === '/editorial-policy') {

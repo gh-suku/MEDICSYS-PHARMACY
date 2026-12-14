@@ -29,6 +29,7 @@ export const STATIC_PUBLIC_ROUTES = [
   '/doctor-consultancy',
   '/lab-tests',
   '/prescription-medicines',
+  '/satanpur-delivery',
   '/otc-health-products',
   '/wellness-nutrition',
   '/baby-care-products',
@@ -174,6 +175,12 @@ const STATIC_ROUTE_META = {
     title: 'Upload Prescription (Rx) Online | Medicsys Pharmacy',
     description:
       'Upload your doctor prescription photo for licensed pharmacist review at Medicsys Pharmacy, Satanpur. Free store pickup or 5 km home delivery.',
+    ogType: 'website',
+  },
+  '/satanpur-delivery': {
+    title: 'Satanpur Delivery & Ordering Summary | Medicsys Pharmacy',
+    description:
+      'Medicine home delivery within 5 km of Satanpur at Rs 20/km, free counter pickup everyday 8 AM–10 PM, and step-by-step ordering guide.',
     ogType: 'website',
   },
   '/otc-health-products': {
@@ -597,6 +604,17 @@ export function getRouteMeta({
             isMedicalArticle: false,
           }),
           serviceNodes[1]
+        );
+      } else if (normPath === '/satanpur-delivery') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          serviceNodes[0]
         );
       } else if (healthTip) {
         nodes.push(

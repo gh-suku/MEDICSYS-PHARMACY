@@ -71,6 +71,7 @@ export const navigationLinks = [
       { label: 'Upload Prescription (Rx)', href: '/prescription-medicines', routeTo: '/prescription-medicines' },
       { label: 'Doctor Consultancy', href: '/doctor-consultancy', routeTo: '/doctor-consultancy' },
       { label: 'Lab Tests', href: '/lab-tests', routeTo: '/lab-tests' },
+      { label: 'Satanpur Delivery & Ordering', href: '/satanpur-delivery', routeTo: '/satanpur-delivery' },
       { label: 'OTC Health Guidelines', href: '/otc-health-products', routeTo: '/otc-health-products' },
       { label: 'Wellness & Nutrition', href: '/wellness-nutrition', routeTo: '/wellness-nutrition' },
       { label: 'Baby Care Guidelines', href: '/baby-care-products', routeTo: '/baby-care-products' },
@@ -644,6 +645,7 @@ export const footerColumns = [
     links: [
       { label: 'About Medicsys Pharmacy', href: '/about' },
       { label: 'Contact & Store Directions', href: '/contact' },
+      { label: 'Satanpur Delivery & Ordering', href: '/satanpur-delivery' },
       { label: 'Editorial & Medical Policy', href: '/editorial-policy' },
       { label: 'Our Services', href: '/#services' },
       { label: 'Health Tips & Guides', href: '/health-tips' },

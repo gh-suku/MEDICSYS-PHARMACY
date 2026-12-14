@@ -13,6 +13,7 @@ const STATIC_PRIORITY = {
   '/doctor-consultancy': '0.9',
   '/lab-tests': '0.9',
   '/prescription-medicines': '0.9',
+  '/satanpur-delivery': '0.9',
   '/otc-health-products': '0.8',
   '/wellness-nutrition': '0.8',
   '/baby-care-products': '0.8',

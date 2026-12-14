@@ -3,6 +3,8 @@
  * Used both at build time (`scripts/prerender.mjs`) and at Cloudflare Worker runtime (`worker/index.js`).
  */
 
+import { buildThemeCssStyleText } from '../../src/theme/themeCssVars.js';
+
 export function escapeHtmlAttr(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -61,6 +63,7 @@ export function routeToPrerenderAssetPath(pathname) {
 export function renderHeadTagsHtml(meta) {
   if (!meta) return '';
   const tags = [
+    `<style id="medicsys-theme-tokens">${buildThemeCssStyleText()}</style>`,
     `<title>${escapeHtmlText(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtmlAttr(meta.description)}" />`,
     `<meta name="robots" content="${escapeHtmlAttr(meta.robots || 'index, follow')}" />`,
@@ -93,7 +96,7 @@ export function renderHeadTagsHtml(meta) {
 
   if (meta.preloadHero) {
     tags.push(
-      '<link rel="preload" as="image" href="/images/doctor-560.avif" imagesrcset="/images/doctor-560.avif 560w, /images/doctor.avif 1124w" imagesizes="(max-width: 960px) 82vw, 480px" fetchpriority="high" />'
+      '<link rel="preload" as="image" href="/images/doctor-560.avif" imagesrcset="/images/doctor-560.avif 560w, /images/doctor.avif 1124w" imagesizes="(max-width: 640px) 130px, 480px" fetchpriority="high" />'
     );
   }
 
@@ -133,6 +136,7 @@ export function injectPrerenderedDocument(templateHtml, { meta, appHtml, initial
 
 function stripManagedHeadTags(html) {
   return String(html || '')
+    .replace(/<style\b[^>]*id=["']medicsys-theme-tokens["'][^>]*>[\s\S]*?<\/style>\s*/gi, '')
     .replace(/<title\b[^>]*>[\s\S]*?<\/title>\s*/gi, '')
     .replace(/<meta\b[^>]*name=["'](?:description|robots|twitter:[^"']+)["'][^>]*\/?>\s*/gi, '')
     .replace(/<meta\b[^>]*property=["']og:[^"']+["'][^>]*\/?>\s*/gi, '')
@@ -279,6 +283,7 @@ export async function rewriteHtmlResponse(
   if (typeof HTMLRewriter === 'function') {
     const headTags = renderHeadTagsHtml(meta);
     let rewriter = new HTMLRewriter()
+      .on('style#medicsys-theme-tokens', { element: (el) => el.remove() })
       .on('title', { element: (el) => el.remove() })
       .on('meta[name="description"]', { element: (el) => el.remove() })
       .on('meta[name="robots"]', { element: (el) => el.remove() })

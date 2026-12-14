@@ -11,6 +11,7 @@ Last updated: 2026-12-14
 ## Core Pharmacy & Clinical Services
 - [Medicines & Categories](https://medicsyspharmacy.in/products): Browse active pharmacy medicines and health categories.
 - [Upload Prescription (Rx)](https://medicsyspharmacy.in/prescription-medicines): Submit doctor prescriptions for pharmacist review.
+- [Satanpur Delivery & Ordering Guide](https://medicsyspharmacy.in/satanpur-delivery): 5 km distance slabs, INR 20/km delivery fee, free pickup (INR 0), and ordering steps.
 - [Doctor Consultancy](https://medicsyspharmacy.in/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.
 - [Diagnostic Lab Tests](https://medicsyspharmacy.in/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= 5 km, INR 20/km).
 

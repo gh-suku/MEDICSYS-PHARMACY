@@ -1,15 +1,14 @@
 import React from 'react';
-import { ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope } from 'lucide-react';
+import { ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope, Truck } from 'lucide-react';
 import { assets } from '../assets/images';
 import { pharmacyServices } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
-import { AeoKeyFacts } from './AeoKeyFacts';
 import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 3 — Pharmacy Services, Doctor Consultancy & Lab Tests
  * Features responsive quick booking entry points (with role-gated Delivery QR Desk),
- * interactive Prescription upload entry, and dedicated service guideline pages.
+ * link to dedicated Satanpur Delivery & Ordering Summary, and service guideline pages.
  */
 export function Services({ canScanQr = false }) {
   return (
@@ -35,6 +34,10 @@ export function Services({ canScanQr = false }) {
             <AppLink to="/lab-tests" className="btn btn--accent btn--sm">
               <FlaskConical size={16} aria-hidden="true" />
               <span>Book Lab Tests</span>
+            </AppLink>
+            <AppLink to="/satanpur-delivery" className="btn btn--secondary btn--sm">
+              <Truck size={16} aria-hidden="true" />
+              <span>Delivery &amp; Ordering Guide</span>
             </AppLink>
             {canScanQr && (
               <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
@@ -87,38 +90,6 @@ export function Services({ canScanQr = false }) {
             </div>
           </div>
         </div>
-
-        <AeoKeyFacts
-          id="satanpur-delivery-summary"
-          eyebrow="Satanpur Delivery & Ordering Summary"
-          question="Does Medicsys Pharmacy deliver medicines in Satanpur, Samastipur?"
-          directAnswer="Yes. Medicsys Pharmacy offers home delivery of medicines and healthcare essentials strictly within Satanpur (up to 5 km from our Satanpur - Salempur Rd store) at ₹20 per km. Walk-in Store Pickup at our Ward 01 counter is always free (₹0) everyday between 8:00 AM and 10:00 PM."
-          facts={[
-            { label: 'Home Delivery Area', value: 'Satanpur village strictly within 5 km radius' },
-            { label: 'Delivery Fee', value: '₹20 per km (Store Counter Pickup is ₹0 Free)' },
-            { label: 'Counter Timings', value: 'Everyday 8:00 AM to 10:00 PM (Support 24 x 7)' },
-            { label: 'Payment Methods', value: 'Razorpay Online (UPI/Cards) & Offline Cash/UPI' },
-          ]}
-          stepsHeading="How to Order Medicines Online from Medicsys Pharmacy"
-          steps={[
-            {
-              title: 'Select Products or Upload Rx',
-              detail: 'Add OTC wellness items from Products or upload your doctor prescription photo.',
-            },
-            {
-              title: 'Choose Pickup or Delivery',
-              detail: 'Pick Free Store Pickup (₹0) or enter your Satanpur delivery address within 5 km.',
-            },
-            {
-              title: 'Pay Online or at Counter',
-              detail: 'Complete Razorpay UPI/card payment or pay cash/UPI upon pickup or delivery.',
-            },
-            {
-              title: 'Verify Handover with QR',
-              detail: 'Present your invoice verification QR code for fast batch-checked handover.',
-            },
-          ]}
-        />
       </div>
     </section>
   );

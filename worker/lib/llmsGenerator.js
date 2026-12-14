@@ -47,6 +47,7 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
     '## Core Pharmacy & Clinical Services',
     `- [Medicines & Categories](${base}/products): Browse active pharmacy medicines and health categories.`,
     `- [Upload Prescription (Rx)](${base}/prescription-medicines): Submit doctor prescriptions for pharmacist review.`,
+    `- [Satanpur Delivery & Ordering Guide](${base}/satanpur-delivery): 5 km distance slabs, INR 20/km delivery fee, free pickup (INR 0), and ordering steps.`,
     `- [Doctor Consultancy](${base}/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.`,
     `- [Diagnostic Lab Tests](${base}/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= ${DELIVERY_CONFIG.maxDistanceKm} km, INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     '',
@@ -350,6 +351,18 @@ export function buildPageMarkdown({
       '',
       `Canonical URL: ${base}/prescription-medicines`,
       `Upload a clear doctor prescription photo for licensed pharmacist verification at ${companyInfo.address}. Prescriptions are stored in private non-public storage accessible only to the account owner and verified pharmacy personnel. Pickup is INR 0; Satanpur delivery within ${DELIVERY_CONFIG.maxDistanceKm} km is INR ${DELIVERY_CONFIG.ratePerKmInr}/km.`,
+      '',
+    ].join('\n');
+  }
+
+  if (norm === '/satanpur-delivery') {
+    return [
+      `# Satanpur Delivery & Ordering Summary — ${companyInfo.brandName}`,
+      '',
+      `Canonical URL: ${base}/satanpur-delivery`,
+      `Last updated: ${EDITORIAL_LAST_UPDATED}`,
+      '',
+      `Home delivery is available strictly within ${DELIVERY_CONFIG.allowedVillage} (up to ${DELIVERY_CONFIG.maxDistanceKm} km from ${companyInfo.streetAddress}) at INR ${DELIVERY_CONFIG.ratePerKmInr}/km. Store counter pickup is always INR 0 everyday ${companyInfo.openingHours}.`,
       '',
     ].join('\n');
   }

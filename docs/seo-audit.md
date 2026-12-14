@@ -165,7 +165,7 @@ Updated after completing Phases 1–6 (`npm run build` + `npm run seo:audit` aga
 
 | Area / Metric | Phase 0 Before (Baseline) | Phase 6 After (Verified) |
 | :--- | :--- | :--- |
-| **Non-JS HTML Crawlability (`/`)** | Empty `<div id="root"></div>`, `0` H1, `0` links, no canonical/OG/JSON-LD | Full build-time prerendered React HTML (`24` static routes + dynamic categories/products + `404`), Worker `HTMLRewriter` fallback for newly added catalog slugs, `<noscript>` nav block |
+| **Non-JS HTML Crawlability (`/`)** | Empty `<div id="root"></div>`, `0` H1, `0` links, no canonical/OG/JSON-LD | Full build-time prerendered React HTML (`25` static routes incl. `/satanpur-delivery` & `/editorial-policy` + dynamic categories/products + `404`), Worker `HTMLRewriter` fallback for newly added catalog slugs, `<noscript>` nav block |
 | **Unknown URL Handling** | Soft 404 (`200 OK` returning `index.html`) | True **HTTP `404`** (and **`410 Gone`** for deactivated catalog entries) with helpful `/404` recovery links |
 | **Canonicalization & Security** | No http/www/trailing-slash/case redirects; no `noindex` on private routes; signed QR query URLs lacked referrer guard | `301` redirects (`http→https`, `www→apex`, strip trailing slashes, lowercase); `X-Robots-Tag: noindex` & `<meta name="robots" content="noindex, nofollow">` on `/admin*`, `/api/*`, `/scan-qr`, `/checkout`, `/login`, `/signup`, `/account`, `/profile`; `Referrer-Policy: no-referrer` on `/scan-qr` |
 | **Hero LCP Image Asset** | `/images/doctor.png` (**1,568,700 bytes** / 1.53 MB PNG, no `width`/`height` or `srcset`) | Mobile `srcset` selects `/images/doctor-560.avif` (**29,923 bytes** AVIF — **98.1% smaller**), `fetchPriority="high"`, explicit `width`/`height` & `aspect-ratio` |

@@ -97,6 +97,17 @@ test('Phase 5 Prerender & AEO Markup: FAQ "See more" toggle, question-led H2s, t
         `Home SSR HealthTips missing crawlable <a href="${tip.href}"> link`
       );
     }
+    assert.ok(
+      homeHtml.includes('href="/satanpur-delivery"'),
+      'Home SSR Services should link cleanly to dedicated /satanpur-delivery page'
+    );
+    assert.equal(
+      homeHtml.includes('id="satanpur-delivery-summary"'),
+      false,
+      'Home SSR should keep full Satanpur delivery table on dedicated /satanpur-delivery page'
+    );
+    assert.match(homeHtml, /class="tip-see-more-btn"/);
+    assert.match(homeHtml, /Read More/);
 
     const pagesSitemap = buildPagesSitemapXml();
     assert.ok(pagesSitemap.includes('<loc>https://medicsyspharmacy.in/health-tips</loc>'));
@@ -123,7 +134,7 @@ test('Phase 5 Prerender & AEO Markup: FAQ "See more" toggle, question-led H2s, t
     }
 
     for (const serviceRoute of [
-      '/',
+      '/satanpur-delivery',
       '/prescription-medicines',
       '/doctor-consultancy',
       '/lab-tests',
@@ -137,6 +148,7 @@ test('Phase 5 Prerender & AEO Markup: FAQ "See more" toggle, question-led H2s, t
 
     for (const srcRel of [
       'src/components/AeoKeyFacts.jsx',
+      'src/pages/DeliveryGuidePage.jsx',
       'src/pages/HealthTipPage.jsx',
       'src/components/FAQ.jsx',
       'src/components/HealthTips.jsx',
