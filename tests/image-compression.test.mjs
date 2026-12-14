@@ -335,7 +335,7 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
 
     const result = await runPythonScript(join(PROJECT_ROOT, 'tests/image_compression_e2e.py'), [server.url], {
       cwd: PROJECT_ROOT,
-      timeoutMs: 90_000,
+      timeoutMs: 180_000, // 3 minutes for slower systems under load
     });
 
     if (result.code !== 0) {

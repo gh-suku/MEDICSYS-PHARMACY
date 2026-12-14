@@ -19,6 +19,7 @@ import {
   createCheckoutIntegrityToken,
   createRazorpayOrder,
   fetchRazorpayOrder,
+  getRazorpayUnconfiguredMessage,
   resolveRazorpayConfig,
   verifyCheckoutIntegrityToken,
   verifyRazorpayPaymentSignature,
@@ -337,10 +338,7 @@ async function handleCreateRazorpayOrder(request, env) {
 
   const rzp = resolveRazorpayConfig(env);
   if (!rzp.configured) {
-    return errorResponse(
-      'Online Razorpay payments are not configured on the server yet. Please choose Offline Payment or try again later.',
-      503
-    );
+    return errorResponse(getRazorpayUnconfiguredMessage(rzp, 'Offline Payment'), 503);
   }
 
   const preparedResult = await validateAndPrepareOrderData(parsed.data, env);
@@ -425,10 +423,7 @@ async function handleCreateOrder(request, env) {
   if (paymentMethod === 'razorpay') {
     const rzp = resolveRazorpayConfig(env);
     if (!rzp.configured) {
-      return errorResponse(
-        'Online Razorpay payments are not configured on the server yet.',
-        503
-      );
+      return errorResponse(getRazorpayUnconfiguredMessage(rzp, 'Offline Payment'), 503);
     }
 
     const cleanOrderId = typeof razorpayOrderId === 'string' ? razorpayOrderId.trim() : '';
