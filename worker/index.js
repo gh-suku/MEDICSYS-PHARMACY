@@ -538,6 +538,7 @@ async function handlePublicHtmlRequest(request, env) {
         pathname,
         category: liveLookup.category || null,
         product: liveLookup.product || null,
+        products: liveLookup.products || [],
         statusCode: 200,
       });
       const edgeBodyHtml = renderEdgeFallbackBody({

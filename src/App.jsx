@@ -139,6 +139,12 @@ function AppShell() {
   const [catalogProducts, setCatalogProducts] = useState(() =>
     Array.isArray(initialCatalog?.products) ? initialCatalog.products : []
   );
+  const [catalogDoctors, setCatalogDoctors] = useState(() =>
+    Array.isArray(initialCatalog?.doctors) ? initialCatalog.doctors : []
+  );
+  const [catalogLabTests, setCatalogLabTests] = useState(() =>
+    Array.isArray(initialCatalog?.labTests) ? initialCatalog.labTests : []
+  );
   const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalog);
   const [catalogError, setCatalogError] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
@@ -169,10 +175,21 @@ function AppShell() {
       pathname,
       category: activeCategory,
       product: activeProduct,
+      categories: catalogCategories,
+      products: catalogProducts,
+      doctors: catalogDoctors,
+      labTests: catalogLabTests,
       statusCode,
     });
     syncClientDocumentHead(meta);
-  }, [pathname, catalogCategories, catalogProducts, statusCode]);
+  }, [
+    pathname,
+    catalogCategories,
+    catalogProducts,
+    catalogDoctors,
+    catalogLabTests,
+    statusCode,
+  ]);
 
   const loadCatalog = React.useCallback(({ silent = false } = {}) => {
     if (!silent) {
@@ -408,6 +425,7 @@ function AppShell() {
           currentUser={currentUser}
           initialDoctors={initialCatalog?.doctors}
           initialSlots={initialCatalog?.doctorSlots}
+          onDoctorsLoaded={setCatalogDoctors}
         />
       );
     }
@@ -418,6 +436,7 @@ function AppShell() {
           currentUser={currentUser}
           initialLabTests={initialCatalog?.labTests}
           initialSlots={initialCatalog?.labSlots}
+          onLabTestsLoaded={setCatalogLabTests}
         />
       );
     }

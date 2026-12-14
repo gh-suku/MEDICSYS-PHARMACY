@@ -1,7 +1,19 @@
-import { DELIVERY_CONFIG } from '../data/catalogDefaults.js';
 import { companyInfo } from '../data/siteData.js';
 import { POLICY_PAGES } from '../data/policiesData.js';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData.js';
+import {
+  buildBreadcrumbNode,
+  buildCollectionSchemaNodes,
+  buildDoctorClinicSchemaNodes,
+  buildFaqPageNode,
+  buildLabTestsSchemaNodes,
+  buildMedicalWebPageNode,
+  buildOrganizationNode,
+  buildPharmacyNode,
+  buildProductSchemaNode,
+  buildServiceNodes,
+  buildWebSiteNode,
+} from './structuredData.js';
 
 export const CANONICAL_ORIGIN = 'https://medicsyspharmacy.in';
 export const DEFAULT_OG_IMAGE_PATH = '/images/og-medicsys.png';
@@ -272,76 +284,23 @@ const STATIC_ROUTE_META = {
   },
 };
 
-function buildBasePharmacyJsonLd(origin = CANONICAL_ORIGIN) {
-  return {
-    '@type': 'Pharmacy',
-    '@id': `${origin}/#pharmacy`,
-    name: companyInfo.brandName,
-    url: `${origin}/`,
-    logo: `${origin}/images/medicsys-logo.svg`,
-    image: `${origin}/images/medicsys-logo.svg`,
-    telephone: companyInfo.phone,
-    email: companyInfo.supportEmail,
-    hasMap: companyInfo.googleMapsUrl,
-    priceRange: '₹',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: companyInfo.streetAddress,
-      addressLocality: companyInfo.locality,
-      addressRegion: companyInfo.region,
-      postalCode: companyInfo.postalCode,
-      addressCountry: 'IN',
-    },
-    geo: {
-      '@type': 'GeoCoordinates',
-      latitude: companyInfo.coordinates.latitude,
-      longitude: companyInfo.coordinates.longitude,
-    },
-    openingHoursSpecification: [
-      {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday',
-        ],
-        opens: '08:00',
-        closes: '22:00',
-      },
-    ],
-    areaServed: {
-      '@type': 'AdministrativeArea',
-      name: `${DELIVERY_CONFIG.allowedVillage}, Samastipur, Bihar`,
-    },
-  };
-}
-
-function buildBreadcrumbJsonLd(items, origin = CANONICAL_ORIGIN) {
-  return {
-    '@type': 'BreadcrumbList',
-    itemListElement: items.map((item, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      name: item.name,
-      item: item.path ? buildCanonicalUrl(item.path, origin) : undefined,
-    })),
-  };
-}
-
 export function getRouteMeta({
   pathname = '/',
   category = null,
   product = null,
+  categories = [],
+  products = [],
+  doctors = [],
+  labTests = [],
   statusCode = 200,
   origin = CANONICAL_ORIGIN,
 } = {}) {
   const normPath = normalizePathname(pathname);
   const canonicalOrigin = CANONICAL_ORIGIN;
-  const pharmacyEntity = buildBasePharmacyJsonLd(canonicalOrigin);
+  const organizationEntity = buildOrganizationNode(canonicalOrigin);
+  const pharmacyEntity = buildPharmacyNode(canonicalOrigin);
+  const websiteEntity = buildWebSiteNode(canonicalOrigin);
+  const buildUrl = (p) => buildCanonicalUrl(p, canonicalOrigin);
 
   if (statusCode === 404 || statusCode === 410) {
     const isGone = statusCode === 410;
@@ -406,22 +365,25 @@ export function getRouteMeta({
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
+          organizationEntity,
           pharmacyEntity,
-          {
-            '@type': 'CollectionPage',
-            '@id': `${canonical}#collection`,
-            url: canonical,
-            name: title,
+          websiteEntity,
+          ...buildCollectionSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title,
             description,
-            isPartOf: { '@id': `${canonicalOrigin}/#website` },
-          },
-          buildBreadcrumbJsonLd(
+            products,
+            activeCategory: category || { slug },
+          }),
+          buildBreadcrumbNode(
             [
               { name: 'Home', path: '/' },
               { name: 'Products', path: '/products' },
               { name: catName, path: `/category/${encodeURIComponent(category?.slug || slug)}` },
             ],
-            canonicalOrigin
+            canonical,
+            buildUrl
           ),
         ],
       },
@@ -455,36 +417,13 @@ export function getRouteMeta({
     const image = toAbsoluteUrl(product?.imageUrl || DEFAULT_OG_IMAGE_PATH, canonicalOrigin);
     const isDefaultOg = !product?.imageUrl;
 
-    const productSchema = product
-      ? {
-          '@type': 'Product',
-          '@id': `${canonical}#product`,
-          name: prodName,
-          description,
-          image,
-          sku: product.sku || product.id,
-          brand: {
-            '@type': 'Brand',
-            name: product.brand || companyInfo.brandName,
-          },
-          ...(!product.requiresPrescription
-            ? {
-                offers: {
-                  '@type': 'Offer',
-                  url: canonical,
-                  priceCurrency: 'INR',
-                  price: Number(product.price || 0).toFixed(2),
-                  availability:
-                    Number(product.stockCount ?? 0) > 0
-                      ? 'https://schema.org/InStock'
-                      : 'https://schema.org/OutOfStock',
-                  itemCondition: 'https://schema.org/NewCondition',
-                  seller: { '@id': `${canonicalOrigin}/#pharmacy` },
-                },
-              }
-            : {}),
-        }
-      : null;
+    const productSchema = buildProductSchemaNode({
+      origin: canonicalOrigin,
+      canonical,
+      product: product ? { ...product, name: prodName } : null,
+      description,
+      image,
+    });
 
     const breadcrumbs = [
       { name: 'Home', path: '/' },
@@ -516,9 +455,11 @@ export function getRouteMeta({
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
+          organizationEntity,
           pharmacyEntity,
+          websiteEntity,
           ...(productSchema ? [productSchema] : []),
-          buildBreadcrumbJsonLd(breadcrumbs, canonicalOrigin),
+          buildBreadcrumbNode(breadcrumbs, canonical, buildUrl),
         ],
       },
     };
@@ -547,37 +488,121 @@ export function getRouteMeta({
             },
           ];
 
-    const graph = isPrivate
-      ? null
-      : {
-          '@context': 'https://schema.org',
-          '@graph': [
-            pharmacyEntity,
-            {
-              '@type': 'WebSite',
-              '@id': `${canonicalOrigin}/#website`,
-              url: `${canonicalOrigin}/`,
-              name: companyInfo.brandName,
-              publisher: { '@id': `${canonicalOrigin}/#pharmacy` },
-            },
-            {
-              '@type':
-                normPath === '/about'
-                  ? 'AboutPage'
-                  : normPath === '/contact'
-                    ? 'ContactPage'
-                    : guide
-                      ? 'MedicalWebPage'
-                      : 'WebPage',
-              '@id': `${canonical}#webpage`,
-              url: canonical,
-              name: staticEntry.title,
-              description: staticEntry.description,
-              isPartOf: { '@id': `${canonicalOrigin}/#website` },
-            },
-            ...(breadcrumbItems ? [buildBreadcrumbJsonLd(breadcrumbItems, canonicalOrigin)] : []),
-          ],
-        };
+    let graph = null;
+    if (!isPrivate) {
+      const nodes = [organizationEntity, pharmacyEntity, websiteEntity];
+      const serviceNodes = buildServiceNodes(canonicalOrigin);
+
+      if (normPath === '/') {
+        nodes.push(
+          {
+            '@type': 'WebPage',
+            '@id': `${canonical}#webpage`,
+            url: canonical,
+            name: staticEntry.title,
+            description: staticEntry.description,
+            inLanguage: 'en-IN',
+            mainEntity: { '@id': `${canonicalOrigin}/#pharmacy` },
+            isPartOf: { '@id': `${canonicalOrigin}/#website` },
+          },
+          buildFaqPageNode(canonical),
+          ...serviceNodes
+        );
+      } else if (normPath === '/products') {
+        nodes.push(
+          ...buildCollectionSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            categories,
+            products,
+          })
+        );
+      } else if (normPath === '/doctor-consultancy') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildDoctorClinicSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            doctors,
+          }),
+          serviceNodes[2]
+        );
+      } else if (normPath === '/lab-tests') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildLabTestsSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            labTests,
+          })
+        );
+      } else if (normPath === '/prescription-medicines') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          serviceNodes[1]
+        );
+      } else if (guide) {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: true,
+          })
+        );
+      } else if (normPath === '/about' || normPath === '/contact') {
+        nodes.push({
+          '@type': normPath === '/about' ? 'AboutPage' : 'ContactPage',
+          '@id': `${canonical}#webpage`,
+          url: canonical,
+          name: staticEntry.title,
+          description: staticEntry.description,
+          inLanguage: 'en-IN',
+          mainEntity: { '@id': `${canonicalOrigin}/#pharmacy` },
+          isPartOf: { '@id': `${canonicalOrigin}/#website` },
+        });
+      } else {
+        nodes.push({
+          '@type': 'WebPage',
+          '@id': `${canonical}#webpage`,
+          url: canonical,
+          name: staticEntry.title,
+          description: staticEntry.description,
+          inLanguage: 'en-IN',
+          isPartOf: { '@id': `${canonicalOrigin}/#website` },
+        });
+      }
+
+      if (breadcrumbItems) {
+        nodes.push(buildBreadcrumbNode(breadcrumbItems, canonical, buildUrl));
+      }
+
+      graph = {
+        '@context': 'https://schema.org',
+        '@graph': nodes,
+      };
+    }
 
     return {
       title: fitTitle(staticEntry.title, 60),

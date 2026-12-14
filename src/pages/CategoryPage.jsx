@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
-import { AppLink } from '../router/RouterContext';
+import { AppLink, useRouter } from '../router/RouterContext';
 
 /**
  * 1mg-inspired Category & Full Catalog Page (`/products` and `/category/:slug`).
@@ -21,9 +21,15 @@ export function CategoryPage({
   onAddToCart,
   onUpdateQty,
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const { search } = useRouter();
+  const initialQ = useMemo(() => new URLSearchParams(search || '').get('q') || '', [search]);
+  const [searchQuery, setSearchQuery] = useState(initialQ);
   const [rxFilter, setRxFilter] = useState('all'); // 'all' | 'otc' | 'rx'
   const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc' | 'discount'
+
+  useEffect(() => {
+    setSearchQuery(initialQ);
+  }, [initialQ]);
 
   const activeCategory = useMemo(() => {
     if (!categorySlug) return null;

@@ -74,6 +74,10 @@ export function renderPrerenderedPage({
     pathname,
     category: activeCategory,
     product: activeProduct,
+    categories,
+    products,
+    doctors: Array.isArray(initialCatalog?.doctors) ? initialCatalog.doctors : [],
+    labTests: Array.isArray(initialCatalog?.labTests) ? initialCatalog.labTests : [],
     statusCode: effectiveStatus,
   });
 

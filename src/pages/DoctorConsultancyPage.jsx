@@ -32,6 +32,7 @@ export function DoctorConsultancyPage({
   currentUser,
   initialDoctors = null,
   initialSlots = null,
+  onDoctorsLoaded = null,
 }) {
   const hasInitial = Array.isArray(initialDoctors);
   const [loading, setLoading] = useState(() => !hasInitial);
@@ -74,6 +75,7 @@ export function DoctorConsultancyPage({
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setDoctors(loadedDoctors);
       setSlots(loadedSlots);
+      onDoctorsLoaded?.(loadedDoctors);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
         setPaymentMethod('offline');
@@ -88,7 +90,7 @@ export function DoctorConsultancyPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onDoctorsLoaded]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });

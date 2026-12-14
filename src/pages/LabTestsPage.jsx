@@ -35,6 +35,7 @@ export function LabTestsPage({
   currentUser,
   initialLabTests = null,
   initialSlots = null,
+  onLabTestsLoaded = null,
 }) {
   const hasInitial = Array.isArray(initialLabTests);
   const [loading, setLoading] = useState(() => !hasInitial);
@@ -82,6 +83,7 @@ export function LabTestsPage({
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setLabTests(loadedTests);
       setSlots(loadedSlots);
+      onLabTestsLoaded?.(loadedTests);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
         setPaymentMethod('offline');
@@ -96,7 +98,7 @@ export function LabTestsPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onLabTestsLoaded]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
