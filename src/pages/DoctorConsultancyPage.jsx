@@ -27,14 +27,21 @@ import { theme } from '../theme/theme';
  * Shows Admin-added Doctors, daily available time slots (blocking already-booked slots),
  * patient details, Razorpay online payment / Clinic pay, PDF invoice notification, and QR pass.
  */
-export function DoctorConsultancyPage({ currentUser }) {
-  const [loading, setLoading] = useState(true);
-  const [doctors, setDoctors] = useState([]);
-  const [slots, setSlots] = useState([]);
+export function DoctorConsultancyPage({
+  currentUser,
+  initialDoctors = null,
+  initialSlots = null,
+}) {
+  const hasInitial = Array.isArray(initialDoctors);
+  const [loading, setLoading] = useState(() => !hasInitial);
+  const [doctors, setDoctors] = useState(() => (hasInitial ? initialDoctors : []));
+  const [slots, setSlots] = useState(() => (Array.isArray(initialSlots) ? initialSlots : []));
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
 
-  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState(() =>
+    hasInitial && initialDoctors[0] ? initialDoctors[0].id : ''
+  );
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [consultationMode, setConsultationMode] = useState('clinic');
@@ -58,8 +65,8 @@ export function DoctorConsultancyPage({ currentUser }) {
     }
   }, [currentUser]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetchConsultationsCatalog();
       const loadedDoctors = Array.isArray(res?.doctors) ? res.doctors : [];
@@ -76,15 +83,15 @@ export function DoctorConsultancyPage({ currentUser }) {
         );
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to load available doctors.');
+      if (!silent) setErrorMsg(err.message || 'Unable to load available doctors.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadData({ silent: hasInitial });
+  }, [loadData, hasInitial]);
 
   const specialties = useMemo(() => {
     const set = new Set(['All']);
@@ -673,6 +680,38 @@ export function DoctorConsultancyPage({ currentUser }) {
             </aside>
           </div>
         )}
+
+        <div className="card service-seo-overview">
+          <h2 className="auth-card__title">Doctor Consultation Services in Satanpur, Samastipur</h2>
+          <p className="benefit-card__desc">
+            Book verified general physicians and specialist consultations at Medicsys Pharmacy
+            (Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132) or connect remotely via
+            phone or video call daily between 8:00 AM and 10:00 PM.
+          </p>
+          <div className="service-seo-overview__grid">
+            <div>
+              <h3 className="benefit-card__title">Clinic &amp; Online Modes</h3>
+              <p className="benefit-card__desc">
+                Choose in-person clinic checkups at our Satanpur center or remote phone/video
+                consultations for follow-ups and routine medical guidance.
+              </p>
+            </div>
+            <div>
+              <h3 className="benefit-card__title">Single-Patient Slot Locking</h3>
+              <p className="benefit-card__desc">
+                Each appointment slot is locked immediately upon confirmation so your reserved
+                consultation window cannot be double-booked.
+              </p>
+            </div>
+            <div>
+              <h3 className="benefit-card__title">QR Pass &amp; Digital Invoice</h3>
+              <p className="benefit-card__desc">
+                Pay online or at the clinic and receive an instant verification QR pass for fast
+                clinic check-in and seamless pharmacy prescription fulfillment.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

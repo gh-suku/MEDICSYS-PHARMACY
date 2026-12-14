@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Home, Search, ShieldAlert } from 'lucide-react';
+import { FlaskConical, Home, Pill, Search, ShieldAlert, ShoppingBag, Stethoscope } from 'lucide-react';
 import { assets } from '../assets/images';
 import { AppLink } from '../router/RouterContext';
 
@@ -22,8 +22,8 @@ export function NotFoundPage({ onOpenSearch }) {
             </h1>
 
             <p className="section-subtitle">
-              The pharmacy page or URL you visited could not be found. Use the quick links
-              below to return to Medicsys Pharmacy or search our categories.
+              The pharmacy page or URL you visited could not be found. Browse our pharmacy
+              catalog, upload a prescription, or book doctor and lab services below.
             </p>
 
             <div className="hero-cta-group">
@@ -32,16 +32,40 @@ export function NotFoundPage({ onOpenSearch }) {
                 Back to Homepage
               </AppLink>
 
+              <AppLink to="/products" className="btn btn--primary">
+                <ShoppingBag size={16} aria-hidden="true" />
+                Browse All Medicines
+              </AppLink>
+
               {onOpenSearch && (
                 <button type="button" className="btn btn--secondary" onClick={onOpenSearch}>
                   <Search size={16} aria-hidden="true" />
                   Search Storefront
                 </button>
               )}
+            </div>
 
-              <AppLink to="/login" className="btn btn--primary">
-                <ArrowLeft size={16} aria-hidden="true" />
-                Go to Login
+            <div className="policy-pills" role="navigation" aria-label="Main Pharmacy Sections">
+              <AppLink to="/prescription-medicines" className="policy-pill-link">
+                <Pill size={14} aria-hidden="true" />
+                Upload Prescription (Rx)
+              </AppLink>
+              <AppLink to="/doctor-consultancy" className="policy-pill-link">
+                <Stethoscope size={14} aria-hidden="true" />
+                Doctor Consultancy
+              </AppLink>
+              <AppLink to="/lab-tests" className="policy-pill-link">
+                <FlaskConical size={14} aria-hidden="true" />
+                Lab Tests
+              </AppLink>
+              <AppLink to="/otc-health-products" className="policy-pill-link">
+                OTC Health Guidelines
+              </AppLink>
+              <AppLink to="/wellness-nutrition" className="policy-pill-link">
+                Wellness &amp; Nutrition
+              </AppLink>
+              <AppLink to="/baby-care-products" className="policy-pill-link">
+                Baby Care
               </AppLink>
             </div>
           </div>

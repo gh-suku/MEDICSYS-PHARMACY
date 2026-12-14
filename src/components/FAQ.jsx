@@ -37,29 +37,30 @@ export function FAQ({ onOpenContact }) {
               {faqItems.map((item) => {
                 const isOpen = openId === item.id;
                 return (
-                  <div
+                  <details
                     key={item.id}
                     className={`faq-item ${isOpen ? 'faq-item--open' : ''}`}
+                    open={isOpen}
                   >
-                    <button
-                      type="button"
+                    <summary
                       className="faq-trigger"
                       aria-expanded={isOpen}
                       aria-controls={`faq-panel-${item.id}`}
-                      onClick={() => toggleItem(item.id)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        toggleItem(item.id);
+                      }}
                     >
                       <span>{item.question}</span>
                       <span className="faq-chevron" aria-hidden="true">
                         <ChevronDown size={18} />
                       </span>
-                    </button>
+                    </summary>
 
-                    {isOpen && (
-                      <div id={`faq-panel-${item.id}`} className="faq-panel">
-                        {item.answer}
-                      </div>
-                    )}
-                  </div>
+                    <div id={`faq-panel-${item.id}`} className="faq-panel">
+                      {item.answer}
+                    </div>
+                  </details>
                 );
               })}
             </div>

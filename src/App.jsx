@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { theme } from './theme/theme';
 import { RouterProvider, useRouter } from './router/RouterContext';
@@ -21,6 +21,7 @@ import { SERVICE_GUIDES } from './data/serviceGuidesData';
 import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
 import { fetchStorefrontCatalog } from './services/catalogApi';
+import { getRouteMeta } from './seo/routeMeta';
 
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
@@ -57,59 +58,83 @@ function isAdminPath(path) {
   return path === '/admin' || path.startsWith('/admin/');
 }
 
+function upsertHeadMeta(attrKey, attrVal, content) {
+  if (typeof document === 'undefined') return;
+  let el = document.head.querySelector(`meta[${attrKey}="${attrVal}"]`);
+  if (!content) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attrKey, attrVal);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
+function syncClientDocumentHead(meta) {
+  if (typeof document === 'undefined' || !meta) return;
+  document.title = meta.title;
+  upsertHeadMeta('name', 'description', meta.description);
+  upsertHeadMeta('name', 'robots', meta.robots);
+  upsertHeadMeta('property', 'og:title', meta.title);
+  upsertHeadMeta('property', 'og:description', meta.description);
+  upsertHeadMeta('property', 'og:url', meta.canonical);
+  upsertHeadMeta('property', 'og:type', meta.ogType || 'website');
+  upsertHeadMeta('property', 'og:locale', meta.ogLocale || 'en_IN');
+  upsertHeadMeta('property', 'og:image', meta.ogImage);
+  upsertHeadMeta('name', 'twitter:card', meta.twitterCard || 'summary_large_image');
+  upsertHeadMeta('name', 'twitter:title', meta.title);
+  upsertHeadMeta('name', 'twitter:description', meta.description);
+  upsertHeadMeta('name', 'twitter:image', meta.ogImage);
+
+  let canonicalEl = document.head.querySelector('link[rel="canonical"]');
+  if (meta.canonical) {
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute('href', meta.canonical);
+  }
+
+  const existingLd = document.getElementById('medicsys-jsonld');
+  if (meta.jsonLd) {
+    const jsonText = JSON.stringify(meta.jsonLd);
+    if (existingLd) {
+      existingLd.textContent = jsonText;
+    } else {
+      const script = document.createElement('script');
+      script.id = 'medicsys-jsonld';
+      script.type = 'application/ld+json';
+      script.textContent = jsonText;
+      document.head.appendChild(script);
+    }
+  } else if (existingLd) {
+    existingLd.remove();
+  }
+}
+
+const AppBootContext = createContext({
+  initialCatalog: null,
+  ssrPages: null,
+  statusCode: 200,
+});
+
 function AppShell() {
+  const { initialCatalog = null, ssrPages = null, statusCode = 200 } = useContext(AppBootContext);
   const { pathname, navigate } = useRouter();
   const isAdminRoute = isAdminPath(pathname);
 
-  useEffect(() => {
-    const titles = {
-      '/': 'Medicsys Pharmacy — Healthy Life. Happier You.',
-      '/login': 'Sign In — Medicsys Pharmacy',
-      '/signup': 'Sign Up — Medicsys Pharmacy',
-      '/account': 'Account Settings — Medicsys Pharmacy',
-      '/profile': 'Account Settings — Medicsys Pharmacy',
-      '/checkout': 'Checkout — Medicsys Pharmacy',
-      '/products': 'All Pharmacy Products — Medicsys Pharmacy',
-      '/doctor-consultancy': 'Doctor Consultancy — Medicsys Pharmacy',
-      '/lab-tests': 'Lab Tests & Diagnostics — Medicsys Pharmacy',
-      '/prescription-medicines': 'Upload Prescription Medicines — Medicsys Pharmacy',
-      '/otc-health-products': 'OTC Health Products & Guidelines — Medicsys Pharmacy',
-      '/wellness-nutrition': 'Wellness & Nutrition Guidelines — Medicsys Pharmacy',
-      '/baby-care-products': 'Baby Care Products & Guidelines — Medicsys Pharmacy',
-      '/personal-care': 'Personal Care & Hygiene Guidelines — Medicsys Pharmacy',
-      '/health-devices': 'Health Devices Usage Guidelines — Medicsys Pharmacy',
-      '/scan-qr': 'Delivery & QR Verification Desk — Medicsys Pharmacy',
-      '/admin': 'Admin Console — Medicsys Pharmacy',
-      '/admin/categories': 'Categories (Admin) — Medicsys Pharmacy',
-      '/admin/products': 'Products (Admin) — Medicsys Pharmacy',
-      '/admin/prescriptions': 'Prescriptions (Admin) — Medicsys Pharmacy',
-      '/admin/doctors': 'Doctors & Schedules (Admin) — Medicsys Pharmacy',
-      '/admin/lab-tests': 'Lab Tests & Slots (Admin) — Medicsys Pharmacy',
-      '/admin/orders': 'Orders (Admin) — Medicsys Pharmacy',
-      '/admin/delivery-staff': 'Delivery & QR Staff (Admin) — Medicsys Pharmacy',
-      '/admin/login': 'Admin Sign In — Medicsys Pharmacy',
-      '/privacy-policy': 'Privacy Policy — Medicsys Pharmacy',
-      '/terms-and-conditions': 'Terms & Conditions — Medicsys Pharmacy',
-      '/cookie-policy': 'Cookie Policy — Medicsys Pharmacy',
-      '/refund-policy': 'Refund, Return & Cancellation Policy — Medicsys Pharmacy',
-      '/shipping-policy': 'Shipping & Delivery Policy — Medicsys Pharmacy',
-      '/error': 'System Error — Medicsys Pharmacy',
-      '/error/500': 'System Error — Medicsys Pharmacy',
-    };
-    if (pathname.startsWith('/category/')) {
-      document.title = 'Category — Medicsys Pharmacy';
-      return;
-    }
-    if (pathname.startsWith('/product/')) {
-      document.title = 'Product Details — Medicsys Pharmacy';
-      return;
-    }
-    document.title = titles[pathname] || (isAdminRoute ? 'Admin Portal — Medicsys Pharmacy' : 'Page Not Found — Medicsys Pharmacy');
-  }, [pathname, isAdminRoute]);
   const [cartItems, setCartItems] = useState([]);
-  const [catalogCategories, setCatalogCategories] = useState([]);
-  const [catalogProducts, setCatalogProducts] = useState([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogCategories, setCatalogCategories] = useState(() =>
+    Array.isArray(initialCatalog?.categories) ? initialCatalog.categories : []
+  );
+  const [catalogProducts, setCatalogProducts] = useState(() =>
+    Array.isArray(initialCatalog?.products) ? initialCatalog.products : []
+  );
+  const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalog);
   const [catalogError, setCatalogError] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
@@ -123,8 +148,31 @@ function AppShell() {
   const [selectedTipId, setSelectedTipId] = useState(null);
   const [infoModal, setInfoModal] = useState(null);
 
-  const loadCatalog = React.useCallback(() => {
-    setCatalogLoading(true);
+  useEffect(() => {
+    let activeCategory = null;
+    let activeProduct = null;
+    if (pathname.startsWith('/category/')) {
+      const slug = decodeURIComponent(pathname.slice('/category/'.length));
+      activeCategory =
+        catalogCategories.find((c) => c.slug === slug || c.id === slug) || null;
+    } else if (pathname.startsWith('/product/')) {
+      const slug = decodeURIComponent(pathname.slice('/product/'.length));
+      activeProduct =
+        catalogProducts.find((p) => p.slug === slug || p.id === slug) || null;
+    }
+    const meta = getRouteMeta({
+      pathname,
+      category: activeCategory,
+      product: activeProduct,
+      statusCode,
+    });
+    syncClientDocumentHead(meta);
+  }, [pathname, catalogCategories, catalogProducts, statusCode]);
+
+  const loadCatalog = React.useCallback(({ silent = false } = {}) => {
+    if (!silent) {
+      setCatalogLoading(true);
+    }
     setCatalogError(false);
     fetchStorefrontCatalog()
       .then((res) => {
@@ -142,7 +190,9 @@ function AppShell() {
         }
       })
       .catch(() => {
-        setCatalogError(true);
+        if (!silent) {
+          setCatalogError(true);
+        }
       })
       .finally(() => {
         setCatalogLoading(false);
@@ -152,8 +202,8 @@ function AppShell() {
   const wasAdminRouteRef = useRef(isAdminRoute);
 
   useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+    loadCatalog({ silent: Boolean(initialCatalog) });
+  }, [loadCatalog, initialCatalog]);
 
   useEffect(() => {
     if (wasAdminRouteRef.current && !isAdminRoute) {
@@ -257,6 +307,20 @@ function AppShell() {
     setCartItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const ActiveCategoryPage = ssrPages?.CategoryPage || CategoryPage;
+  const ActiveProductDetailPage = ssrPages?.ProductDetailPage || ProductDetailPage;
+  const ActiveCheckoutPage = ssrPages?.CheckoutPage || CheckoutPage;
+  const ActiveDoctorConsultancyPage = ssrPages?.DoctorConsultancyPage || DoctorConsultancyPage;
+  const ActiveLabTestsPage = ssrPages?.LabTestsPage || LabTestsPage;
+  const ActivePrescriptionMedicinesPage =
+    ssrPages?.PrescriptionMedicinesPage || PrescriptionMedicinesPage;
+  const ActiveServiceGuidePage = ssrPages?.ServiceGuidePage || ServiceGuidePage;
+  const ActiveScanQrPage = ssrPages?.ScanQrPage || ScanQrPage;
+  const ActiveLoginPage = ssrPages?.LoginPage || LoginPage;
+  const ActiveSignupPage = ssrPages?.SignupPage || SignupPage;
+  const ActiveAccountSettingsPage = ssrPages?.AccountSettingsPage || AccountSettingsPage;
+  const ActivePolicyPage = ssrPages?.PolicyPage || PolicyPage;
+
   const renderPage = () => {
     if (pathname === '/') {
       return (
@@ -283,7 +347,7 @@ function AppShell() {
         ? decodeURIComponent(pathname.slice('/category/'.length))
         : '';
       return (
-        <CategoryPage
+        <ActiveCategoryPage
           categorySlug={categorySlug}
           categories={catalogCategories}
           products={catalogProducts}
@@ -300,7 +364,7 @@ function AppShell() {
     if (pathname.startsWith('/product/')) {
       const productSlug = decodeURIComponent(pathname.slice('/product/'.length));
       return (
-        <ProductDetailPage
+        <ActiveProductDetailPage
           productSlug={productSlug}
           categories={catalogCategories}
           products={catalogProducts}
@@ -317,7 +381,7 @@ function AppShell() {
 
     if (pathname === '/checkout') {
       return (
-        <CheckoutPage
+        <ActiveCheckoutPage
           cartItems={cartItems}
           currentUser={currentUser}
           paymentConfig={paymentConfig}
@@ -328,20 +392,32 @@ function AppShell() {
     }
 
     if (pathname === '/doctor-consultancy') {
-      return <DoctorConsultancyPage currentUser={currentUser} />;
+      return (
+        <ActiveDoctorConsultancyPage
+          currentUser={currentUser}
+          initialDoctors={initialCatalog?.doctors}
+          initialSlots={initialCatalog?.doctorSlots}
+        />
+      );
     }
 
     if (pathname === '/lab-tests') {
-      return <LabTestsPage currentUser={currentUser} />;
+      return (
+        <ActiveLabTestsPage
+          currentUser={currentUser}
+          initialLabTests={initialCatalog?.labTests}
+          initialSlots={initialCatalog?.labSlots}
+        />
+      );
     }
 
     if (pathname === '/prescription-medicines') {
-      return <PrescriptionMedicinesPage currentUser={currentUser} />;
+      return <ActivePrescriptionMedicinesPage currentUser={currentUser} />;
     }
 
     if (SERVICE_GUIDES[pathname]) {
       return (
-        <ServiceGuidePage
+        <ActiveServiceGuidePage
           routePath={pathname}
           products={catalogProducts}
           cartItems={cartItems}
@@ -352,12 +428,12 @@ function AppShell() {
     }
 
     if (pathname === '/scan-qr') {
-      return <ScanQrPage currentUser={currentUser} />;
+      return <ActiveScanQrPage currentUser={currentUser} />;
     }
 
     if (pathname === '/login') {
       return (
-        <LoginPage
+        <ActiveLoginPage
           currentUser={currentUser}
           onAuthSuccess={(u) => setCurrentUser(u)}
           onLogout={() => setCurrentUser(null)}
@@ -367,7 +443,7 @@ function AppShell() {
 
     if (pathname === '/signup') {
       return (
-        <SignupPage
+        <ActiveSignupPage
           currentUser={currentUser}
           onAuthSuccess={(u) => setCurrentUser(u)}
           onLogout={() => setCurrentUser(null)}
@@ -377,7 +453,7 @@ function AppShell() {
 
     if (pathname === '/account' || pathname === '/profile') {
       return (
-        <AccountSettingsPage
+        <ActiveAccountSettingsPage
           initialUser={currentUser}
           authLoading={authLoading}
           onUserUpdated={(u) => setCurrentUser(u)}
@@ -389,7 +465,7 @@ function AppShell() {
 
     if (POLICY_PAGES[pathname]) {
       return (
-        <PolicyPage
+        <ActivePolicyPage
           routePath={pathname}
           onOpenCookiePrefs={() => setCookieModalOpen(true)}
         />
@@ -547,13 +623,21 @@ function AppShell() {
  * Root Application Entry
  * Wraps routes inside ThemeProvider (design tokens) and ErrorBoundary (custom error fallback).
  */
-export function App() {
+export function App({
+  initialPath = '/',
+  initialSearch = '',
+  initialCatalog = null,
+  ssrPages = null,
+  statusCode = 200,
+} = {}) {
   return (
     <ThemeProvider theme={theme}>
-      <RouterProvider>
-        <ErrorBoundary>
-          <AppShell />
-        </ErrorBoundary>
+      <RouterProvider initialPath={initialPath} initialSearch={initialSearch}>
+        <AppBootContext.Provider value={{ initialCatalog, ssrPages, statusCode }}>
+          <ErrorBoundary>
+            <AppShell />
+          </ErrorBoundary>
+        </AppBootContext.Provider>
       </RouterProvider>
     </ThemeProvider>
   );

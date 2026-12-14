@@ -1,7 +1,9 @@
 /**
- * Cloudflare Worker entrypoint for Medicsys Pharmacy.
- * Routes `/api/*` requests to D1 / Mailjet / Turnstile handlers,
- * and falls back to Cloudflare Static Assets (with SPA index.html fallback).
+ * Medicsys Pharmacy — Cloudflare Worker Entry Point & Full-Stack API Gateway
+ * - `/api/*` & `/admin*`: Strict backend routing (Auth, Catalog, Payments, Prescriptions, Admin Console)
+ * - Public & dynamic HTML routes: Canonical 301 redirects, prerendered HTML delivery,
+ *   Cloudflare HTMLRewriter edge fallback for newly added catalog pages, true 404/410 status codes,
+ *   `X-Robots-Tag: noindex, nofollow` & strict `Referrer-Policy` headers on private/QR routes.
  */
 
 import { errorResponse } from './lib/http.js';
@@ -9,9 +11,463 @@ import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js
 import { handleApiRequest } from './routes/auth.js';
 import { handleCatalogAndOrderApi } from './routes/catalog.js';
 import { handleServicesAndQrApi } from './routes/services.js';
+import {
+  getRouteMeta,
+  isPrivatePathname,
+  isStaticPublicPathname,
+  normalizePathname,
+} from '../src/seo/routeMeta.js';
+import {
+  resolveSupabaseConfig,
+  serializeCategoryRow,
+  serializeProductRow,
+  supabaseRestRequest,
+} from './lib/supabase.js';
+import {
+  buildStandaloneFallbackHtml,
+  renderEdgeFallbackBody,
+  rewriteHtmlResponse,
+  routeToPrerenderAssetPath,
+} from './lib/seoRewriter.js';
+
+const CANONICAL_APEX_HOST = 'medicsyspharmacy.in';
+const CANONICAL_WWW_HOST = 'www.medicsyspharmacy.in';
 
 function isAdminPagePath(pathname) {
   return pathname === '/admin' || pathname.startsWith('/admin/');
+}
+
+function isLocalOrPreviewHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.test') ||
+    host.endsWith('.workers.dev')
+  );
+}
+
+function isStaticAssetPath(pathname) {
+  if (
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/images/') ||
+    pathname.startsWith('/.well-known/')
+  ) {
+    return true;
+  }
+  return /\.(?:css|js|mjs|map|json|webmanifest|txt|xml|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|eot)$/i.test(
+    pathname
+  );
+}
+
+function withRobotsHeader(response, value = 'noindex, nofollow') {
+  const headers = new Headers(response.headers);
+  if (!headers.get('X-Robots-Tag')) {
+    headers.set('X-Robots-Tag', value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function computeCanonicalRedirectUrl(url) {
+  const host = url.hostname.toLowerCase();
+  const isWww = host === CANONICAL_WWW_HOST;
+  const shouldUpgradeHttps =
+    url.protocol === 'http:' &&
+    (host === CANONICAL_APEX_HOST || isWww || !isLocalOrPreviewHost(host));
+
+  let targetPathname = url.pathname === '/index.html' ? '/' : url.pathname;
+  const checkStaticFile = isStaticAssetPath(targetPathname);
+
+  if (!checkStaticFile) {
+    if (targetPathname.length > 1) {
+      targetPathname = targetPathname.replace(/\/+$/, '') || '/';
+    }
+    targetPathname = targetPathname.toLowerCase();
+  }
+
+  const targetHost = isWww ? CANONICAL_APEX_HOST : url.host;
+  const targetProtocol = shouldUpgradeHttps ? 'https:' : url.protocol;
+
+  if (
+    targetPathname !== url.pathname ||
+    targetHost !== url.host ||
+    targetProtocol !== url.protocol
+  ) {
+    const dest = new URL(url.toString());
+    dest.protocol = targetProtocol;
+    dest.host = targetHost;
+    dest.pathname = targetPathname;
+    return dest.toString();
+  }
+
+  return null;
+}
+
+async function routeApiRequest(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (
+    path === '/api/catalog' ||
+    path === '/api/orders' ||
+    path === '/api/payments/razorpay/order'
+  ) {
+    try {
+      const res = await handleCatalogAndOrderApi(request, env);
+      if (res) return withRobotsHeader(res);
+    } catch (err) {
+      console.error('Worker Catalog/Order API error:', err);
+      return withRobotsHeader(errorResponse('An unexpected catalog or checkout error occurred.', 500));
+    }
+  }
+
+  if (
+    path === '/api/consultations' ||
+    path.startsWith('/api/consultations/') ||
+    path === '/api/lab-tests' ||
+    path.startsWith('/api/lab-tests/') ||
+    path === '/api/prescriptions' ||
+    path.startsWith('/api/prescriptions/') ||
+    path.startsWith('/api/qr/')
+  ) {
+    try {
+      const res = await handleServicesAndQrApi(request, env);
+      if (res) return withRobotsHeader(res);
+    } catch (err) {
+      console.error('Worker Services/QR API error:', err);
+      return withRobotsHeader(
+        errorResponse('An unexpected services or verification error occurred.', 500)
+      );
+    }
+  }
+
+  const res = await handleApiRequest(request, env);
+  return withRobotsHeader(res);
+}
+
+async function fetchAsset(env, requestUrl, assetPath, method = 'GET') {
+  if (!env?.ASSETS?.fetch) return null;
+  const targetUrl = new URL(assetPath, requestUrl);
+  return env.ASSETS.fetch(
+    new Request(targetUrl.toString(), {
+      method: method === 'HEAD' ? 'HEAD' : 'GET',
+    })
+  );
+}
+
+async function safeSupabaseQuery(promise, timeoutMs = 2500) {
+  let timerId;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => reject(new Error('Catalog lookup timeout')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId) clearTimeout(timerId);
+  }
+}
+
+async function lookupDynamicCatalogEntry(env, kind, slug) {
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasReadAccess) {
+    return { status: 'unconfigured' };
+  }
+
+  const encodedSlug = encodeURIComponent(slug);
+
+  try {
+    if (kind === 'category') {
+      const rows = await safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&slug=eq.${encodedSlug}&limit=1`,
+        })
+      );
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return { status: 'not_found' };
+      }
+      const row = rows[0];
+      const category = serializeCategoryRow(row);
+      if (row.is_active === false) {
+        return { status: 'gone', category };
+      }
+      const prodRows = await safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&category_id=eq.${encodeURIComponent(category.id)}&is_active=eq.true&order=created_at.desc&limit=24`,
+        })
+      ).catch(() => []);
+      const categoryMap = new Map([[category.id, category]]);
+      const products = (Array.isArray(prodRows) ? prodRows : []).map((r) =>
+        serializeProductRow(r, categoryMap)
+      );
+      return { status: 'active', category, products };
+    }
+
+    const prodRows = await safeSupabaseQuery(
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&slug=eq.${encodedSlug}&limit=1`,
+      })
+    );
+    if (!Array.isArray(prodRows) || prodRows.length === 0) {
+      return { status: 'not_found' };
+    }
+    const prodRow = prodRows[0];
+    let parentCat = null;
+    if (prodRow.category_id) {
+      const catRows = await safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&id=eq.${encodeURIComponent(prodRow.category_id)}&limit=1`,
+        })
+      ).catch(() => []);
+      if (Array.isArray(catRows) && catRows[0]) {
+        parentCat = serializeCategoryRow(catRows[0]);
+      }
+    }
+    const categoryMap = parentCat ? new Map([[parentCat.id, parentCat]]) : new Map();
+    const product = serializeProductRow(prodRow, categoryMap);
+    if (prodRow.is_active === false) {
+      return { status: 'gone', product, category: parentCat };
+    }
+    return { status: 'active', product, category: parentCat };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
+async function serveErrorPage(env, requestUrl, { pathname, statusCode, category = null, product = null }) {
+  const meta = getRouteMeta({ pathname, category, product, statusCode });
+  const securityHeaders = {
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  };
+
+  if (statusCode === 404) {
+    const prerendered404 = await fetchAsset(env, requestUrl, '/__pages/404.html');
+    if (prerendered404 && prerendered404.status === 200) {
+      return rewriteHtmlResponse(prerendered404, {
+        meta,
+        statusCode: 404,
+        headers: securityHeaders,
+      });
+    }
+  }
+
+  const edgeBodyHtml = renderEdgeFallbackBody({
+    pathname,
+    meta,
+    category,
+    product,
+    statusCode,
+  });
+
+  const indexAsset = await fetchAsset(env, requestUrl, '/index.html');
+  if (indexAsset && indexAsset.status === 200) {
+    return rewriteHtmlResponse(indexAsset, {
+      meta,
+      edgeBodyHtml,
+      initialData: { initialCatalog: null, statusCode },
+      statusCode,
+      headers: securityHeaders,
+    });
+  }
+
+  return new Response(buildStandaloneFallbackHtml({ meta, bodyHtml: edgeBodyHtml }), {
+    status: statusCode,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      ...securityHeaders,
+    },
+  });
+}
+
+async function handlePublicHtmlRequest(request, env) {
+  const url = new URL(request.url);
+  const rawPathname = url.pathname;
+
+  if (rawPathname === '/__pages' || rawPathname.startsWith('/__pages/')) {
+    return serveErrorPage(env, url, { pathname: rawPathname, statusCode: 404 });
+  }
+
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    const redirectLocation = computeCanonicalRedirectUrl(url);
+    if (redirectLocation) {
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: redirectLocation,
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+  }
+
+  if (isStaticAssetPath(rawPathname)) {
+    if (env?.ASSETS?.fetch) {
+      return env.ASSETS.fetch(request);
+    }
+    return new Response('Not Found', { status: 404 });
+  }
+
+  const pathname = normalizePathname(rawPathname);
+
+  if (isPrivatePathname(pathname)) {
+    const meta = getRouteMeta({ pathname });
+    const referrerPolicy =
+      pathname === '/scan-qr' ? 'no-referrer' : 'strict-origin-when-cross-origin';
+    const headers = {
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      'Referrer-Policy': referrerPolicy,
+    };
+    const indexAsset = await fetchAsset(env, url, '/index.html');
+    if (indexAsset && indexAsset.status === 200) {
+      return rewriteHtmlResponse(indexAsset, { meta, statusCode: 200, headers });
+    }
+    return new Response(
+      buildStandaloneFallbackHtml({ meta, bodyHtml: renderEdgeFallbackBody({ pathname, meta }) }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers },
+      }
+    );
+  }
+
+  if (isStaticPublicPathname(pathname)) {
+    const meta = getRouteMeta({ pathname });
+    const publicHeaders = {
+      'X-Robots-Tag': 'index, follow',
+      'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    };
+
+    const assetPath = routeToPrerenderAssetPath(pathname);
+    if (assetPath) {
+      const prerendered = await fetchAsset(env, url, assetPath);
+      if (prerendered && prerendered.status === 200) {
+        return new Response(prerendered.body, {
+          status: 200,
+          headers: (() => {
+            const h = new Headers(prerendered.headers);
+            if (!h.get('Content-Type')) h.set('Content-Type', 'text/html; charset=utf-8');
+            for (const [k, v] of Object.entries(publicHeaders)) h.set(k, v);
+            return h;
+          })(),
+        });
+      }
+    }
+
+    const indexAsset = await fetchAsset(env, url, '/index.html');
+    if (indexAsset && indexAsset.status === 200) {
+      return rewriteHtmlResponse(indexAsset, {
+        meta,
+        edgeBodyHtml: renderEdgeFallbackBody({ pathname, meta }),
+        statusCode: 200,
+        headers: publicHeaders,
+      });
+    }
+    return new Response(
+      buildStandaloneFallbackHtml({ meta, bodyHtml: renderEdgeFallbackBody({ pathname, meta }) }),
+      { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...publicHeaders } }
+    );
+  }
+
+  if (pathname.startsWith('/category/') || pathname.startsWith('/product/')) {
+    const isCategory = pathname.startsWith('/category/');
+    const slug = decodeURIComponent(
+      pathname.slice(isCategory ? '/category/'.length : '/product/'.length)
+    );
+    const prerenderPath = routeToPrerenderAssetPath(pathname);
+    const [prerenderRes, liveLookup] = await Promise.all([
+      prerenderPath ? fetchAsset(env, url, prerenderPath) : Promise.resolve(null),
+      lookupDynamicCatalogEntry(env, isCategory ? 'category' : 'product', slug),
+    ]);
+
+    if (liveLookup.status === 'gone') {
+      return serveErrorPage(env, url, {
+        pathname,
+        statusCode: 410,
+        category: liveLookup.category || null,
+        product: liveLookup.product || null,
+      });
+    }
+
+    if (liveLookup.status === 'not_found') {
+      return serveErrorPage(env, url, { pathname, statusCode: 404 });
+    }
+
+    const dynamicHeaders = {
+      'X-Robots-Tag': 'index, follow',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=600',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    };
+
+    if (prerenderRes && prerenderRes.status === 200) {
+      const h = new Headers(prerenderRes.headers);
+      if (!h.get('Content-Type')) h.set('Content-Type', 'text/html; charset=utf-8');
+      for (const [k, v] of Object.entries(dynamicHeaders)) h.set(k, v);
+      return new Response(prerenderRes.body, { status: 200, headers: h });
+    }
+
+    if (liveLookup.status === 'active') {
+      const meta = getRouteMeta({
+        pathname,
+        category: liveLookup.category || null,
+        product: liveLookup.product || null,
+        statusCode: 200,
+      });
+      const edgeBodyHtml = renderEdgeFallbackBody({
+        pathname,
+        meta,
+        category: liveLookup.category || null,
+        categoryProducts: liveLookup.products || [],
+        product: liveLookup.product || null,
+      });
+      const initialCatalog = {
+        categories: liveLookup.category ? [liveLookup.category] : [],
+        products: liveLookup.product
+          ? [liveLookup.product]
+          : Array.isArray(liveLookup.products)
+            ? liveLookup.products
+            : [],
+      };
+      const indexAsset = await fetchAsset(env, url, '/index.html');
+      if (indexAsset && indexAsset.status === 200) {
+        return rewriteHtmlResponse(indexAsset, {
+          meta,
+          edgeBodyHtml,
+          initialData: { initialCatalog, statusCode: 200 },
+          statusCode: 200,
+          headers: dynamicHeaders,
+        });
+      }
+      return new Response(buildStandaloneFallbackHtml({ meta, bodyHtml: edgeBodyHtml }), {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', ...dynamicHeaders },
+      });
+    }
+
+    return serveErrorPage(env, url, { pathname, statusCode: 404 });
+  }
+
+  return serveErrorPage(env, url, { pathname, statusCode: 404 });
 }
 
 export default {
@@ -20,51 +476,24 @@ export default {
 
     if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
       try {
-        return await handleAdminApiRequest(request, env);
+        const res = await handleAdminApiRequest(request, env);
+        return withRobotsHeader(res);
       } catch (err) {
         console.error('Worker Admin API error:', err);
-        return errorResponse('An unexpected admin server error occurred. Please try again.', 500);
-      }
-    }
-
-    if (
-      url.pathname === '/api/catalog' ||
-      url.pathname === '/api/orders' ||
-      url.pathname === '/api/payments/razorpay/order'
-    ) {
-      try {
-        const res = await handleCatalogAndOrderApi(request, env);
-        if (res) return res;
-      } catch (err) {
-        console.error('Worker Catalog/Order API error:', err);
-        return errorResponse('An unexpected catalog or checkout error occurred.', 500);
-      }
-    }
-
-    if (
-      url.pathname === '/api/consultations' ||
-      url.pathname.startsWith('/api/consultations/') ||
-      url.pathname === '/api/lab-tests' ||
-      url.pathname.startsWith('/api/lab-tests/') ||
-      url.pathname === '/api/prescriptions' ||
-      url.pathname.startsWith('/api/prescriptions/') ||
-      url.pathname.startsWith('/api/qr/')
-    ) {
-      try {
-        const res = await handleServicesAndQrApi(request, env);
-        if (res) return res;
-      } catch (err) {
-        console.error('Worker Services/QR API error:', err);
-        return errorResponse('An unexpected services or verification error occurred.', 500);
+        return withRobotsHeader(
+          errorResponse('An unexpected admin server error occurred. Please try again.', 500)
+        );
       }
     }
 
     if (url.pathname.startsWith('/api/')) {
       try {
-        return await handleApiRequest(request, env);
+        return await routeApiRequest(request, env);
       } catch (err) {
         console.error('Worker API error:', err);
-        return errorResponse('An unexpected server error occurred. Please try again.', 500);
+        return withRobotsHeader(
+          errorResponse('An unexpected server error occurred. Please try again.', 500)
+        );
       }
     }
 
@@ -77,10 +506,6 @@ export default {
       }
     }
 
-    if (env?.ASSETS?.fetch) {
-      return env.ASSETS.fetch(request);
-    }
-
-    return new Response('Not Found', { status: 404 });
+    return handlePublicHtmlRequest(request, env);
   },
 };

@@ -15,12 +15,14 @@ if (!process.env.UV_THREADPOOL_SIZE) {
 }
 
 const { createBuilder } = await import('vite');
+const { runPrerender } = await import('./prerender.mjs');
 
 async function runBuild() {
   const builder = await createBuilder({
     mode: process.env.NODE_ENV === 'development' ? 'development' : 'production',
   });
   await builder.buildApp();
+  await runPrerender();
 }
 
 runBuild().catch((err) => {

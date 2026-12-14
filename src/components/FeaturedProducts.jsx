@@ -143,17 +143,16 @@ export function FeaturedProducts({
                   productCountByCategory.get(category.slug) ??
                   0;
 
+                const catSlug = category.slug || category.id;
                 return (
-                  <article
+                  <AppLink
                     key={category.id || category.slug}
+                    to={`/category/${encodeURIComponent(catSlug)}`}
                     className="card product-card"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectCategory(category.slug || category.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                    onClick={(e) => {
+                      if (onSelectCategory) {
                         e.preventDefault();
-                        onSelectCategory(category.slug || category.id);
+                        onSelectCategory(catSlug);
                       }
                     }}
                   >
@@ -177,7 +176,7 @@ export function FeaturedProducts({
                         <ArrowRight size={15} aria-hidden="true" />
                       </span>
                     </div>
-                  </article>
+                  </AppLink>
                 );
               })}
             </div>

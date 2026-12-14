@@ -24,12 +24,14 @@ function extractSearch(path) {
  * Lightweight dependency-free SPA router supporting clean paths, query strings,
  * hash scrolling across routes, and browser back/forward navigation.
  */
-export function RouterProvider({ children }) {
+export function RouterProvider({ initialPath = '/', initialSearch = '', children }) {
   const [pathname, setPathname] = useState(() =>
-    typeof window !== 'undefined' ? normalizePath(window.location.pathname) : '/'
+    typeof window !== 'undefined'
+      ? normalizePath(window.location.pathname)
+      : normalizePath(initialPath)
   );
   const [search, setSearch] = useState(() =>
-    typeof window !== 'undefined' ? window.location.search || '' : ''
+    typeof window !== 'undefined' ? window.location.search || '' : initialSearch || ''
   );
 
   useEffect(() => {

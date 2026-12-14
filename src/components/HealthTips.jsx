@@ -39,6 +39,7 @@ export function HealthTips({ onSelectTip }) {
                     </div>
                     <h3 className="tip-row-card__title">{tip.title}</h3>
                     <p className="tip-row-card__desc">{tip.description}</p>
+                    <p className="tip-row-card__note">{tip.fullNote}</p>
                   </div>
                 </div>
 
