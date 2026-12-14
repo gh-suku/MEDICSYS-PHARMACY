@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Filter, Search, ShieldCheck, Truck } from 'lucide-react';
+import { ChevronRight, Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { AppLink } from '../router/RouterContext';
@@ -13,6 +13,9 @@ export function CategoryPage({
   categorySlug = '',
   categories = [],
   products = [],
+  catalogLoading = false,
+  catalogError = false,
+  onRetryCatalog,
   cartItems = [],
   onAddToCart,
   onUpdateQty,
@@ -208,17 +211,44 @@ export function CategoryPage({
           </div>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {catalogLoading && products.length === 0 ? (
+          <div className="card catalog-empty-card" data-catalog-loading="true">
+            <span className="icon-circle">
+              <ShoppingBag size={22} aria-hidden="true" />
+            </span>
+            <h2 className="auth-card__title">Loading Pharmacy Catalog...</h2>
+            <p className="benefit-card__desc">
+              Fetching available medicines and healthcare essentials for Satanpur delivery or store
+              pickup.
+            </p>
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="card catalog-empty-card">
             <h2 className="auth-card__title">
-              {products.length === 0 ? 'No Products Added Yet' : 'No Matching Products Found'}
+              {products.length === 0
+                ? catalogError
+                  ? 'Unable to Load Catalog Right Now'
+                  : 'Catalog Updating Soon'
+                : 'No Matching Products Found'}
             </h2>
             <p className="benefit-card__desc">
               {products.length === 0
-                ? 'Products added from our Admin portal will appear here automatically.'
+                ? catalogError
+                  ? 'We could not load our product catalog right now. Please try again or upload your prescription directly.'
+                  : 'Our pharmacy inventory is currently being refreshed. Meanwhile, you can upload your doctor prescription or explore our care services.'
                 : 'Try clearing your filter or browsing another category.'}
             </p>
             <div className="hero-cta-group">
+              {catalogError && products.length === 0 && onRetryCatalog && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={onRetryCatalog}
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  <span>Retry Loading Catalog</span>
+                </button>
+              )}
               {(searchQuery || rxFilter !== 'all') && (
                 <button
                   type="button"
@@ -231,9 +261,20 @@ export function CategoryPage({
                   Reset Filters
                 </button>
               )}
-              <AppLink to="/products" className="btn btn--primary btn--sm">
-                View All Products
-              </AppLink>
+              {products.length === 0 ? (
+                <>
+                  <AppLink to="/prescription-medicines" className="btn btn--accent btn--sm">
+                    Upload Prescription (Rx)
+                  </AppLink>
+                  <AppLink to="/" className="btn btn--primary btn--sm">
+                    Back to Homepage
+                  </AppLink>
+                </>
+              ) : (
+                <AppLink to="/products" className="btn btn--primary btn--sm">
+                  View All Products
+                </AppLink>
+              )}
             </div>
           </div>
         ) : (

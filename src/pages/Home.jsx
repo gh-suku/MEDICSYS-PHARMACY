@@ -14,8 +14,11 @@ import { FAQ } from '../components/FAQ';
 export function Home({
   categories,
   products,
+  catalogLoading = false,
+  catalogError = false,
   cartItems,
   canScanQr = false,
+  onRetryCatalog,
   onAddToCart,
   onUpdateQty,
   onOpenContact,
@@ -31,6 +34,9 @@ export function Home({
       <FeaturedProducts
         categories={categories}
         products={products}
+        loading={catalogLoading}
+        loadError={catalogError}
+        onRetry={onRetryCatalog}
         onSelectCategory={onSelectCategory}
         onShowAllProducts={onShowAllProducts}
       />

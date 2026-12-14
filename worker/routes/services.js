@@ -55,6 +55,15 @@ import { getActiveAdminSession } from './admin.js';
 import { getActiveSession } from './auth.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const INTERNAL_VENDOR_REGEX = /\b(?:supabase|postgres|mailjet|turnstile|wrangler|d1)\b/i;
+
+function sanitizePublicError(err, fallback) {
+  const msg = typeof err?.message === 'string' ? err.message.trim() : '';
+  if (!msg || INTERNAL_VENDOR_REGEX.test(msg)) {
+    return fallback;
+  }
+  return msg;
+}
 
 function generateBookingNumber(prefix) {
   return `${prefix}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto
@@ -351,7 +360,7 @@ async function handleGetConsultations(env) {
         slots: [],
       });
     }
-    return errorResponse(err.message || 'Unable to load doctor consultations.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to load doctor consultations.'), 502);
   }
 }
 
@@ -396,8 +405,8 @@ async function validateConsultationBookingInput(payload, env) {
       ok: false,
       response: errorResponse(
         isMissingRelationError(err)
-          ? 'Doctor consultation database tables are not initialized yet.'
-          : err.message,
+          ? 'Doctor consultation schedule is not initialized yet.'
+          : sanitizePublicError(err, 'Unable to verify doctor availability.'),
         isMissingRelationError(err) ? 503 : 502
       ),
     };
@@ -493,7 +502,7 @@ async function handleBookConsultation(request, env) {
       },
     });
   } catch (err) {
-    return errorResponse(err.message || 'Unable to reserve selected time slot.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to reserve selected time slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
@@ -559,7 +568,7 @@ async function handleBookConsultation(request, env) {
     return errorResponse(
       err.code === '23505'
         ? 'This time slot was just booked by another patient.'
-        : err.message || 'Unable to confirm doctor consultation.',
+        : sanitizePublicError(err, 'Unable to confirm doctor consultation.'),
       status
     );
   }
@@ -700,7 +709,7 @@ async function handleGetLabTests(env) {
         doctors: [],
       });
     }
-    return errorResponse(err.message || 'Unable to load lab tests.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to load lab tests.'), 502);
   }
 }
 
@@ -782,7 +791,9 @@ async function validateLabTestBookingInput(payload, env) {
     return {
       ok: false,
       response: errorResponse(
-        isMissingRelationError(err) ? 'Lab test database tables are not initialized yet.' : err.message,
+        isMissingRelationError(err)
+          ? 'Lab test schedule is not initialized yet.'
+          : sanitizePublicError(err, 'Unable to verify lab test availability.'),
         isMissingRelationError(err) ? 503 : 502
       ),
     };
@@ -897,7 +908,7 @@ async function handleBookLabTest(request, env) {
       },
     });
   } catch (err) {
-    return errorResponse(err.message || 'Unable to reserve lab test slot.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to reserve lab test slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
@@ -969,7 +980,7 @@ async function handleBookLabTest(request, env) {
     return errorResponse(
       err.code === '23505'
         ? 'This lab test slot was just booked by another patient.'
-        : err.message || 'Unable to confirm lab test booking.',
+        : sanitizePublicError(err, 'Unable to confirm lab test booking.'),
       status
     );
   }
@@ -1092,7 +1103,7 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
     } catch (err) {
       return {
         ok: false,
-        response: errorResponse(err.message || 'Unable to look up order.', 502),
+        response: errorResponse(sanitizePublicError(err, 'Unable to look up order.'), 502),
       };
     }
 
@@ -1191,7 +1202,7 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
     } catch (err) {
       return {
         ok: false,
-        response: errorResponse(err.message || 'Unable to look up consultation booking.', 502),
+        response: errorResponse(sanitizePublicError(err, 'Unable to look up consultation booking.'), 502),
       };
     }
 
@@ -1287,7 +1298,7 @@ async function resolveQrRecord({ type, refNumber, name, token, request, env }) {
   } catch (err) {
     return {
       ok: false,
-      response: errorResponse(err.message || 'Unable to look up lab test booking.', 502),
+      response: errorResponse(sanitizePublicError(err, 'Unable to look up lab test booking.'), 502),
     };
   }
 
@@ -1398,7 +1409,7 @@ async function requireQrScannerAuthorization(request, env) {
     return {
       ok: false,
       response: errorResponse(
-        'Sign in with an Admin-assigned delivery account to use QR Verification & Delivery.',
+        'Sign in with an authorized delivery account to use QR Verification & Delivery.',
         401
       ),
     };
@@ -1409,7 +1420,7 @@ async function requireQrScannerAuthorization(request, env) {
     return {
       ok: false,
       response: errorResponse(
-        'Access denied. Only Admin-assigned delivery staff can access the QR Verification & Delivery Desk.',
+        'Access denied. Only authorized delivery staff can access the QR Verification & Delivery Desk.',
         403
       ),
     };
@@ -1533,7 +1544,7 @@ async function handleCreatePrescription(request, env) {
       }
     }
   } catch (err) {
-    return errorResponse(err.message || 'Unable to upload prescription image.', err.status || 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to upload prescription image.'), err.status || 502);
   }
 
   try {
@@ -1577,11 +1588,11 @@ async function handleCreatePrescription(request, env) {
     });
     if (isMissingRelationError(err)) {
       return errorResponse(
-        'Prescription storage tables are not initialized yet. Please contact the store administrator.',
+        'Prescription service is not initialized yet. Please contact our 24 x 7 support team.',
         503
       );
     }
-    return errorResponse(err.message || 'Unable to submit prescription.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to submit prescription.'), 502);
   }
 }
 
@@ -1619,7 +1630,7 @@ async function handleGetMyPrescriptions(request, env) {
     if (isMissingRelationError(err)) {
       return jsonResponse({ ok: true, tablesReady: false, prescriptions: [] });
     }
-    return errorResponse(err.message || 'Unable to fetch your prescriptions.', 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to fetch your prescriptions.'), 502);
   }
 }
 
@@ -1674,7 +1685,7 @@ async function handleGetMyPrescriptionImage(request, prescriptionId, env) {
       },
     });
   } catch (err) {
-    return errorResponse(err.message || 'Unable to load prescription image.', err.status || 502);
+    return errorResponse(sanitizePublicError(err, 'Unable to load prescription image.'), err.status || 502);
   }
 }
 
@@ -1701,7 +1712,7 @@ async function handleQrDeliveries(request, env) {
         path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,created_at&order=created_at.desc&limit=60',
       }).catch(() => []);
     } else if (!isMissingRelationError(err)) {
-      return errorResponse(err.message || 'Unable to load delivery orders.', 502);
+      return errorResponse(sanitizePublicError(err, 'Unable to load delivery orders.'), 502);
     }
   }
 
@@ -1832,11 +1843,11 @@ async function handleQrComplete(request, env) {
               body: { order_status: 'completed' },
             });
           } else {
-            return errorResponse(err2.message || 'Unable to mark order delivery as done.', 502);
+            return errorResponse(sanitizePublicError(err2, 'Unable to mark order delivery as done.'), 502);
           }
         }
       } else {
-        return errorResponse(err.message || 'Unable to mark order delivery as done.', 502);
+        return errorResponse(sanitizePublicError(err, 'Unable to mark order delivery as done.'), 502);
       }
     }
   } else if (kind === 'doctor') {
@@ -1865,7 +1876,7 @@ async function handleQrComplete(request, env) {
           },
         });
       } else {
-        return errorResponse(err.message || 'Unable to mark consultation as completed.', 502);
+        return errorResponse(sanitizePublicError(err, 'Unable to mark consultation as completed.'), 502);
       }
     }
   } else {
@@ -1894,7 +1905,7 @@ async function handleQrComplete(request, env) {
           },
         });
       } else {
-        return errorResponse(err.message || 'Unable to mark lab test as completed.', 502);
+        return errorResponse(sanitizePublicError(err, 'Unable to mark lab test as completed.'), 502);
       }
     }
   }
