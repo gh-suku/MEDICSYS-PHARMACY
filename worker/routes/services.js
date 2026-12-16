@@ -46,6 +46,8 @@ import {
   serializeDoctorSlotRow,
   serializeLabSlotRow,
   serializeLabTestRow,
+  serializePhysioServiceRow,
+  serializePhysioSlotRow,
   serializePrescriptionRow,
   SUPABASE_CATALOG_BUCKET,
   SUPABASE_PRESCRIPTIONS_BUCKET,
@@ -712,6 +714,59 @@ async function handleGetLabTests(env) {
   }
 }
 
+function validateSatanpurVisitDetails({
+  isHome,
+  villageName,
+  addressLine,
+  distanceKm,
+  clinicAddress,
+  villageErrorMessage,
+  missingAddressMessage,
+  distanceErrorLabel,
+}) {
+  if (!isHome) {
+    return {
+      ok: true,
+      validatedVillage: DELIVERY_CONFIG.allowedVillage,
+      validatedAddress: clinicAddress,
+      validatedDistanceKm: 0,
+      feeInr: 0,
+    };
+  }
+  const cleanVillage = normalizeFullName(villageName);
+  if (cleanVillage.toLowerCase() !== DELIVERY_CONFIG.allowedVillage.toLowerCase()) {
+    return {
+      ok: false,
+      response: errorResponse(villageErrorMessage, 400),
+    };
+  }
+  const cleanAddress = typeof addressLine === 'string' ? addressLine.trim().slice(0, 220) : '';
+  if (cleanAddress.length < 5) {
+    return {
+      ok: false,
+      response: errorResponse(missingAddressMessage, 400),
+    };
+  }
+  const numericDistance = Number(distanceKm);
+  if (!Number.isFinite(numericDistance) || numericDistance <= 0 || numericDistance > DELIVERY_CONFIG.maxDistanceKm) {
+    return {
+      ok: false,
+      response: errorResponse(
+        `${distanceErrorLabel} must be between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km in ${DELIVERY_CONFIG.allowedVillage}.`,
+        400
+      ),
+    };
+  }
+  const validatedDistanceKm = Math.round(numericDistance * 100) / 100;
+  return {
+    ok: true,
+    validatedVillage: DELIVERY_CONFIG.allowedVillage,
+    validatedAddress: cleanAddress,
+    validatedDistanceKm,
+    feeInr: calculateDeliveryFeeInr(validatedDistanceKm),
+  };
+}
+
 async function validateLabTestBookingInput(payload, env) {
   const writeCheck = requireSupabaseWriteOrError(env);
   if (!writeCheck.ok) return writeCheck;
@@ -731,43 +786,24 @@ async function validateLabTestBookingInput(payload, env) {
   const patient = validatePatientDetails(payload);
   if (!patient.ok) return patient;
 
-  let validatedVillage = DELIVERY_CONFIG.allowedVillage;
-  let validatedAddress = `Medicsys Diagnostic Counter — ${DELIVERY_CONFIG.storeAddress}`;
-  let validatedDistanceKm = 0;
-  let collectionFeeInr = 0;
+  const visitCheck = validateSatanpurVisitDetails({
+    isHome: collectionMode === 'home_collection',
+    villageName: payload.villageName,
+    addressLine: payload.addressLine,
+    distanceKm: payload.distanceKm,
+    clinicAddress: `Medicsys Diagnostic Counter — ${DELIVERY_CONFIG.storeAddress}`,
+    villageErrorMessage: `Home sample collection is available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose Lab Visit for other areas.`,
+    missingAddressMessage: 'Please enter your complete address in Satanpur for sample collection.',
+    distanceErrorLabel: 'Home sample collection distance',
+  });
+  if (!visitCheck.ok) return visitCheck;
 
-  if (collectionMode === 'home_collection') {
-    const cleanVillage = normalizeFullName(payload.villageName);
-    if (cleanVillage.toLowerCase() !== DELIVERY_CONFIG.allowedVillage.toLowerCase()) {
-      return {
-        ok: false,
-        response: errorResponse(
-          `Home sample collection is available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose Lab Visit for other areas.`,
-          400
-        ),
-      };
-    }
-    const cleanAddress = typeof payload.addressLine === 'string' ? payload.addressLine.trim().slice(0, 220) : '';
-    if (cleanAddress.length < 5) {
-      return {
-        ok: false,
-        response: errorResponse('Please enter your complete address in Satanpur for sample collection.', 400),
-      };
-    }
-    const numericDistance = Number(payload.distanceKm);
-    if (!Number.isFinite(numericDistance) || numericDistance <= 0 || numericDistance > DELIVERY_CONFIG.maxDistanceKm) {
-      return {
-        ok: false,
-        response: errorResponse(
-          `Home sample collection distance must be between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km in Satanpur.`,
-          400
-        ),
-      };
-    }
-    validatedAddress = cleanAddress;
-    validatedDistanceKm = Math.round(numericDistance * 100) / 100;
-    collectionFeeInr = calculateDeliveryFeeInr(validatedDistanceKm);
-  }
+  const {
+    validatedVillage,
+    validatedAddress,
+    validatedDistanceKm,
+    feeInr: collectionFeeInr,
+  } = visitCheck;
 
   let testRows;
   let slotRows;
@@ -1057,13 +1093,410 @@ async function handleBookLabTest(request, env) {
   );
 }
 
+async function handleGetPhysiotherapy(env) {
+  const cfg = resolveSupabaseConfig(env);
+  const rzp = resolveRazorpayConfig(env);
+  const basePayment = {
+    razorpayConfigured: rzp.configured,
+    razorpayMode: rzp.mode,
+  };
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      tablesReady: false,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      physiotherapyServices: [],
+      slots: [],
+      doctors: [],
+    });
+  }
+
+  try {
+    const today = getTodayIsoDate();
+    const [serviceRows, slotRows, doctorRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
+          today
+        )}&order=slot_date.asc,slot_time.asc`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
+      }).catch(() => []),
+    ]);
+
+    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
+    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+    const physiotherapyServices = (Array.isArray(serviceRows) ? serviceRows : []).map((row) =>
+      serializePhysioServiceRow(row, doctorMap)
+    );
+    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializePhysioSlotRow);
+
+    return jsonResponse({
+      ok: true,
+      tablesReady: true,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      physiotherapyServices,
+      slots,
+      doctors,
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return jsonResponse({
+        ok: true,
+        tablesReady: false,
+        deliveryConfig: DELIVERY_CONFIG,
+        paymentConfig: basePayment,
+        physiotherapyServices: [],
+        slots: [],
+        doctors: [],
+      });
+    }
+    return errorResponse(sanitizePublicError(err, 'Unable to load physiotherapy sessions.'), 502);
+  }
+}
+
+async function validatePhysioBookingInput(payload, env) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck;
+  const { cfg } = writeCheck;
+
+  const physiotherapyServiceId =
+    typeof payload.physiotherapyServiceId === 'string' ? payload.physiotherapyServiceId.trim() : '';
+  const slotId = typeof payload.slotId === 'string' ? payload.slotId.trim() : '';
+  const visitMode = payload.visitMode === 'home_visit' ? 'home_visit' : 'clinic_visit';
+
+  if (!UUID_REGEX.test(physiotherapyServiceId) || !UUID_REGEX.test(slotId)) {
+    return {
+      ok: false,
+      response: errorResponse('Please select a valid physiotherapy session and available time slot.', 400),
+    };
+  }
+
+  const patient = validatePatientDetails(payload);
+  if (!patient.ok) return patient;
+
+  const visitCheck = validateSatanpurVisitDetails({
+    isHome: visitMode === 'home_visit',
+    villageName: payload.villageName,
+    addressLine: payload.addressLine,
+    distanceKm: payload.distanceKm,
+    clinicAddress: `Medicsys Physiotherapy Clinic — ${DELIVERY_CONFIG.storeAddress}`,
+    villageErrorMessage: `Home physiotherapy visits are available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose In-Clinic Visit for other areas.`,
+    missingAddressMessage: 'Please enter your complete address in Satanpur for the home physiotherapy visit.',
+    distanceErrorLabel: 'Home physiotherapy visit distance',
+  });
+  if (!visitCheck.ok) return visitCheck;
+
+  let serviceRows;
+  let slotRows;
+  try {
+    [serviceRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `physiotherapy_services?id=eq.${encodeURIComponent(physiotherapyServiceId)}&is_active=eq.true&limit=1`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `physiotherapy_slots?id=eq.${encodeURIComponent(slotId)}&physiotherapy_service_id=eq.${encodeURIComponent(
+          physiotherapyServiceId
+        )}&limit=1`,
+      }),
+    ]);
+  } catch (err) {
+    return {
+      ok: false,
+      response: errorResponse(
+        isMissingRelationError(err)
+          ? 'Physiotherapy schedule is not initialized yet.'
+          : sanitizePublicError(err, 'Unable to verify physiotherapy availability.'),
+        isMissingRelationError(err) ? 503 : 502
+      ),
+    };
+  }
+
+  const serviceRow = Array.isArray(serviceRows) ? serviceRows[0] : null;
+  if (!serviceRow) {
+    return { ok: false, response: errorResponse('Selected physiotherapy session is unavailable.', 404) };
+  }
+  const slotRow = Array.isArray(slotRows) ? slotRows[0] : null;
+  if (!slotRow) {
+    return { ok: false, response: errorResponse('Selected physiotherapy time slot does not exist.', 404) };
+  }
+  if (slotRow.is_booked) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'This physiotherapy time slot is already booked by another patient. Please pick another slot.',
+        409
+      ),
+    };
+  }
+
+  const physioService = serializePhysioServiceRow(serviceRow);
+  const slot = serializePhysioSlotRow(slotRow);
+  const visitFeeInr = visitCheck.feeInr;
+  const totalInr = Math.round((physioService.priceInr + visitFeeInr) * 100) / 100;
+
+  return {
+    ok: true,
+    cfg,
+    physioService,
+    slot,
+    visitMode,
+    validatedVillage: visitCheck.validatedVillage,
+    validatedAddress: visitCheck.validatedAddress,
+    validatedDistanceKm: visitCheck.validatedDistanceKm,
+    visitFeeInr,
+    totalInr,
+    patient,
+  };
+}
+
+async function handlePhysioRazorpayOrder(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validatePhysioBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  return initiateBookingRazorpayOrder({
+    amountInr: check.totalInr,
+    prefix: 'PHY',
+    notes: {
+      service: 'Physiotherapy',
+      therapy: check.physioService.name,
+      slot_date: check.slot.slotDate,
+      slot_time: check.slot.slotTime,
+      patient_phone: check.patient.cleanPhone,
+    },
+    request,
+    env,
+  });
+}
+
+async function handleBookPhysiotherapy(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validatePhysioBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  const {
+    cfg,
+    physioService,
+    slot,
+    visitMode,
+    validatedVillage,
+    validatedAddress,
+    validatedDistanceKm,
+    visitFeeInr,
+    totalInr,
+    patient,
+  } = check;
+
+  const paymentCheck = await verifyBookingPayment({
+    paymentMethod: parsed.data.paymentMethod,
+    razorpayOrderId: parsed.data.razorpayOrderId,
+    razorpayPaymentId: parsed.data.razorpayPaymentId,
+    razorpaySignature: parsed.data.razorpaySignature,
+    checkoutToken: parsed.data.checkoutToken,
+    expectedAmountInr: totalInr,
+    defaultBookingNumber: generateBookingNumber('PHY'),
+    request,
+    env,
+  });
+  if (!paymentCheck.ok) return paymentCheck.response;
+
+  const nowIso = new Date().toISOString();
+  let claimedSlots;
+  try {
+    claimedSlots = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `physiotherapy_slots?id=eq.${encodeURIComponent(slot.id)}&physiotherapy_service_id=eq.${encodeURIComponent(
+        physioService.id
+      )}&is_booked=eq.false`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        is_booked: true,
+        booked_at: nowIso,
+      },
+    });
+  } catch (err) {
+    return errorResponse(sanitizePublicError(err, 'Unable to reserve physiotherapy slot.'), 502);
+  }
+
+  if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    return errorResponse(
+      'This physiotherapy time slot was just booked by another patient. Please pick another available time slot.',
+      409
+    );
+  }
+
+  const bookingNumber = paymentCheck.bookingNumber;
+  const qrToken = await createQrVerificationToken({
+    kind: 'physiotherapy',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    env,
+  });
+  const qrVerifyUrl = buildQrScanUrl({
+    origin: resolvePublicOrigin(request),
+    kind: 'physiotherapy',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    token: qrToken,
+  });
+
+  const doctorId = slot.doctorId || physioService.doctorId || null;
+  let createdBooking;
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'physiotherapy_bookings',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        booking_number: bookingNumber,
+        physiotherapy_service_id: physioService.id,
+        slot_id: slot.id,
+        doctor_id: doctorId,
+        patient_name: patient.cleanName,
+        patient_phone: patient.cleanPhone,
+        patient_email: patient.cleanEmail,
+        patient_age: patient.parsedAge,
+        visit_mode: visitMode,
+        village_name: validatedVillage,
+        address_line: validatedAddress,
+        distance_km: validatedDistanceKm,
+        session_fee_inr: physioService.priceInr,
+        visit_fee_inr: visitFeeInr,
+        total_inr: totalInr,
+        notes: patient.cleanNotes,
+        payment_method: parsed.data.paymentMethod,
+        payment_status: paymentCheck.paymentStatus,
+        payment_reference: paymentCheck.paymentReference,
+        razorpay_order_id: paymentCheck.verifiedRazorpayOrderId,
+        qr_token: qrToken,
+        booking_status: 'confirmed',
+      },
+    });
+    createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
+  } catch (err) {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `physiotherapy_slots?id=eq.${encodeURIComponent(slot.id)}`,
+      method: 'PATCH',
+      body: { is_booked: false, booked_at: null },
+    }).catch(() => {});
+    const status = err.code === '23505' ? 409 : 502;
+    return errorResponse(
+      err.code === '23505'
+        ? 'This physiotherapy slot was just booked by another patient.'
+        : sanitizePublicError(err, 'Unable to confirm physiotherapy booking.'),
+      status
+    );
+  }
+
+  let emailNotification = { attempted: false, sent: false };
+  if (parsed.data.paymentMethod === 'razorpay' && patient.cleanEmail) {
+    const mailRes = await sendPaymentInvoiceEmail({
+      toEmail: patient.cleanEmail,
+      toName: patient.cleanName,
+      customerPhone: patient.cleanPhone,
+      invoiceType: 'Physiotherapy Session',
+      referenceNumber: bookingNumber,
+      razorpayPaymentId: paymentCheck.paymentReference,
+      razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+      items: [
+        {
+          name: physioService.name,
+          subtitle: `${physioService.therapistName} (${physioService.sessionDuration}) • ${slot.slotDate} at ${slot.slotTime}`,
+          quantity: 1,
+          unitPriceInr: physioService.priceInr,
+          lineTotalInr: physioService.priceInr,
+        },
+      ],
+      subtotalInr: physioService.priceInr,
+      extraFeeLabel:
+        visitMode === 'home_visit'
+          ? `Home Physio Visit (${validatedDistanceKm} km)`
+          : 'In-Clinic Physiotherapy Session',
+      extraFeeInr: visitFeeInr,
+      totalInr,
+      fulfillmentSummary: `${physioService.name} on ${slot.slotDate} (${slot.slotTime}) — ${validatedAddress}`,
+      qrVerifyUrl,
+      qrToken,
+      createdAt: nowIso,
+      env,
+    });
+    emailNotification = mailRes.ok
+      ? { attempted: true, sent: true, fromEmail: mailRes.fromEmail, filename: mailRes.filename }
+      : { attempted: true, sent: false, error: mailRes.error };
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      emailNotification,
+      booking: {
+        id: createdBooking?.id || '',
+        bookingNumber,
+        physiotherapyServiceId: physioService.id,
+        serviceName: physioService.name,
+        therapistName: physioService.therapistName,
+        sessionDuration: physioService.sessionDuration,
+        slotId: slot.id,
+        slotDate: slot.slotDate,
+        slotTime: slot.slotTime,
+        patientName: patient.cleanName,
+        patientPhone: patient.cleanPhone,
+        patientEmail: patient.cleanEmail,
+        visitMode,
+        addressLine: validatedAddress,
+        distanceKm: validatedDistanceKm,
+        sessionFeeInr: physioService.priceInr,
+        visitFeeInr,
+        totalInr,
+        paymentMethod: parsed.data.paymentMethod,
+        paymentStatus: paymentCheck.paymentStatus,
+        paymentReference: paymentCheck.paymentReference,
+        razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+        bookingStatus: 'confirmed',
+        qrToken,
+        qrVerifyUrl,
+        createdAt: createdBooking?.created_at || nowIso,
+      },
+    },
+    201
+  );
+}
+
 function inferQrRecordType(rawType, refNumber) {
-  if (rawType === 'order' || rawType === 'doctor' || rawType === 'lab_test') {
+  if (rawType === 'order' || rawType === 'doctor' || rawType === 'lab_test' || rawType === 'physiotherapy') {
     return rawType;
   }
   const upper = String(refNumber || '').trim().toUpperCase();
   if (upper.startsWith('DOC-')) return 'doctor';
   if (upper.startsWith('LAB-')) return 'lab_test';
+  if (upper.startsWith('PHY-')) return 'physiotherapy';
   return 'order';
 }
 
@@ -1324,36 +1757,132 @@ async function resolveQrRecord({ type, refNumber, name, token, stage = '', reque
     };
   }
 
-  // kind === 'lab_test'
-  let rows;
+  if (kind === 'lab_test') {
+    let rows;
+    try {
+      rows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_test_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        response: errorResponse(sanitizePublicError(err, 'Unable to look up lab test booking.'), 502),
+      };
+    }
+
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row || normalizeVerifyName(row.patient_name) !== cleanName) {
+      return {
+        ok: false,
+        response: errorResponse('No matching lab test booking found for that Name and Booking ID.', 404),
+      };
+    }
+
+    if (token) {
+      const tokenOk = await verifyQrVerificationToken({
+        providedToken: token,
+        storedToken: row.qr_token || '',
+        kind: 'lab_test',
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        env,
+      });
+      if (!tokenOk) {
+        return { ok: false, response: errorResponse('QR verification token mismatch.', 403) };
+      }
+    }
+
+    const [testRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_tests?id=eq.${encodeURIComponent(row.lab_test_id)}&select=name,sample_type&limit=1`,
+      }).catch(() => []),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `lab_test_slots?id=eq.${encodeURIComponent(row.slot_id)}&select=slot_date,slot_time&limit=1`,
+      }).catch(() => []),
+    ]);
+    const test = Array.isArray(testRows) ? testRows[0] : null;
+    const slot = Array.isArray(slotRows) ? slotRows[0] : null;
+    const expectedToken =
+      row.qr_token ||
+      (await createQrVerificationToken({
+        kind: 'lab_test',
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        env,
+      }));
+
+    return {
+      ok: true,
+      cfg,
+      kind,
+      row,
+      record: {
+        type: 'lab_test',
+        typeLabel: 'Lab Test Booking',
+        id: row.id,
+        refNumber: row.booking_number,
+        customerName: row.patient_name,
+        customerPhone: row.patient_phone,
+        status: row.booking_status,
+        isDone: row.booking_status === 'completed',
+        paymentMethod: row.payment_method,
+        paymentStatus: row.payment_status,
+        totalInr: Number(row.total_inr ?? 0),
+        summary: `${test?.name || 'Lab Test'} — ${slot?.slot_date || ''} ${slot?.slot_time || ''} (${
+          row.collection_mode === 'home_collection' ? 'Home Sample Collection' : 'Lab Visit'
+        })`.trim(),
+        slotDate: slot?.slot_date || '',
+        slotTime: slot?.slot_time || '',
+        qrToken: expectedToken,
+        qrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'lab_test',
+          refNumber: row.booking_number,
+          customerName: row.patient_name,
+          token: expectedToken,
+        }),
+        verifiedAt: row.verified_at || null,
+        createdAt: row.created_at,
+      },
+    };
+  }
+
+  // kind === 'physiotherapy'
+  let physioRows;
   try {
-    rows = await supabaseRestRequest({
+    physioRows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `lab_test_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      path: `physiotherapy_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
     });
   } catch (err) {
     return {
       ok: false,
-      response: errorResponse(sanitizePublicError(err, 'Unable to look up lab test booking.'), 502),
+      response: errorResponse(sanitizePublicError(err, 'Unable to look up physiotherapy booking.'), 502),
     };
   }
 
-  const row = Array.isArray(rows) ? rows[0] : null;
-  if (!row || normalizeVerifyName(row.patient_name) !== cleanName) {
+  const physioRow = Array.isArray(physioRows) ? physioRows[0] : null;
+  if (!physioRow || normalizeVerifyName(physioRow.patient_name) !== cleanName) {
     return {
       ok: false,
-      response: errorResponse('No matching lab test booking found for that Name and Booking ID.', 404),
+      response: errorResponse('No matching physiotherapy booking found for that Name and Booking ID.', 404),
     };
   }
 
   if (token) {
     const tokenOk = await verifyQrVerificationToken({
       providedToken: token,
-      storedToken: row.qr_token || '',
-      kind: 'lab_test',
-      refNumber: row.booking_number,
-      customerName: row.patient_name,
+      storedToken: physioRow.qr_token || '',
+      kind: 'physiotherapy',
+      refNumber: physioRow.booking_number,
+      customerName: physioRow.patient_name,
       env,
     });
     if (!tokenOk) {
@@ -1361,61 +1890,63 @@ async function resolveQrRecord({ type, refNumber, name, token, stage = '', reque
     }
   }
 
-  const [testRows, slotRows] = await Promise.all([
+  const [serviceRows, physioSlotRows] = await Promise.all([
     supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `lab_tests?id=eq.${encodeURIComponent(row.lab_test_id)}&select=name,sample_type&limit=1`,
+      path: `physiotherapy_services?id=eq.${encodeURIComponent(
+        physioRow.physiotherapy_service_id
+      )}&select=name,therapist_name,session_duration&limit=1`,
     }).catch(() => []),
     supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `lab_test_slots?id=eq.${encodeURIComponent(row.slot_id)}&select=slot_date,slot_time&limit=1`,
+      path: `physiotherapy_slots?id=eq.${encodeURIComponent(physioRow.slot_id)}&select=slot_date,slot_time&limit=1`,
     }).catch(() => []),
   ]);
-  const test = Array.isArray(testRows) ? testRows[0] : null;
-  const slot = Array.isArray(slotRows) ? slotRows[0] : null;
-  const expectedToken =
-    row.qr_token ||
+  const physioService = Array.isArray(serviceRows) ? serviceRows[0] : null;
+  const physioSlot = Array.isArray(physioSlotRows) ? physioSlotRows[0] : null;
+  const expectedPhysioToken =
+    physioRow.qr_token ||
     (await createQrVerificationToken({
-      kind: 'lab_test',
-      refNumber: row.booking_number,
-      customerName: row.patient_name,
+      kind: 'physiotherapy',
+      refNumber: physioRow.booking_number,
+      customerName: physioRow.patient_name,
       env,
     }));
 
   return {
     ok: true,
     cfg,
-    kind,
-    row,
+    kind: 'physiotherapy',
+    row: physioRow,
     record: {
-      type: 'lab_test',
-      typeLabel: 'Lab Test Booking',
-      id: row.id,
-      refNumber: row.booking_number,
-      customerName: row.patient_name,
-      customerPhone: row.patient_phone,
-      status: row.booking_status,
-      isDone: row.booking_status === 'completed',
-      paymentMethod: row.payment_method,
-      paymentStatus: row.payment_status,
-      totalInr: Number(row.total_inr ?? 0),
-      summary: `${test?.name || 'Lab Test'} — ${slot?.slot_date || ''} ${slot?.slot_time || ''} (${
-        row.collection_mode === 'home_collection' ? 'Home Sample Collection' : 'Lab Visit'
-      })`.trim(),
-      slotDate: slot?.slot_date || '',
-      slotTime: slot?.slot_time || '',
-      qrToken: expectedToken,
+      type: 'physiotherapy',
+      typeLabel: 'Physiotherapy Session',
+      id: physioRow.id,
+      refNumber: physioRow.booking_number,
+      customerName: physioRow.patient_name,
+      customerPhone: physioRow.patient_phone,
+      status: physioRow.booking_status,
+      isDone: physioRow.booking_status === 'completed',
+      paymentMethod: physioRow.payment_method,
+      paymentStatus: physioRow.payment_status,
+      totalInr: Number(physioRow.total_inr ?? 0),
+      summary: `${physioService?.name || 'Physiotherapy Session'} — ${physioSlot?.slot_date || ''} ${
+        physioSlot?.slot_time || ''
+      } (${physioRow.visit_mode === 'home_visit' ? 'Home Visit' : 'In-Clinic Visit'})`.trim(),
+      slotDate: physioSlot?.slot_date || '',
+      slotTime: physioSlot?.slot_time || '',
+      qrToken: expectedPhysioToken,
       qrVerifyUrl: buildQrScanUrl({
         origin,
-        kind: 'lab_test',
-        refNumber: row.booking_number,
-        customerName: row.patient_name,
-        token: expectedToken,
+        kind: 'physiotherapy',
+        refNumber: physioRow.booking_number,
+        customerName: physioRow.patient_name,
+        token: expectedPhysioToken,
       }),
-      verifiedAt: row.verified_at || null,
-      createdAt: row.created_at,
+      verifiedAt: physioRow.verified_at || null,
+      createdAt: physioRow.created_at,
     },
   };
 }
@@ -1998,41 +2529,18 @@ async function handleQrComplete(request, env) {
         return errorResponse(sanitizePublicError(err, 'Unable to mark order delivery as done.'), 502);
       }
     }
-  } else if (kind === 'doctor') {
-    try {
-      await supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.secretKey,
-        path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
-        method: 'PATCH',
-        body: {
-          booking_status: 'completed',
-          verified_at: nowIso,
-          verified_by: actorEmail,
-        },
-      });
-    } catch (err) {
-      if (isMissingColumnError(err)) {
-        await supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.secretKey,
-          path: `doctor_bookings?id=eq.${encodeURIComponent(row.id)}`,
-          method: 'PATCH',
-          body: {
-            booking_status: 'completed',
-            verified_at: nowIso,
-          },
-        });
-      } else {
-        return errorResponse(sanitizePublicError(err, 'Unable to mark consultation as completed.'), 502);
-      }
-    }
   } else {
+    const bookingTableMap = {
+      doctor: { table: 'doctor_bookings', errMsg: 'Unable to mark consultation as completed.' },
+      lab_test: { table: 'lab_test_bookings', errMsg: 'Unable to mark lab test as completed.' },
+      physiotherapy: { table: 'physiotherapy_bookings', errMsg: 'Unable to mark physiotherapy session as completed.' },
+    };
+    const meta = bookingTableMap[kind] || bookingTableMap.lab_test;
     try {
       await supabaseRestRequest({
         url: cfg.url,
         apiKey: cfg.secretKey,
-        path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
+        path: `${meta.table}?id=eq.${encodeURIComponent(row.id)}`,
         method: 'PATCH',
         body: {
           booking_status: 'completed',
@@ -2045,7 +2553,7 @@ async function handleQrComplete(request, env) {
         await supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.secretKey,
-          path: `lab_test_bookings?id=eq.${encodeURIComponent(row.id)}`,
+          path: `${meta.table}?id=eq.${encodeURIComponent(row.id)}`,
           method: 'PATCH',
           body: {
             booking_status: 'completed',
@@ -2053,7 +2561,7 @@ async function handleQrComplete(request, env) {
           },
         });
       } else {
-        return errorResponse(sanitizePublicError(err, 'Unable to mark lab test as completed.'), 502);
+        return errorResponse(sanitizePublicError(err, meta.errMsg), 502);
       }
     }
   }
@@ -2099,6 +2607,16 @@ export async function handleServicesAndQrApi(request, env) {
   }
   if (pathname === '/api/lab-tests/book' && method === 'POST') {
     return handleBookLabTest(request, env);
+  }
+
+  if (pathname === '/api/physiotherapy' && method === 'GET') {
+    return handleGetPhysiotherapy(env);
+  }
+  if (pathname === '/api/physiotherapy/razorpay/order' && method === 'POST') {
+    return handlePhysioRazorpayOrder(request, env);
+  }
+  if (pathname === '/api/physiotherapy/book' && method === 'POST') {
+    return handleBookPhysiotherapy(request, env);
   }
 
   if (pathname === '/api/prescriptions' && method === 'POST') {

@@ -46,6 +46,9 @@ import {
   serializeLabBookingRow,
   serializeLabSlotRow,
   serializeLabTestRow,
+  serializePhysioBookingRow,
+  serializePhysioServiceRow,
+  serializePhysioSlotRow,
   serializePrescriptionRow,
   serializeProductRow,
   SUPABASE_CATALOG_BUCKET,
@@ -398,11 +401,15 @@ async function handleAdminOverview(env, session, db, request = null) {
   let labTests = [];
   let labSlots = [];
   let labBookings = [];
+  let physiotherapyServices = [];
+  let physiotherapySlots = [];
+  let physiotherapyBookings = [];
   let prescriptions = [];
   let deliveryStaff = [];
   let registeredUsers = [];
   let tablesReady = false;
   let servicesTablesReady = false;
+  let physiotherapyTablesReady = false;
   let prescriptionsTablesReady = false;
   let deliveryStaffTablesReady = false;
   let supabaseError = '';
@@ -535,6 +542,43 @@ async function handleAdminOverview(env, session, db, request = null) {
         servicesTablesReady = false;
       }
 
+      // Fetch Physiotherapy tables independently so earlier admin features stay online if 11_physiotherapy.sql is pending
+      try {
+        const [physioRows, physioSlotRows] = await Promise.all([
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+          }),
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+          }),
+        ]);
+        physiotherapyTablesReady = true;
+        const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+        physiotherapyServices = (Array.isArray(physioRows) ? physioRows : []).map((row) =>
+          serializePhysioServiceRow(row, doctorMap)
+        );
+        const serviceMap = new Map(physiotherapyServices.map((s) => [s.id, s]));
+        physiotherapySlots = (Array.isArray(physioSlotRows) ? physioSlotRows : []).map(serializePhysioSlotRow);
+        const physioSlotMap = new Map(physiotherapySlots.map((s) => [s.id, s]));
+
+        if (cfg.hasWriteAccess) {
+          const physioBookRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: 'physiotherapy_bookings?select=id,booking_number,physiotherapy_service_id,slot_id,doctor_id,patient_name,patient_phone,patient_email,patient_age,visit_mode,village_name,address_line,distance_km,session_fee_inr,visit_fee_inr,total_inr,notes,payment_method,payment_status,payment_reference,booking_status,verified_at,verified_by,created_at&order=created_at.desc&limit=50',
+          }).catch(() => []);
+          physiotherapyBookings = (Array.isArray(physioBookRows) ? physioBookRows : []).map((row) =>
+            serializePhysioBookingRow(row, serviceMap, physioSlotMap, doctorMap)
+          );
+        }
+      } catch {
+        physiotherapyTablesReady = false;
+      }
+
       if (cfg.hasWriteAccess) {
         try {
           const rxRows = await supabaseRestRequest({
@@ -580,6 +624,7 @@ async function handleAdminOverview(env, session, db, request = null) {
       hasWriteAccess: cfg.hasWriteAccess,
       tablesReady,
       servicesTablesReady,
+      physiotherapyTablesReady,
       prescriptionsTablesReady,
       deliveryStaffTablesReady,
       bucketName: SUPABASE_CATALOG_BUCKET,
@@ -594,6 +639,9 @@ async function handleAdminOverview(env, session, db, request = null) {
     labTests,
     labSlots,
     labBookings,
+    physiotherapyServices,
+    physiotherapySlots,
+    physiotherapyBookings,
     prescriptions,
     deliveryStaff,
     registeredUsers,
@@ -1432,6 +1480,413 @@ async function handleAdminDeleteLabSlot(slotId, env) {
   return adminJsonResponse({ ok: true, deletedId: slotId });
 }
 
+function buildPhysioFieldsPatch(fields, { partial = false } = {}) {
+  const patch = {};
+  if (!partial || fields.name !== undefined) {
+    const name = typeof fields.name === 'string' ? fields.name.trim().replace(/\s+/g, ' ') : '';
+    if (name.length < 2 || name.length > 120) {
+      return { ok: false, error: 'Physiotherapy service name must be between 2 and 120 characters.' };
+    }
+    patch.name = name;
+  }
+
+  let priceInr = null;
+  if (!partial || fields.priceInr !== undefined || fields.price !== undefined) {
+    priceInr = Number(fields.priceInr ?? fields.price);
+    if (!Number.isFinite(priceInr) || priceInr <= 0) {
+      return { ok: false, error: 'Session fee must be a positive amount.' };
+    }
+    patch.price_inr = Number(priceInr.toFixed(2));
+  }
+
+  if (!partial || fields.mrpInr !== undefined || fields.mrp !== undefined || priceInr !== null) {
+    const rawMrp = fields.mrpInr ?? fields.mrp;
+    const basePrice = priceInr ?? Number(fields.existingPriceInr ?? 0);
+    const mrpInr =
+      rawMrp !== undefined && rawMrp !== '' && rawMrp !== null
+        ? Number(rawMrp)
+        : basePrice;
+    if (!Number.isFinite(mrpInr) || (basePrice > 0 && mrpInr < basePrice)) {
+      return { ok: false, error: 'Session MRP must be greater than or equal to the selling fee.' };
+    }
+    if (!partial || rawMrp !== undefined) {
+      patch.mrp_inr = Number(mrpInr.toFixed(2));
+    }
+  }
+
+  if (!partial || fields.category !== undefined) {
+    patch.category =
+      typeof fields.category === 'string' && fields.category.trim()
+        ? fields.category.trim().slice(0, 60)
+        : 'Orthopedic Rehab';
+  }
+  if (!partial || fields.therapistName !== undefined) {
+    patch.therapist_name =
+      typeof fields.therapistName === 'string' && fields.therapistName.trim()
+        ? fields.therapistName.trim().slice(0, 80)
+        : 'Certified Physiotherapist';
+  }
+  if (!partial || fields.sessionDuration !== undefined) {
+    patch.session_duration =
+      typeof fields.sessionDuration === 'string' && fields.sessionDuration.trim()
+        ? fields.sessionDuration.trim().slice(0, 40)
+        : '45 mins';
+  }
+  if (!partial || fields.preparation !== undefined) {
+    patch.preparation =
+      typeof fields.preparation === 'string' && fields.preparation.trim()
+        ? fields.preparation.trim().slice(0, 160)
+        : 'Wear comfortable clothing';
+  }
+  if (!partial || fields.description !== undefined) {
+    patch.description =
+      typeof fields.description === 'string' ? fields.description.trim().slice(0, 400) : '';
+  }
+  if (!partial || fields.doctorId !== undefined) {
+    patch.doctor_id =
+      typeof fields.doctorId === 'string' && UUID_REGEX.test(fields.doctorId.trim())
+        ? fields.doctorId.trim()
+        : null;
+  }
+  if (!partial || fields.isActive !== undefined) {
+    patch.is_active = parseBooleanInput(fields.isActive, true);
+  }
+
+  return { ok: true, patch };
+}
+
+async function handleAdminCreatePhysioService(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const validated = buildPhysioFieldsPatch(fields, { partial: false });
+  if (!validated.ok) return adminErrorResponse(validated.error, 400);
+
+  const baseSlug = slugify(fields.slug || validated.patch.name) || 'physiotherapy';
+  const cleanSlug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+
+  let imageUrl = isSafeImageUrl(fields.imageUrl)
+    ? fields.imageUrl.trim()
+    : '/images/products/medical-devices.svg';
+  let imagePath = '';
+
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'physiotherapy',
+        slugHint: baseSlug,
+        file: imageFile,
+      });
+      imageUrl = uploaded.publicUrl;
+      imagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'physiotherapy_services',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        ...validated.patch,
+        slug: cleanSlug,
+        image_url: imageUrl,
+        image_path: imagePath,
+      },
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    return adminJsonResponse({ ok: true, physiotherapyService: serializePhysioServiceRow(row) }, 201);
+  } catch (err) {
+    if (imagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: imagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminUpdatePhysioService(serviceId, request, env) {
+  if (!UUID_REGEX.test(serviceId)) {
+    return adminErrorResponse('Invalid physiotherapy service ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `physiotherapy_services?id=eq.${encodeURIComponent(serviceId)}&select=id,price_inr,mrp_inr,image_url,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+  if (!existing) return adminErrorResponse('Physiotherapy service not found.', 404);
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const validated = buildPhysioFieldsPatch(
+    { ...fields, existingPriceInr: fields.priceInr ?? fields.price ?? existing.price_inr },
+    { partial: true }
+  );
+  if (!validated.ok) return adminErrorResponse(validated.error, 400);
+
+  if (
+    validated.patch.price_inr !== undefined &&
+    validated.patch.mrp_inr === undefined &&
+    Number(existing.mrp_inr) < validated.patch.price_inr
+  ) {
+    validated.patch.mrp_inr = validated.patch.price_inr;
+  }
+
+  let newImagePath = '';
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'physiotherapy',
+        slugHint: slugify(validated.patch.name || 'physiotherapy') || 'physiotherapy',
+        file: imageFile,
+      });
+      validated.patch.image_url = uploaded.publicUrl;
+      validated.patch.image_path = uploaded.objectPath;
+      newImagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  } else if (fields.imageUrl !== undefined && isSafeImageUrl(fields.imageUrl)) {
+    validated.patch.image_url = fields.imageUrl.trim();
+  }
+
+  if (Object.keys(validated.patch).length === 0) {
+    return adminErrorResponse('No updates provided.', 400);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `physiotherapy_services?id=eq.${encodeURIComponent(serviceId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: validated.patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Physiotherapy service not found.', 404);
+    if (newImagePath && existing.image_path) {
+      await deleteImageFromSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        objectPath: existing.image_path,
+      });
+    }
+    return adminJsonResponse({ ok: true, physiotherapyService: serializePhysioServiceRow(row) });
+  } catch (err) {
+    if (newImagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: newImagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminDeletePhysioService(serviceId, env) {
+  if (!UUID_REGEX.test(serviceId)) return adminErrorResponse('Invalid physiotherapy service ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `physiotherapy_services?id=eq.${encodeURIComponent(serviceId)}&select=id,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(rows) ? rows[0] : null;
+  if (!existing) return adminErrorResponse('Physiotherapy service not found.', 404);
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `physiotherapy_services?id=eq.${encodeURIComponent(serviceId)}`,
+      method: 'DELETE',
+    });
+  } catch (err) {
+    if (err.code === '23503') {
+      return adminErrorResponse(
+        'Cannot delete a physiotherapy service that already has patient bookings. Pause it instead.',
+        409
+      );
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+
+  if (existing.image_path) {
+    await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: existing.image_path });
+  }
+  return adminJsonResponse({ ok: true, deletedId: serviceId });
+}
+
+async function handleAdminAddPhysioSlots(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const physiotherapyServiceId =
+    typeof parsed.data.physiotherapyServiceId === 'string' ? parsed.data.physiotherapyServiceId.trim() : '';
+  if (!UUID_REGEX.test(physiotherapyServiceId)) {
+    return adminErrorResponse('Please select a valid physiotherapy service.', 400);
+  }
+  const doctorId =
+    typeof parsed.data.doctorId === 'string' && UUID_REGEX.test(parsed.data.doctorId.trim())
+      ? parsed.data.doctorId.trim()
+      : null;
+
+  let dateTimes;
+  try {
+    dateTimes = normalizeSlotDatesAndTimes(parsed.data);
+  } catch {
+    return adminErrorResponse('Invalid physiotherapy slot times payload.', 400);
+  }
+  if (!dateTimes.ok) return adminErrorResponse(dateTimes.error, 400);
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `physiotherapy_slots?physiotherapy_service_id=eq.${encodeURIComponent(
+      physiotherapyServiceId
+    )}&slot_date=eq.${encodeURIComponent(dateTimes.slotDate)}&select=slot_time`,
+  }).catch(() => []);
+  const existingSet = new Set(
+    (Array.isArray(existingRows) ? existingRows : []).map((r) => String(r.slot_time).toLowerCase())
+  );
+  const newTimes = dateTimes.cleanTimes.filter((t) => !existingSet.has(t.toLowerCase()));
+  if (newTimes.length === 0) {
+    return adminErrorResponse('All selected time slots already exist for this physiotherapy session on that date.', 409);
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'physiotherapy_slots',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: newTimes.map((slotTime) => ({
+        physiotherapy_service_id: physiotherapyServiceId,
+        doctor_id: doctorId,
+        slot_date: dateTimes.slotDate,
+        slot_time: slotTime,
+        is_booked: false,
+      })),
+    });
+    const rows = Array.isArray(inserted) ? inserted : [inserted];
+    return adminJsonResponse(
+      {
+        ok: true,
+        slots: rows.map(serializePhysioSlotRow),
+        skippedCount: dateTimes.cleanTimes.length - newTimes.length,
+      },
+      201
+    );
+  } catch (err) {
+    return adminErrorResponse(err.message, err.status === 409 || err.code === '23505' ? 409 : err.status || 502);
+  }
+}
+
+async function handleAdminDeletePhysioSlot(slotId, env) {
+  if (!UUID_REGEX.test(slotId)) return adminErrorResponse('Invalid physiotherapy slot ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `physiotherapy_slots?id=eq.${encodeURIComponent(slotId)}&select=id,is_booked&limit=1`,
+  }).catch(() => []);
+  const slot = Array.isArray(rows) ? rows[0] : null;
+  if (!slot) return adminErrorResponse('Physiotherapy slot not found.', 404);
+  if (slot.is_booked) {
+    return adminErrorResponse('Cannot delete a physiotherapy slot that is already booked by a patient.', 409);
+  }
+
+  await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `physiotherapy_slots?id=eq.${encodeURIComponent(slotId)}`,
+    method: 'DELETE',
+  });
+  return adminJsonResponse({ ok: true, deletedId: slotId });
+}
+
+async function handleAdminUpdatePhysioBooking(bookingId, request, env, session) {
+  if (!UUID_REGEX.test(bookingId)) {
+    return adminErrorResponse('Invalid physiotherapy booking ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const patch = {};
+  if (parsed.data.bookingStatus !== undefined) {
+    const cleanStatus = String(parsed.data.bookingStatus || '').trim();
+    if (!['confirmed', 'completed', 'cancelled'].includes(cleanStatus)) {
+      return adminErrorResponse('Invalid booking status.', 400);
+    }
+    patch.booking_status = cleanStatus;
+    if (cleanStatus === 'completed') {
+      patch.verified_at = new Date().toISOString();
+      patch.verified_by = session.admin.email;
+    }
+  }
+  if (parsed.data.paymentStatus !== undefined) {
+    const cleanPay = String(parsed.data.paymentStatus || '').trim();
+    if (!['pending', 'paid', 'failed'].includes(cleanPay)) {
+      return adminErrorResponse('Invalid payment status.', 400);
+    }
+    patch.payment_status = cleanPay;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return adminErrorResponse('Please provide a valid physiotherapy booking update.', 400);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `physiotherapy_bookings?id=eq.${encodeURIComponent(bookingId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Physiotherapy booking not found.', 404);
+    return adminJsonResponse({ ok: true, booking: serializePhysioBookingRow(row) });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to update physiotherapy booking.', err.status || 502);
+  }
+}
+
 /**
  * Dispatch `/api/admin/*` API requests with strict session, Turnstile, and CSRF protections.
  */
@@ -1559,6 +2014,34 @@ export async function handleAdminApiRequest(request, env) {
   if (pathname.startsWith('/api/admin/lab-tests/') && method === 'DELETE') {
     const testId = pathname.slice('/api/admin/lab-tests/'.length);
     return handleAdminDeleteLabTest(testId, env);
+  }
+
+  if (pathname === '/api/admin/physiotherapy' && method === 'POST') {
+    return handleAdminCreatePhysioService(request, env);
+  }
+
+  if (pathname === '/api/admin/physiotherapy/slots' && method === 'POST') {
+    return handleAdminAddPhysioSlots(request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/physiotherapy/slots/') && method === 'DELETE') {
+    const slotId = pathname.slice('/api/admin/physiotherapy/slots/'.length);
+    return handleAdminDeletePhysioSlot(slotId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/physiotherapy/bookings/') && method === 'PATCH') {
+    const bookingId = pathname.slice('/api/admin/physiotherapy/bookings/'.length);
+    return handleAdminUpdatePhysioBooking(bookingId, request, env, session);
+  }
+
+  if (pathname.startsWith('/api/admin/physiotherapy/') && method === 'PATCH') {
+    const serviceId = pathname.slice('/api/admin/physiotherapy/'.length);
+    return handleAdminUpdatePhysioService(serviceId, request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/physiotherapy/') && method === 'DELETE') {
+    const serviceId = pathname.slice('/api/admin/physiotherapy/'.length);
+    return handleAdminDeletePhysioService(serviceId, env);
   }
 
   if (pathname.startsWith('/api/admin/prescriptions/') && pathname.endsWith('/image') && method === 'GET') {

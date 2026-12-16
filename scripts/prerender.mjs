@@ -20,6 +20,8 @@ import {
   serializeDoctorSlotRow,
   serializeLabSlotRow,
   serializeLabTestRow,
+  serializePhysioServiceRow,
+  serializePhysioSlotRow,
   serializeProductRow,
   supabaseRestRequest,
 } from '../worker/lib/supabase.js';
@@ -95,6 +97,8 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
     doctorSlots: [],
     labTests: [],
     labSlots: [],
+    physiotherapyServices: [],
+    physiotherapySlots: [],
   };
 
   if (process.env.MEDICSYS_PRERENDER_OFFLINE === '1') {
@@ -108,7 +112,7 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
 
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const [catRows, prodRows, doctorRows, docSlotRows, labRows, labSlotRows] = await withTimeout(
+    const [catRows, prodRows, doctorRows, docSlotRows, labRows, labSlotRows, physioRows, physioSlotRows] = await withTimeout(
       Promise.all([
         supabaseRestRequest({
           url: cfg.url,
@@ -139,6 +143,16 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
           url: cfg.url,
           apiKey: cfg.publicKey,
           path: `lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${today}&is_booked=eq.false&order=slot_date.asc,slot_time.asc`,
+        }).catch(() => []),
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.publicKey,
+          path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.asc',
+        }).catch(() => []),
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.publicKey,
+          path: `physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${today}&is_booked=eq.false&order=slot_date.asc,slot_time.asc`,
         }).catch(() => []),
       ]),
       timeoutMs,
@@ -178,6 +192,12 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
         serializeLabTestRow(r, doctorMap)
       ),
       labSlots: (Array.isArray(labSlotRows) ? labSlotRows : []).map(serializeLabSlotRow),
+      physiotherapyServices: (Array.isArray(physioRows) ? physioRows : []).map((r) =>
+        serializePhysioServiceRow(r, doctorMap)
+      ),
+      physiotherapySlots: (Array.isArray(physioSlotRows) ? physioSlotRows : []).map(
+        serializePhysioSlotRow
+      ),
     };
   } catch (err) {
     console.warn(`[prerender] Skipping remote catalog snapshot (${err?.message || 'offline'}); rendering static routes.`);
@@ -276,6 +296,7 @@ export async function runPrerender({
       products: catalog.products,
       doctors: catalog.doctors,
       labTests: catalog.labTests,
+      physiotherapyServices: catalog.physiotherapyServices,
     }),
     'utf8'
   );

@@ -58,9 +58,10 @@ export function DeliveryGuidePage() {
             Satanpur <span className="text-accent">Delivery &amp; Ordering Summary</span>
           </h1>
           <p className="section-subtitle">
-            Complete guide to free counter pickup, home delivery charges across Ward 01 and
-            Satanpur (up to {DELIVERY_CONFIG.maxDistanceKm} km: first {DELIVERY_CONFIG.freeDistanceKm} km
-            free, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km), supported payment methods, and Rx verification.
+            Complete guide to free counter pickup, home delivery charges across Ward Number 01,
+            Chok NH28, Mahadev Asthan, and Satanpur (up to {DELIVERY_CONFIG.maxDistanceKm} km: first{' '}
+            {DELIVERY_CONFIG.freeDistanceKm} km free, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km),
+            supported payment methods, and Rx verification.
           </p>
         </div>
 
@@ -70,7 +71,7 @@ export function DeliveryGuidePage() {
               id="satanpur-delivery-summary"
               eyebrow="Satanpur Delivery & Ordering Summary"
               question="Does Medicsys Pharmacy deliver medicines in Satanpur, Samastipur?"
-              directAnswer={`Yes. Medicsys Pharmacy offers home delivery of medicines and healthcare essentials strictly within ${DELIVERY_CONFIG.allowedVillage} (up to ${DELIVERY_CONFIG.maxDistanceKm} km from our Satanpur - Salempur Rd store). The first ${DELIVERY_CONFIG.freeDistanceKm} km is FREE (₹0), and distances beyond 5 km are charged at ₹${DELIVERY_CONFIG.ratePerKmInr} per extra km. Walk-in Store Pickup at our Ward 01 counter is always free (₹0) everyday between 8:00 AM and 10:00 PM.`}
+              directAnswer={`Yes. Medicsys Pharmacy offers home delivery of medicines and healthcare essentials strictly within ${DELIVERY_CONFIG.allowedVillage} (up to ${DELIVERY_CONFIG.maxDistanceKm} km from our ${companyInfo.streetAddress} store). The first ${DELIVERY_CONFIG.freeDistanceKm} km is FREE (₹0), and distances beyond 5 km are charged at ₹${DELIVERY_CONFIG.ratePerKmInr} per extra km. Walk-in Store Pickup at our Ward Number 01 counter is always free (₹0) everyday between 8:00 AM and 10:00 PM.`}
               facts={[
                 { label: 'Home Delivery Area', value: 'Satanpur village strictly within 15 km radius' },
                 { label: 'Delivery Fee', value: 'First 5 km FREE, then ₹20/km beyond 5 km (Pickup is ₹0 Free)' },

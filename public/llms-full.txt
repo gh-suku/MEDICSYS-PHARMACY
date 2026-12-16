@@ -5,17 +5,19 @@ Canonical URL: https://medicsyspharmacy.in/
 
 ## 1. Business Identity, Location & Contact (NAP)
 - Legal / Brand Name: Medicsys Pharmacy
-- Street Address: Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132
+- Street Address: Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132
 - District & State: Samastipur, Bihar, India (848132)
 - Geo Coordinates: 25.75212200900229, 85.7757575746452
 - Phone & WhatsApp: +91 7254063005
 - Support Email: support@medicsyspharmacy.in
 - Store Counter Hours: Everyday 8:00 AM to 10:00 PM
 - Customer Support Availability: 24 x 7
+- Pharmacist: Raju Kumar (Reg. No. 42866)
 - Grievance Officer: Raju Kumar (raju@medicsyspharmacy.in)
+- Website Developer: Sudhanshu Kumar (https://www.sudhanshu.pixir.in, sudhanshu@pixir.in)
 
 ## 2. Delivery Area, Fees & Fulfillment Rules
-- Store Counter Pickup: INR 0 (Free) at Satanpur - Salempur Rd, Ward 01, Ward 01, Satanpur.
+- Store Counter Pickup: INR 0 (Free) at Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur.
 - Home Delivery Coverage: Strictly limited to Satanpur village within 15 km radius.
 - Home Delivery Fee: First 5 km FREE (INR 0), then INR 20 per km beyond 5 km (minimum address length 5 characters).
 - Prescription (Rx / Schedule H / H1 / X) Medicines: Marked clearly as requiring a valid registered doctor prescription and licensed pharmacist verification prior to dispensing. No promotional advertising of Schedule H drugs.
@@ -103,13 +105,13 @@ Disclaimer: Educational wellness information only; not a substitute for professi
 ## Frequently Asked Questions (Topic-Grouped)
 ### Ordering & Satanpur Home Delivery
 **Q: Does Medicsys Pharmacy deliver medicines in Satanpur (home delivery)?**
-A: Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur - Salempur Rd store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.
+A: Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur Ward Number 01, Chok NH28, Mahadev Asthan store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.
 
 **Q: How do I order medicines online from Medicsys Pharmacy?**
 A: Browse All Products or open a category, add non-prescription essentials to your cart, sign in to your account, select Free Store Pickup or Satanpur Home Delivery (up to 15 km, first 5 km free), and confirm via Razorpay or Offline counter/cash payment.
 
 **Q: What are Medicsys Pharmacy store and delivery hours?**
-A: Our Satanpur - Salempur Rd, Ward 01 pharmacy counter is open Everyday from 8:00 AM to 10:00 PM for walk-in pickup, consultations, and local delivery. Online order and support assistance runs 24 x 7.
+A: Our Satanpur Ward Number 01, Chok NH28, Mahadev Asthan pharmacy counter is open Everyday from 8:00 AM to 10:00 PM for walk-in pickup, consultations, and local delivery. Online order and support assistance runs 24 x 7.
 
 **Q: Can customers outside Satanpur place an online order?**
 A: Customers from nearby Samastipur blocks can order online for Free Store Pickup (₹0) and collect directly at our Satanpur counter. Doorstep home delivery and home lab sample pickup are strictly limited to Satanpur within 15 km (first 5 km free).
@@ -129,13 +131,13 @@ A: Haan. Medicsys Pharmacy par aap checkout mein Offline Payment choose karke co
 
 ### Prescriptions (Rx) & Medicine Safety
 **Q: Are all medicines at Medicsys Pharmacy genuine and batch-verified?**
-A: Yes. Every medicine and health product is sourced strictly from authorized distributors, stored in clean conditions at our Ward 01 pharmacy, and checked for batch number and expiry date before packing or counter handover.
+A: Yes. Every medicine and health product is sourced strictly from authorized distributors, stored in clean conditions at our Ward Number 01, Chok NH28 pharmacy, and checked for batch number and expiry date before packing or counter handover.
 
 **Q: How do I upload a prescription (doctor parchi kaise upload karein)?**
 A: Open Upload Prescription (/prescription-medicines), capture a flat clear photo showing doctor name, registration details, patient name, date, and medicine lines, select Store Pickup (₹0) or Satanpur Home Delivery (up to 15 km, first 5 km free), and submit for pharmacist review.
 
 **Q: Why are prescription (Rx / Schedule H) medicines not sold freely without review?**
-A: Under Indian pharmacy norms and patient safety guidelines, medicines marked Rx or Schedule H/H1/X require a valid registered doctor’s prescription reviewed by our licensed pharmacist prior to dispensing or pickup.
+A: Under Indian pharmacy norms and patient safety guidelines, medicines marked Rx or Schedule H/H1/X require a valid registered doctor’s prescription reviewed by our licensed pharmacist (Raju Kumar, Reg. No. 42866) prior to dispensing or pickup.
 
 ### Doctor Consultancy & Diagnostic Lab Tests
 **Q: How do I book a doctor consultation in Samastipur or online?**

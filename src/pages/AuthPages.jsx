@@ -271,7 +271,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
 
   const completeAuth = (user) => {
     onAuthSuccess?.(user);
-    navigate('/account');
+    navigate('/');
   };
 
   const handlePasswordLogin = async (e) => {
@@ -851,7 +851,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
         rememberMe,
       });
       onAuthSuccess?.(res.user);
-      navigate('/account');
+      navigate('/');
     } catch (err) {
       setError(err.message);
     } finally {

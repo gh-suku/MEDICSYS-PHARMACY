@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Globe, Mail, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react';
+import { Clock, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
@@ -31,7 +31,8 @@ const SOCIAL_LINKS = [
 /**
  * Section 8 — Light White-to-Green Gradient Footer
  * Links all policies, cookie consent preferences, auth/account routes, crawl files,
- * 24 x 7 support email, Satanpur Samastipur Bihar 848132 location, and Grievance Officer.
+ * 24 x 7 support email, Satanpur Ward Number 01 location, Pharmacist, Grievance Officer,
+ * and Developer info.
  */
 export function Footer({ onOpenCookiePrefs }) {
   return (
@@ -107,10 +108,10 @@ export function Footer({ onOpenCookiePrefs }) {
                 </span>
               </li>
               <li className="footer-meta-item">
-                {/* TODO(owner): Update regulatory placeholders in src/data/siteData.js */}
+                {/* TODO(owner): Update drug licence placeholder in src/data/siteData.js */}
                 <span>
                   Licence: {companyInfo.regulatory.drugLicenceNumber} &bull; Pharmacist:{' '}
-                  {companyInfo.regulatory.pharmacistNameAndReg}
+                  <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>
                 </span>
               </li>
             </ul>
@@ -156,9 +157,17 @@ export function Footer({ onOpenCookiePrefs }) {
         </div>
 
         <div className="footer-bottom">
-          <p>
+          <p className="footer-bottom__copy">
             Copyright &copy; 2026 {companyInfo.brandName}. &bull; {companyInfo.address} &bull;{' '}
-            {companyInfo.supportHours}
+            {companyInfo.supportHours} &bull;{' '}
+            <a
+              href={companyInfo.developer.websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-dev-link"
+            >
+              Developed by Sudhanshu
+            </a>
           </p>
 
           <div className="footer-socials" aria-label="Social media channels">

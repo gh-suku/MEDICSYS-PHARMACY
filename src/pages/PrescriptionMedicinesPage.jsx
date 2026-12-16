@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { companyInfo } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
@@ -258,7 +259,10 @@ export function PrescriptionMedicinesPage({ currentUser }) {
           directAnswer="Capture a well-lit photo showing your doctor's name, registration number, patient details, date, and medicine list, select Store Pickup (₹0) or Satanpur Home Delivery within 15 km (first 5 km FREE, then ₹20/km), and submit securely. Our licensed pharmacist verifies Schedule H/H1 prescriptions and confirms availability before packing."
           facts={[
             { label: 'Accepted Formats', value: 'JPG, PNG, or WebP compressed safely before upload' },
-            { label: 'Review Authority', value: 'Licensed Pharmacist at Ward 01, Satanpur' },
+            {
+              label: 'Review Authority',
+              value: `Licensed Pharmacist ${companyInfo.regulatory.pharmacistNameAndReg} at ${companyInfo.streetAddress}`,
+            },
             { label: 'Delivery Coverage', value: 'Free Pickup or Satanpur within 15 km (first 5 km FREE, then ₹20/km)' },
             { label: 'Privacy Storage', value: 'Private non-public files accessible only to owner & reviewing staff' },
           ]}

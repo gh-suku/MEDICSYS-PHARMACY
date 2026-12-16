@@ -108,6 +108,12 @@ export function buildWebSiteNode(origin) {
     name: companyInfo.brandName,
     inLanguage: 'en-IN',
     publisher: { '@id': `${origin}/#organization` },
+    creator: {
+      '@type': 'Person',
+      name: companyInfo.developer.name,
+      url: companyInfo.developer.websiteUrl,
+      email: `mailto:${companyInfo.developer.email}`,
+    },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -144,7 +150,7 @@ export function buildServiceNodes(origin) {
       '@id': `${origin}/#service-delivery`,
       name: 'Medicine Store Pickup & Satanpur Home Delivery',
       serviceType: 'Pharmacy Delivery Service',
-      description: `Free counter pickup at Satanpur - Salempur Rd, Ward 01, or home delivery strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of ${DELIVERY_CONFIG.allowedVillage} (first ${DELIVERY_CONFIG.freeDistanceKm} km free, then ₹${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+      description: `Free counter pickup at ${companyInfo.streetAddress}, or home delivery strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of ${DELIVERY_CONFIG.allowedVillage} (first ${DELIVERY_CONFIG.freeDistanceKm} km free, then ₹${DELIVERY_CONFIG.ratePerKmInr}/km).`,
       provider,
       areaServed: area,
       url: `${origin}/products`,
@@ -180,6 +186,16 @@ export function buildServiceNodes(origin) {
       provider,
       areaServed: area,
       url: `${origin}/lab-tests`,
+    },
+    {
+      '@type': 'Service',
+      '@id': `${origin}/#service-physiotherapy`,
+      name: 'Physiotherapy & Home Rehab Visits',
+      serviceType: 'Physical Therapy & Rehabilitation Service',
+      description: `Book orthopedic rehabilitation, pain relief therapy, and daily physiotherapy sessions in Satanpur, Samastipur (free in-clinic visit or home visits within ${DELIVERY_CONFIG.maxDistanceKm} km).`,
+      provider,
+      areaServed: area,
+      url: `${origin}/physiotherapy`,
     },
   ];
 }
@@ -412,6 +428,54 @@ export function buildLabTestsSchemaNodes({ origin, canonical, labTests = [] }) {
   }));
 
   return [serviceNode, ...medicalTestNodes];
+}
+
+export function buildPhysiotherapySchemaNodes({ origin, canonical, physiotherapyServices = [] }) {
+  const activeServices = (Array.isArray(physiotherapyServices) ? physiotherapyServices : []).filter(
+    (s) => s && s.isActive !== false
+  );
+
+  const serviceNode = {
+    '@type': 'Service',
+    '@id': `${canonical}#physio-service`,
+    name: 'Physiotherapy & Home Rehab Visits in Satanpur',
+    serviceType: 'Physical Therapy & Rehabilitation',
+    description: `Book orthopedic, neurological rehabilitation, posture care, and pain relief physiotherapy in Satanpur, Samastipur. Free in-clinic visit or home therapy within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km free, then ₹${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+    provider: { '@id': `${origin}/#pharmacy` },
+    areaServed: {
+      '@type': 'AdministrativeArea',
+      name: `${DELIVERY_CONFIG.allowedVillage}, Samastipur, Bihar`,
+    },
+    ...(activeServices.length > 0
+      ? {
+          hasOfferCatalog: {
+            '@type': 'OfferCatalog',
+            name: 'Physiotherapy Sessions',
+            itemListElement: activeServices.map((s) => ({
+              '@type': 'Offer',
+              itemOffered: {
+                '@type': 'MedicalTherapy',
+                '@id': `${canonical}#physio-${encodeURIComponent(s.slug || s.id)}`,
+              },
+              priceCurrency: 'INR',
+              price: Number(s.priceInr ?? s.price ?? 0).toFixed(2),
+            })),
+          },
+        }
+      : {}),
+  };
+
+  const therapyNodes = activeServices.map((s) => ({
+    '@type': 'MedicalTherapy',
+    '@id': `${canonical}#physio-${encodeURIComponent(s.slug || s.id)}`,
+    name: s.name,
+    description:
+      s.description ||
+      `${s.sessionDuration || '45 mins'} physiotherapy session with ${s.therapistName || 'certified physiotherapist'}.`,
+    ...(s.category ? { relevantSpecialty: { '@type': 'MedicalSpecialty', name: s.category } } : {}),
+  }));
+
+  return [serviceNode, ...therapyNodes];
 }
 
 export function buildMedicalWebPageNode({

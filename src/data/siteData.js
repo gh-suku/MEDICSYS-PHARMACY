@@ -13,11 +13,12 @@ export const companyInfo = {
   accountEmail: 'account@medicsyspharmacy.in',
   openingHours: 'Everyday 8:00 AM to 10:00 PM',
   supportHours: '24 x 7',
-  streetAddress: 'Satanpur - Salempur Rd, Ward 01',
-  locality: 'Satanpur, Samastipur',
+  streetAddress: 'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan',
+  locality: 'Post Satanpur, Dist. Samastipur',
   region: 'Bihar',
   postalCode: '848132',
-  address: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
+  address:
+    'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132',
   coordinates: {
     latitude: 25.75212200900229,
     longitude: 85.7757575746452,
@@ -26,11 +27,11 @@ export const companyInfo = {
     'https://www.google.com/maps/search/?api=1&query=25.75212200900229,85.7757575746452',
   googleMapsEmbedUrl:
     'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3593.558137175641!2d85.7757575746452!3d25.75212200900229!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39ed8f180062b711%3A0xc0358009ba264929!2sMedicsys%20pharmacy!5e0!3m2!1sen!2sin!4v1797222369870!5m2!1sen!2sin',
-  // TODO(owner): Replace regulatory, pharmacist, GBP, and social placeholders listed in docs/seo-todo-for-owner.md
+  // TODO(owner): Replace regulatory, GBP, and social placeholders listed in docs/seo-todo-for-owner.md
   regulatory: {
     drugLicenceNumber: '[DRUG LICENCE NO.]',
     gstin: '[GSTIN]',
-    pharmacistNameAndReg: '[PHARMACIST NAME + REGISTRATION NO.]',
+    pharmacistNameAndReg: 'Raju Kumar (Reg. No. 42866)',
     googleBusinessProfileUrl: '[GOOGLE BUSINESS PROFILE URL]',
   },
   socialProfiles: {
@@ -44,8 +45,19 @@ export const companyInfo = {
     name: 'Raju Kumar',
     title: 'Grievance Officer',
     email: 'raju@medicsyspharmacy.in',
-    address: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
+    address:
+      'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132',
     availability: '24 x 7 Support Desk',
+  },
+  developer: {
+    name: 'Sudhanshu Kumar',
+    role: 'Software & Web Developer',
+    projectNote:
+      'Founder of Pixir (pixir.in) — building privacy-first, client-side WebGPU & WebAssembly AI tools and modern web applications.',
+    location: 'Chennai, India',
+    websiteUrl: 'https://www.sudhanshu.pixir.in',
+    websiteLabel: 'www.sudhanshu.pixir.in',
+    email: 'sudhanshu@pixir.in',
   },
   // TODO(owner): Replace with live Google Analytics 4 Measurement ID (e.g. G-XXXXXXXXXX)
   analytics: {
@@ -71,11 +83,9 @@ export const navigationLinks = [
       { label: 'Upload Prescription (Rx)', href: '/prescription-medicines', routeTo: '/prescription-medicines' },
       { label: 'Doctor Consultancy', href: '/doctor-consultancy', routeTo: '/doctor-consultancy' },
       { label: 'Lab Tests', href: '/lab-tests', routeTo: '/lab-tests' },
+      { label: 'Physiotherapy', href: '/physiotherapy', routeTo: '/physiotherapy' },
       { label: 'Satanpur Delivery & Ordering', href: '/satanpur-delivery', routeTo: '/satanpur-delivery' },
-      { label: 'OTC Health Guidelines', href: '/otc-health-products', routeTo: '/otc-health-products' },
-      { label: 'Wellness & Nutrition', href: '/wellness-nutrition', routeTo: '/wellness-nutrition' },
-      { label: 'Baby Care Guidelines', href: '/baby-care-products', routeTo: '/baby-care-products' },
-      { label: 'All Pharmacy Services', href: '/#services' },
+      { label: 'All Pharmacy Services', href: '/#services', routeTo: '/#services' },
     ],
   },
   {
@@ -488,7 +498,7 @@ export const faqTopics = [
         id: 'delivery-satanpur',
         question: 'Does Medicsys Pharmacy deliver medicines in Satanpur (home delivery)?',
         answer:
-          'Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur - Salempur Rd store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.',
+          'Yes. Medicsys Pharmacy delivers medicines and wellness orders strictly in Satanpur (Samastipur, Bihar 848132) within 15 km of our Satanpur Ward Number 01, Chok NH28, Mahadev Asthan store: the first 5 km is FREE, and distances beyond 5 km are ₹20 per km. Counter pickup at the store is always ₹0.',
       },
       {
         id: 'order-steps',
@@ -500,7 +510,7 @@ export const faqTopics = [
         id: 'delivery-hours',
         question: 'What are Medicsys Pharmacy store and delivery hours?',
         answer:
-          'Our Satanpur - Salempur Rd, Ward 01 pharmacy counter is open Everyday from 8:00 AM to 10:00 PM for walk-in pickup, consultations, and local delivery. Online order and support assistance runs 24 x 7.',
+          'Our Satanpur Ward Number 01, Chok NH28, Mahadev Asthan pharmacy counter is open Everyday from 8:00 AM to 10:00 PM for walk-in pickup, consultations, and local delivery. Online order and support assistance runs 24 x 7.',
       },
       {
         id: 'outside-satanpur',
@@ -548,7 +558,7 @@ export const faqTopics = [
         id: 'genuine-medicines',
         question: 'Are all medicines at Medicsys Pharmacy genuine and batch-verified?',
         answer:
-          'Yes. Every medicine and health product is sourced strictly from authorized distributors, stored in clean conditions at our Ward 01 pharmacy, and checked for batch number and expiry date before packing or counter handover.',
+          'Yes. Every medicine and health product is sourced strictly from authorized distributors, stored in clean conditions at our Ward Number 01, Chok NH28 pharmacy, and checked for batch number and expiry date before packing or counter handover.',
       },
       {
         id: 'upload-rx-steps',
@@ -560,7 +570,7 @@ export const faqTopics = [
         id: 'schedule-h-policy',
         question: 'Why are prescription (Rx / Schedule H) medicines not sold freely without review?',
         answer:
-          'Under Indian pharmacy norms and patient safety guidelines, medicines marked Rx or Schedule H/H1/X require a valid registered doctor’s prescription reviewed by our licensed pharmacist prior to dispensing or pickup.',
+          'Under Indian pharmacy norms and patient safety guidelines, medicines marked Rx or Schedule H/H1/X require a valid registered doctor’s prescription reviewed by our licensed pharmacist (Raju Kumar, Reg. No. 42866) prior to dispensing or pickup.',
       },
     ],
   },
@@ -630,6 +640,7 @@ export const footerColumns = [
       { label: 'Upload Prescription (Rx)', href: '/prescription-medicines' },
       { label: 'Doctor Consultancy', href: '/doctor-consultancy' },
       { label: 'Lab Tests', href: '/lab-tests' },
+      { label: 'Physiotherapy', href: '/physiotherapy' },
       { label: 'OTC Health Guidelines', href: '/otc-health-products' },
       { label: 'Wellness & Nutrition', href: '/wellness-nutrition' },
       { label: 'Baby Care Guidelines', href: '/baby-care-products' },

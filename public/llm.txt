@@ -5,5 +5,7 @@
 ## Contact & Governance
 - Website: https://medicsyspharmacy.in
 - Support Desk (24 x 7): support@medicsyspharmacy.in
+- Pharmacist: Raju Kumar (Reg. No. 42866)
 - Grievance Officer: Raju Kumar (raju@medicsyspharmacy.in)
-- Address: Satanpur, Samastipur, Bihar 848132, India
+- Address: Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132, India
+- Developer: Sudhanshu Kumar (https://www.sudhanshu.pixir.in, sudhanshu@pixir.in)

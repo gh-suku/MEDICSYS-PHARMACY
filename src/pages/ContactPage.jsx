@@ -41,7 +41,7 @@ export function ContactPage() {
           </h1>
 
           <p className="section-subtitle">
-            Call, WhatsApp, or visit our medical store in Samastipur on Satanpur - Salempur Rd for
+            Call, WhatsApp, or visit our medical store in Samastipur at {companyInfo.streetAddress} for
             medicines, prescription guidance, doctor consultations, and lab sample collection.
           </p>
         </div>

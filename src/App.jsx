@@ -41,6 +41,7 @@ const ProductDetailPage = lazyNamed(() => import('./pages/ProductDetailPage'), '
 const AdminLoginPage = lazyNamed(() => import('./pages/AdminLoginPage'), 'AdminLoginPage');
 const DoctorConsultancyPage = lazyNamed(() => import('./pages/DoctorConsultancyPage'), 'DoctorConsultancyPage');
 const LabTestsPage = lazyNamed(() => import('./pages/LabTestsPage'), 'LabTestsPage');
+const PhysiotherapyPage = lazyNamed(() => import('./pages/PhysiotherapyPage'), 'PhysiotherapyPage');
 const PrescriptionMedicinesPage = lazyNamed(() => import('./pages/PrescriptionMedicinesPage'), 'PrescriptionMedicinesPage');
 const ServiceGuidePage = lazyNamed(() => import('./pages/ServiceGuidePage'), 'ServiceGuidePage');
 const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
@@ -158,6 +159,9 @@ function AppShell() {
   const [catalogLabTests, setCatalogLabTests] = useState(() =>
     Array.isArray(initialCatalog?.labTests) ? initialCatalog.labTests : []
   );
+  const [catalogPhysioServices, setCatalogPhysioServices] = useState(() =>
+    Array.isArray(initialCatalog?.physiotherapyServices) ? initialCatalog.physiotherapyServices : []
+  );
   const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalog);
   const [catalogError, setCatalogError] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
@@ -192,6 +196,7 @@ function AppShell() {
       products: catalogProducts,
       doctors: catalogDoctors,
       labTests: catalogLabTests,
+      physiotherapyServices: catalogPhysioServices,
       statusCode,
     });
     syncClientDocumentHead(meta);
@@ -201,6 +206,7 @@ function AppShell() {
     catalogProducts,
     catalogDoctors,
     catalogLabTests,
+    catalogPhysioServices,
     statusCode,
   ]);
 
@@ -387,6 +393,7 @@ function AppShell() {
   const ActiveCheckoutPage = ssrPages?.CheckoutPage || CheckoutPage;
   const ActiveDoctorConsultancyPage = ssrPages?.DoctorConsultancyPage || DoctorConsultancyPage;
   const ActiveLabTestsPage = ssrPages?.LabTestsPage || LabTestsPage;
+  const ActivePhysiotherapyPage = ssrPages?.PhysiotherapyPage || PhysiotherapyPage;
   const ActivePrescriptionMedicinesPage =
     ssrPages?.PrescriptionMedicinesPage || PrescriptionMedicinesPage;
   const ActiveServiceGuidePage = ssrPages?.ServiceGuidePage || ServiceGuidePage;
@@ -489,6 +496,17 @@ function AppShell() {
           initialLabTests={initialCatalog?.labTests}
           initialSlots={initialCatalog?.labSlots}
           onLabTestsLoaded={setCatalogLabTests}
+        />
+      );
+    }
+
+    if (pathname === '/physiotherapy') {
+      return (
+        <ActivePhysiotherapyPage
+          currentUser={currentUser}
+          initialPhysioServices={initialCatalog?.physiotherapyServices}
+          initialSlots={initialCatalog?.physiotherapySlots}
+          onPhysioServicesLoaded={setCatalogPhysioServices}
         />
       );
     }
@@ -650,6 +668,7 @@ function AppShell() {
         cartCount={totalCartCount}
         currentUser={currentUser}
         categories={catalogCategories}
+        products={catalogProducts}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenCart={() => setCartOpen(true)}
         onSelectCategory={handleOpenCategory}

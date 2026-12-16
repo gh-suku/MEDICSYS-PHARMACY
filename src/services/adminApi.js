@@ -137,6 +137,46 @@ export function deleteLabSlotInSupabase(slotId) {
   });
 }
 
+export function createPhysioServiceInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/physiotherapy', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function updatePhysioServiceInSupabase(serviceId, formDataOrPayload) {
+  return adminApiRequest(`/api/admin/physiotherapy/${encodeURIComponent(serviceId)}`, {
+    method: 'PATCH',
+    body: formDataOrPayload,
+  });
+}
+
+export function deletePhysioServiceInSupabase(serviceId) {
+  return adminApiRequest(`/api/admin/physiotherapy/${encodeURIComponent(serviceId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addPhysioSlotsInSupabase(payload) {
+  return adminApiRequest('/api/admin/physiotherapy/slots', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function deletePhysioSlotInSupabase(slotId) {
+  return adminApiRequest(`/api/admin/physiotherapy/slots/${encodeURIComponent(slotId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function updatePhysioBookingInSupabase(bookingId, payload) {
+  return adminApiRequest(`/api/admin/physiotherapy/bookings/${encodeURIComponent(bookingId)}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
 export function updatePrescriptionInSupabase(prescriptionId, payload) {
   return adminApiRequest(`/api/admin/prescriptions/${encodeURIComponent(prescriptionId)}`, {
     method: 'PATCH',

@@ -9,12 +9,14 @@ This document tracks every manual placeholder left for you to fill in across the
 | Field | Current Value | Where It Appears |
 | :--- | :--- | :--- |
 | Business Name | `Medicsys Pharmacy` | Header, Footer, `/contact`, `/about`, JSON-LD |
-| Street Address | `Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132` | Footer, `/contact`, `/about`, Checkout/Policies, JSON-LD |
+| Street Address | `Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132` | Footer, `/contact`, `/about`, Checkout/Policies, JSON-LD |
 | Phone & WhatsApp | `+91 7254063005` (`7254063005`) | `tel:` & `wa.me` links in Footer, `/contact`, `/about`, JSON-LD |
 | Store Hours | `Everyday 8:00 AM to 10:00 PM` | Footer, `/contact`, `/about`, JSON-LD (`08:00`–`22:00`) |
 | Coordinates | `25.75212200900229, 85.7757575746452` | `/contact` Google Maps embed & `GeoCoordinates` JSON-LD |
 | Emails | `support@medicsyspharmacy.in` / `account@medicsyspharmacy.in` | Footer, `/contact`, Policies, Emails |
+| Pharmacist | `Raju Kumar (Reg. No. 42866)` | Footer, `/contact`, `/about`, `/editorial-policy`, `/prescription-medicines` |
 | Grievance Officer | `Raju Kumar` (`raju@medicsyspharmacy.in`) | Footer, `/contact`, `/about`, Policies |
+| Developer | `Sudhanshu Kumar` (`https://www.sudhanshu.pixir.in`, `sudhanshu@pixir.in`) | Footer, `/about`, `/contact`, JSON-LD |
 
 ---
 
@@ -24,7 +26,7 @@ Search for `TODO(owner)` across `src/` (primarily centralized in [siteData.js](f
 
 - **`[DRUG LICENCE NO.]`** — Your Bihar State Pharmacy / Retail Drug Licence number (Form 20 / 21 or 20B / 21B). Update `companyInfo.regulatory.drugLicenceNumber` in `src/data/siteData.js`.
 - **`[GSTIN]`** — Your Goods and Services Tax Identification Number. Update `companyInfo.regulatory.gstin` in `src/data/siteData.js`.
-- **`[PHARMACIST NAME + REGISTRATION NO.]`** — Registered Pharmacist name and State Pharmacy Council registration number (critical for E-E-A-T and YMYL trust). Update `companyInfo.regulatory.pharmacistNameAndReg` in `src/data/siteData.js`.
+- **`Raju Kumar (Reg. No. 42866)`** — Confirmed in `companyInfo.regulatory.pharmacistNameAndReg` in `src/data/siteData.js`.
 - **`[GOOGLE BUSINESS PROFILE URL]`** — Share/short URL of your verified Google Business Profile listing (`https://g.page/...` or canonical Maps place link). Update `companyInfo.regulatory.googleBusinessProfileUrl` in `src/data/siteData.js`.
 - **`[SOCIAL PROFILES]`** — Replace placeholder strings inside `companyInfo.socialProfiles` (`facebook`, `youtube`, `instagram`, `linkedin`) in `src/data/siteData.js` with your real `https://...` URLs. Once replaced with live `https://` URLs, footer social buttons automatically link out externally and Phase 4 schema `sameAs` will include them.
 - **`[GA4_MEASUREMENT_ID]`** — Replace `companyInfo.analytics.ga4MeasurementId` in `src/data/siteData.js` with your live Google Analytics 4 Measurement ID (`G-XXXXXXXXXX`). Analytics remains strictly consent-gated behind Cookie Consent (`analytics === true`) and tracks `view_item`, `add_to_cart`, `begin_checkout`, `purchase`, `book_consultation`, `book_lab_test`, `upload_prescription`, `click_call`, `click_whatsapp`, `get_directions`, and `ai_referral` (`chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`).
@@ -36,7 +38,7 @@ Search for `TODO(owner)` across `src/` (primarily centralized in [siteData.js](f
 ### Claim & Verify Local Directories (Use Exact Identical NAP)
 Always paste the **exact** string below on every directory so Google connects all local citations cleanly:
 - **Name:** `Medicsys Pharmacy`
-- **Address:** `Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132`
+- **Address:** `Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132`
 - **Phone:** `+91 7254063005`
 - **Website:** `https://medicsyspharmacy.in`
 

@@ -148,6 +148,8 @@ async function routeApiRequest(request, env) {
     path.startsWith('/api/consultations/') ||
     path === '/api/lab-tests' ||
     path.startsWith('/api/lab-tests/') ||
+    path === '/api/physiotherapy' ||
+    path.startsWith('/api/physiotherapy/') ||
     path === '/api/prescriptions' ||
     path.startsWith('/api/prescriptions/') ||
     path.startsWith('/api/qr/')
@@ -390,10 +392,10 @@ async function handleSitemapRequest(request, env, url) {
 async function fetchPublicMarkdownCatalog(env) {
   const cfg = resolveSupabaseConfig(env);
   if (!cfg.hasReadAccess) {
-    return { categories: [], products: [], doctors: [], labTests: [] };
+    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [] };
   }
   try {
-    const [catRows, prodRows, docRows, labRows] = await Promise.all([
+    const [catRows, prodRows, docRows, labRows, physioRows] = await Promise.all([
       safeSupabaseQuery(
         supabaseRestRequest({
           url: cfg.url,
@@ -419,7 +421,14 @@ async function fetchPublicMarkdownCatalog(env) {
         supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.readKey,
-          path: 'lab_tests?select=id,name,sample_type,report_time,price,is_active&is_active=eq.true&limit=40',
+          path: 'lab_tests?select=id,name,sample_type,report_time,price_inr,is_active&is_active=eq.true&limit=40',
+        })
+      ).catch(() => []),
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'physiotherapy_services?select=id,name,category,therapist_name,session_duration,price_inr,is_active&is_active=eq.true&limit=40',
         })
       ).catch(() => []),
     ]);
@@ -438,12 +447,21 @@ async function fetchPublicMarkdownCatalog(env) {
       name: t.name,
       sampleType: t.sample_type,
       reportTime: t.report_time,
-      priceInr: Number(t.price || 0) / 100,
+      priceInr: Number(t.price_inr ?? t.price ?? 0),
       isActive: t.is_active !== false,
     }));
-    return { categories, products, doctors, labTests };
+    const physiotherapyServices = (Array.isArray(physioRows) ? physioRows : []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      therapistName: p.therapist_name,
+      sessionDuration: p.session_duration,
+      priceInr: Number(p.price_inr ?? 0),
+      isActive: p.is_active !== false,
+    }));
+    return { categories, products, doctors, labTests, physiotherapyServices };
   } catch {
-    return { categories: [], products: [], doctors: [], labTests: [] };
+    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [] };
   }
 }
 
@@ -548,7 +566,8 @@ async function handlePublicHtmlRequest(request, env) {
           targetNorm === '/' ||
           targetNorm === '/products' ||
           targetNorm === '/doctor-consultancy' ||
-          targetNorm === '/lab-tests'
+          targetNorm === '/lab-tests' ||
+          targetNorm === '/physiotherapy'
             ? await fetchPublicMarkdownCatalog(env)
             : {};
         const md = buildPageMarkdown({ pathname: targetNorm, ...mdCatalog });

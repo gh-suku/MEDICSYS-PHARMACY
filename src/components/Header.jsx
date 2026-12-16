@@ -13,6 +13,7 @@ export function Header({
   cartCount,
   currentUser,
   categories = [],
+  products = [],
   onOpenSearch,
   onOpenCart,
   onSelectCategory,
@@ -21,10 +22,26 @@ export function Header({
   const { pathname } = useRouter();
   const [activeNav, setActiveNav] = useState('home');
   const [openDropdown, setOpenDropdown] = useState(null);
+  const [pinnedDropdown, setPinnedDropdown] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(null);
   const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef(null);
+  const closeTimerRef = useRef(null);
+
+  const cancelCloseTimer = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const closeAllMenus = () => {
+    cancelCloseTimer();
+    setOpenDropdown(null);
+    setPinnedDropdown(null);
+    setMobileMenuOpen(false);
+  };
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 12);
@@ -35,28 +52,56 @@ export function Header({
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (headerRef.current && !headerRef.current.contains(event.target)) {
-        setOpenDropdown(null);
-        setMobileMenuOpen(false);
+        closeAllMenus();
       }
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setOpenDropdown(null);
-        setMobileMenuOpen(false);
+        closeAllMenus();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      cancelCloseTimer();
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
+  const handleOpenOnHover = (itemId) => {
+    cancelCloseTimer();
+    setOpenDropdown(itemId);
+    setPinnedDropdown((prev) => (prev && prev !== itemId ? null : prev));
+  };
+
+  const handleScheduleHoverClose = (itemId) => {
+    cancelCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      setOpenDropdown((current) => (current === itemId ? null : current));
+    }, 150);
+  };
+
+  const handleTriggerClick = (itemId) => {
+    cancelCloseTimer();
+    const currentlyVisible = openDropdown === itemId || pinnedDropdown === itemId;
+    if (currentlyVisible) {
+      if (pinnedDropdown === itemId) {
+        setPinnedDropdown(null);
+        setOpenDropdown(null);
+      } else {
+        setPinnedDropdown(itemId);
+        setOpenDropdown(itemId);
+      }
+    } else {
+      setPinnedDropdown(itemId);
+      setOpenDropdown(itemId);
+    }
+  };
+
   const handleDropdownItemClick = (item, parentId) => {
     setActiveNav(parentId);
-    setOpenDropdown(null);
-    setMobileMenuOpen(false);
+    closeAllMenus();
     if (item.categoryId && onSelectCategory) {
       onSelectCategory(item.categoryId);
     } else if (item.tipId && onSelectTip) {
@@ -79,15 +124,18 @@ export function Header({
       };
     }
     if (item.id !== 'products') return item;
-    const catList = Array.isArray(categories) ? categories : [];
+    const prodList = Array.isArray(products)
+      ? products.filter((p) => p && p.isActive !== false && p.slug)
+      : [];
+    void categories;
     return {
       ...item,
       dropdown: [
         { label: 'All Pharmacy Products', href: '/products', routeTo: '/products' },
-        ...catList.map((cat) => ({
-          label: cat.name || cat.title,
-          href: `/category/${encodeURIComponent(cat.slug || cat.id)}`,
-          categoryId: cat.slug || cat.id,
+        ...prodList.slice(0, 12).map((prod) => ({
+          label: prod.name || prod.title || prod.slug,
+          href: `/product/${encodeURIComponent(prod.slug)}`,
+          routeTo: `/product/${encodeURIComponent(prod.slug)}`,
         })),
       ],
     };
@@ -109,12 +157,14 @@ export function Header({
           <nav className="header-nav" aria-label="Primary Navigation">
             {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
-              const isOpen = openDropdown === item.id;
+              const isOpen = openDropdown === item.id || pinnedDropdown === item.id;
               const isRouteActive =
                 (item.id === 'products' && (pathname === '/products' || pathname.startsWith('/category/') || pathname.startsWith('/product/'))) ||
                 (item.id === 'services' &&
                   (pathname === '/doctor-consultancy' ||
                     pathname === '/lab-tests' ||
+                    pathname === '/physiotherapy' ||
+                    pathname === '/satanpur-delivery' ||
                     pathname === '/scan-qr' ||
                     pathname === '/prescription-medicines' ||
                     pathname === '/otc-health-products' ||
@@ -131,7 +181,8 @@ export function Header({
                 <div
                   key={item.id}
                   className="nav-item"
-                  onMouseLeave={() => hasDropdown && setOpenDropdown(null)}
+                  onMouseEnter={() => hasDropdown && handleOpenOnHover(item.id)}
+                  onMouseLeave={() => hasDropdown && handleScheduleHoverClose(item.id)}
                 >
                   {hasDropdown ? (
                     <button
@@ -139,8 +190,7 @@ export function Header({
                       className={`nav-link ${isActive ? 'nav-link--active' : ''}`}
                       aria-expanded={isOpen}
                       aria-haspopup="menu"
-                      onClick={() => setOpenDropdown(isOpen ? null : item.id)}
-                      onMouseEnter={() => setOpenDropdown(item.id)}
+                      onClick={() => handleTriggerClick(item.id)}
                     >
                       {item.label}
                       <ChevronDown size={15} aria-hidden="true" />
@@ -159,27 +209,32 @@ export function Header({
                   )}
 
                   {hasDropdown && isOpen && (
-                    <div className="nav-dropdown" role="menu">
-                      {item.dropdown.map((sub) => (
-                        <AppLink
-                          key={sub.label}
-                          to={sub.href}
-                          role="menuitem"
-                          className="nav-dropdown__link"
-                          onClick={(e) => {
-                            if (sub.routeTo) {
-                              setActiveNav(item.id);
-                              setOpenDropdown(null);
-                              setMobileMenuOpen(false);
-                              return;
-                            }
-                            e.preventDefault();
-                            handleDropdownItemClick(sub, item.id);
-                          }}
-                        >
-                          <span>{sub.label}</span>
-                        </AppLink>
-                      ))}
+                    <div
+                      className="nav-dropdown-wrap"
+                      onMouseEnter={() => handleOpenOnHover(item.id)}
+                      onMouseLeave={() => handleScheduleHoverClose(item.id)}
+                    >
+                      <div className="nav-dropdown" role="menu">
+                        {item.dropdown.map((sub) => (
+                          <AppLink
+                            key={sub.href || sub.label}
+                            to={sub.href}
+                            role="menuitem"
+                            className="nav-dropdown__link"
+                            onClick={(e) => {
+                              if (sub.routeTo || (!sub.categoryId && !sub.tipId)) {
+                                setActiveNav(item.id);
+                                closeAllMenus();
+                                return;
+                              }
+                              e.preventDefault();
+                              handleDropdownItemClick(sub, item.id);
+                            }}
+                          >
+                            <span>{sub.label}</span>
+                          </AppLink>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -277,13 +332,13 @@ export function Header({
                         <div className="mobile-sublinks">
                           {item.dropdown.map((sub) => (
                             <AppLink
-                              key={sub.label}
+                              key={sub.href || sub.label}
                               to={sub.href}
                               className="nav-dropdown__link"
                               onClick={(e) => {
-                                if (sub.routeTo) {
+                                if (sub.routeTo || (!sub.categoryId && !sub.tipId)) {
                                   setActiveNav(item.id);
-                                  setMobileMenuOpen(false);
+                                  closeAllMenus();
                                   return;
                                 }
                                 e.preventDefault();

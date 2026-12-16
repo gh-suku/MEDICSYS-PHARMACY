@@ -87,7 +87,7 @@ export function EditorialPolicyPage() {
                 accordance with Indian pharmacy dispensing standards at {companyInfo.address}.
               </p>
               <div className="cart-summary-box" style={{ marginTop: 'var(--space-sm)' }}>
-                {/* TODO(owner): Update regulatory credential placeholders once issued/uploaded */}
+                {/* TODO(owner): Update drug licence placeholder once issued/uploaded */}
                 <div className="auth-row-between">
                   <span className="benefit-card__desc">Supervising Pharmacist &amp; Reg. No.</span>
                   <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>

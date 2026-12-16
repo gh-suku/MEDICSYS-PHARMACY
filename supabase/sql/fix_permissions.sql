@@ -1,7 +1,7 @@
 -- ============================================================================
 -- fix_permissions.sql — Run ONCE in Supabase SQL Editor -> New Query
 -- Repairs permissions, RLS policies, Storage buckets, and missing upgrade
--- columns across ALL 12 Medicsys Pharmacy tables and both Storage buckets.
+-- columns across ALL 15 Medicsys Pharmacy tables and both Storage buckets.
 -- (Note: `00_complete_setup.sql` already includes everything below.)
 -- ============================================================================
 
@@ -131,6 +131,30 @@ BEGIN
     ALTER TABLE public.lab_test_bookings ENABLE ROW LEVEL SECURITY;
     ALTER TABLE public.lab_test_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT NULL DEFAULT '';
     GRANT ALL PRIVILEGES ON TABLE public.lab_test_bookings TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'physiotherapy_services') THEN
+    ALTER TABLE public.physiotherapy_services ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "Public read active physiotherapy services" ON public.physiotherapy_services;
+    CREATE POLICY "Public read active physiotherapy services"
+      ON public.physiotherapy_services FOR SELECT TO anon, authenticated USING (is_active = true);
+    GRANT SELECT ON TABLE public.physiotherapy_services TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.physiotherapy_services TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'physiotherapy_slots') THEN
+    ALTER TABLE public.physiotherapy_slots ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "Public read physiotherapy slots" ON public.physiotherapy_slots;
+    CREATE POLICY "Public read physiotherapy slots"
+      ON public.physiotherapy_slots FOR SELECT TO anon, authenticated USING (true);
+    GRANT SELECT ON TABLE public.physiotherapy_slots TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.physiotherapy_slots TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'physiotherapy_bookings') THEN
+    ALTER TABLE public.physiotherapy_bookings ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE public.physiotherapy_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT NULL DEFAULT '';
+    GRANT ALL PRIVILEGES ON TABLE public.physiotherapy_bookings TO service_role;
   END IF;
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'prescriptions') THEN
