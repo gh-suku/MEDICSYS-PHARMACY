@@ -35,10 +35,10 @@ export const companyInfo = {
     googleBusinessProfileUrl: '[GOOGLE BUSINESS PROFILE URL]',
   },
   socialProfiles: {
-    // TODO(owner): Replace social profile URLs before Phase 4 sameAs publishing
+    // TODO(owner): Replace remaining social profile URLs before Phase 4 sameAs publishing
     facebook: '[SOCIAL PROFILES: Facebook URL]',
     youtube: '[SOCIAL PROFILES: YouTube URL]',
-    instagram: '[SOCIAL PROFILES: Instagram URL]',
+    instagram: 'https://www.instagram.com/medicsys7254063005/',
     linkedin: '[SOCIAL PROFILES: LinkedIn URL]',
   },
   grievanceOfficer: {
@@ -53,10 +53,10 @@ export const companyInfo = {
     name: 'Sudhanshu Kumar',
     role: 'Software & Web Developer',
     projectNote:
-      'Founder of Pixir (pixir.in) — building privacy-first, client-side WebGPU & WebAssembly AI tools and modern web applications.',
+      'Founder of Pixir — building privacy-first, AI tools and modern web applications.',
     location: 'Chennai, India',
-    websiteUrl: 'https://www.sudhanshu.pixir.in',
-    websiteLabel: 'www.sudhanshu.pixir.in',
+    websiteUrl: 'https://sudhanshu.pixir.in',
+    websiteLabel: 'sudhanshu.pixir.in',
     email: 'sudhanshu@pixir.in',
   },
   // TODO(owner): Replace with live Google Analytics 4 Measurement ID (e.g. G-XXXXXXXXXX)

@@ -35,8 +35,8 @@ test('Phase 3 NAP & Placeholders: single-source NAP matches verified Satanpur in
   assert.equal(companyInfo.regulatory.googleBusinessProfileUrl, '[GOOGLE BUSINESS PROFILE URL]');
 
   assert.equal(companyInfo.developer.name, 'Sudhanshu Kumar');
-  assert.equal(companyInfo.developer.websiteUrl, 'https://www.sudhanshu.pixir.in');
-  assert.equal(companyInfo.developer.websiteLabel, 'www.sudhanshu.pixir.in');
+  assert.equal(companyInfo.developer.websiteUrl, 'https://sudhanshu.pixir.in');
+  assert.equal(companyInfo.developer.websiteLabel, 'sudhanshu.pixir.in');
   assert.equal(companyInfo.developer.email, 'sudhanshu@pixir.in');
 
   const aboutNav = navigationLinks.find((n) => n.id === 'about');
@@ -72,7 +72,7 @@ test('Phase 3 Routes & Sitemap: /about and /contact metadata, schema types, and 
   assert.equal(pharmacyNode.hasMap, companyInfo.googleMapsUrl);
   const websiteNode = contactGraph.find((n) => n['@type'] === 'WebSite');
   assert.equal(websiteNode?.creator?.name, 'Sudhanshu Kumar');
-  assert.equal(websiteNode?.creator?.url, 'https://www.sudhanshu.pixir.in');
+  assert.equal(websiteNode?.creator?.url, 'https://sudhanshu.pixir.in');
 
   const sitemapXml = buildPagesSitemapXml();
   assert.ok(sitemapXml.includes('<loc>https://medicsyspharmacy.in/about</loc>'));
@@ -116,7 +116,7 @@ test('Phase 3 Prerendered Local Pages: /about, /contact, and Footer render full 
       );
       assert.match(html, /Pharmacist:[\s\S]*Raju Kumar \(Reg\. No\. 42866\)/);
       assert.match(html, /Developed by Sudhanshu/);
-      assert.match(html, /https:\/\/www\.sudhanshu\.pixir\.in/);
+      assert.match(html, /https:\/\/sudhanshu\.pixir\.in/);
       assert.match(html, /tel:\+917254063005/);
       assert.match(html, /https:\/\/wa\.me\/917254063005/);
       assert.match(html, /Everyday 8:00 AM to 10:00 PM/);

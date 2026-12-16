@@ -421,7 +421,6 @@ function AppShell() {
           onRetryCatalog={loadCatalog}
           onAddToCart={handleAddToCart}
           onUpdateQty={handleUpdateQty}
-          onOpenContact={() => setInfoModal({ mode: 'contact' })}
           onSelectCategory={handleOpenCategory}
           onShowAllProducts={() => navigate('/products')}
           onSelectTip={(id) => setSelectedTipId(id)}

@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import { assets } from '../assets/images';
 import { whyChooseBenefits } from '../data/siteData';
+import { AppLink } from '../router/RouterContext';
 import { IconGlyph } from './IconGlyph';
 
 /**
@@ -9,7 +10,7 @@ import { IconGlyph } from './IconGlyph';
  * Four detailed benefit cards followed by the light-green customer support
  * banner showcasing the medicine bottle & capsules visual.
  */
-export function WhyChooseUs({ onOpenContact }) {
+export function WhyChooseUs() {
   return (
     <section id="why-choose-us" className="section">
       <div className="container">
@@ -50,10 +51,10 @@ export function WhyChooseUs({ onOpenContact }) {
               out to our dedicated healthcare support team for friendly guidance.
             </p>
             <div className="support-banner__actions">
-              <button type="button" className="btn btn--accent" onClick={onOpenContact}>
+              <AppLink to="/contact" className="btn btn--accent">
                 Contact Us
                 <ArrowRight size={17} aria-hidden="true" />
-              </button>
+              </AppLink>
               <a href="#faq" className="btn btn--secondary">
                 View FAQs
               </a>

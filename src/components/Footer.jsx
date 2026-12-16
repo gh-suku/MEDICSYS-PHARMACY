@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
+import { Clock, ExternalLink, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
@@ -17,6 +17,7 @@ const SOCIAL_LINKS = [
   },
   {
     name: 'Instagram',
+    link: 'https://www.instagram.com/medicsys7254063005/',
     rect: true,
     extra: 'M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z',
     dot: true,
@@ -108,13 +109,44 @@ export function Footer({ onOpenCookiePrefs }) {
                 </span>
               </li>
               <li className="footer-meta-item">
-                {/* TODO(owner): Update drug licence placeholder in src/data/siteData.js */}
                 <span>
-                  Licence: {companyInfo.regulatory.drugLicenceNumber} &bull; Pharmacist:{' '}
-                  <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>
+                  {!/^\[.*\]$/.test(String(companyInfo.regulatory.drugLicenceNumber || '').trim()) && (
+                    <>Licence: {companyInfo.regulatory.drugLicenceNumber} &bull; </>
+                  )}
+                  Pharmacist: <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>
                 </span>
               </li>
             </ul>
+
+            <div className="footer-map-card">
+              <div className="footer-map-card__head">
+                <span className="footer-map-card__label">
+                  <MapPin size={13} className="text-primary-brand" aria-hidden="true" />
+                  <span>Store Map &bull; Satanpur</span>
+                </span>
+                <a
+                  href={companyInfo.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-map-card__link"
+                  onClick={() => trackEvent('get_directions', { location: 'footer_map' })}
+                >
+                  <span>Directions</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </div>
+              <div className="footer-map-card__frame">
+                <iframe
+                  title="Medicsys Pharmacy Google Maps Location"
+                  src={companyInfo.googleMapsEmbedUrl}
+                  width="300"
+                  height="150"
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                />
+              </div>
+            </div>
           </div>
 
           {footerColumns.map((col) => (
@@ -173,8 +205,14 @@ export function Footer({ onOpenCookiePrefs }) {
           <div className="footer-socials" aria-label="Social media channels">
             {SOCIAL_LINKS.map((social) => {
               const handleKey = social.name.toLowerCase();
-              const configuredUrl = companyInfo.socialProfiles?.[handleKey] || '';
+              const siteProfileUrl = String(companyInfo.socialProfiles?.[handleKey] || '').trim();
+              const configuredUrl = /^https?:\/\//i.test(siteProfileUrl)
+                ? siteProfileUrl
+                : String(social.link || '').trim();
               const isLiveExternal = /^https?:\/\//i.test(configuredUrl);
+              if (!isLiveExternal) {
+                return null;
+              }
               const svgIcon = (
                 <svg
                   width="16"
@@ -195,31 +233,17 @@ export function Footer({ onOpenCookiePrefs }) {
                 </svg>
               );
 
-              if (isLiveExternal) {
-                return (
-                  <a
-                    key={social.name}
-                    href={configuredUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="footer-social-btn"
-                    aria-label={`${companyInfo.brandName} on ${social.name}`}
-                  >
-                    {svgIcon}
-                  </a>
-                );
-              }
-
               return (
-                <AppLink
+                <a
                   key={social.name}
-                  to="/contact"
+                  href={configuredUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="footer-social-btn"
-                  aria-label={social.name}
-                  title={`Contact Medicsys Pharmacy (${social.name} link pending)`}
+                  aria-label={`${companyInfo.brandName} on ${social.name}`}
                 >
                   {svgIcon}
-                </AppLink>
+                </a>
               );
             })}
           </div>

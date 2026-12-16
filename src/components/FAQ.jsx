@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, HelpCircle } from 'lucide-react';
 import { assets } from '../assets/images';
 import { expandedFaqItems, faqTopics } from '../data/siteData';
+import { AppLink } from '../router/RouterContext';
 
 const TOP_FAQ_COUNT = 5;
 const INITIAL_FAQ_ITEMS = expandedFaqItems.slice(0, TOP_FAQ_COUNT);
@@ -19,7 +20,7 @@ const REMAINING_FAQ_COUNT = expandedFaqItems.length - INITIAL_FAQ_ITEMS.length;
  * Displays the top 5 questions prominently by default with a "See more" toggle
  * revealing the remaining topic-grouped Q&As while keeping all answers in HTML for crawlers.
  */
-export function FAQ({ onOpenContact }) {
+export function FAQ() {
   const [openId, setOpenId] = useState(INITIAL_FAQ_ITEMS[0]?.id || null);
   const [showAll, setShowAll] = useState(false);
 
@@ -140,14 +141,10 @@ export function FAQ({ onOpenContact }) {
                     Call or WhatsApp our Satanpur pharmacy desk from 8 AM to 10 PM daily.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn--primary btn--sm"
-                  onClick={onOpenContact}
-                >
+                <AppLink to="/contact" className="btn btn--primary btn--sm">
                   Contact Support
                   <ArrowRight size={15} aria-hidden="true" />
-                </button>
+                </AppLink>
               </div>
             </div>
           </aside>

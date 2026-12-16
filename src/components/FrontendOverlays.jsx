@@ -7,7 +7,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  companyInfo,
   healthTipsList,
   pharmacyServices,
 } from '../data/siteData';
@@ -406,11 +405,9 @@ export function TipModal({ tipId, onClose }) {
 }
 
 /**
- * Contact / Policy Notice Modal
+ * Policy / Auth Notice Modal
  */
 export function InfoPreviewModal({ mode, detailLabel, onClose }) {
-  const [submitted, setSubmitted] = useState(false);
-
   if (mode === 'auth') {
     return (
       <OverlayShell title="Login / Sign Up" onClose={onClose}>
@@ -425,55 +422,6 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
             Create Account
           </AppLink>
         </div>
-      </OverlayShell>
-    );
-  }
-
-  if (mode === 'contact') {
-    return (
-      <OverlayShell title="Contact Medicsys Pharmacy" onClose={onClose}>
-        <div className="demo-notice">
-          {companyInfo.supportHours} Support: <strong>{companyInfo.supportEmail}</strong>{' '}
-          &bull; Grievance Officer: <strong>{companyInfo.grievanceOfficer.name}</strong> (
-          {companyInfo.grievanceOfficer.email}) &bull; {companyInfo.address}
-        </div>
-        <form
-          className="tips-list"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmitted(true);
-          }}
-        >
-          <input
-            type="text"
-            className="form-input"
-            aria-label="Your full name"
-            placeholder="Your full name"
-            required
-          />
-          <input
-            type="email"
-            className="form-input"
-            aria-label="Your email address"
-            placeholder="Your email address"
-            required
-          />
-          <textarea
-            rows="3"
-            className="form-input"
-            aria-label="Your message for Medicsys Pharmacy support"
-            placeholder="How can our pharmacy support team help you?"
-            required
-          />
-          <button type="submit" className="btn btn--accent">
-            Send Message
-          </button>
-          {submitted && (
-            <p className="tip-row-card__action">
-              Inquiry recorded! Our 24 x 7 Satanpur support desk will respond shortly.
-            </p>
-          )}
-        </form>
       </OverlayShell>
     );
   }

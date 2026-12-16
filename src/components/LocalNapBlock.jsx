@@ -3,11 +3,33 @@ import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, UserCheck } fr
 import { companyInfo } from '../data/siteData';
 import { trackEvent } from '../utils/analytics';
 
+function isUnsetPlaceholder(value) {
+  return !value || /^\[.*\]$/.test(String(value).trim());
+}
+
 /**
  * Single consistent NAP (Name, Address, Phone) block consumed across
  * ContactPage, AboutPage, and Footer so local details match schema 1:1.
  */
-export function LocalNapBlock({ showRegulatory = false, compact = false }) {
+export function LocalNapBlock({ showRegulatory = false, compact = false, hidePlaceholders = false }) {
+  const regulatoryItems = [];
+  if (!hidePlaceholders || !isUnsetPlaceholder(companyInfo.regulatory.drugLicenceNumber)) {
+    regulatoryItems.push({
+      label: 'Drug Licence No.',
+      value: companyInfo.regulatory.drugLicenceNumber,
+    });
+  }
+  if (!hidePlaceholders || !isUnsetPlaceholder(companyInfo.regulatory.gstin)) {
+    regulatoryItems.push({
+      label: 'GSTIN',
+      value: companyInfo.regulatory.gstin,
+    });
+  }
+  regulatoryItems.push({
+    label: 'Pharmacist In-Charge',
+    value: companyInfo.regulatory.pharmacistNameAndReg,
+  });
+
   return (
     <div className={compact ? 'nap-block nap-block--compact' : 'nap-block'}>
       <ul className="footer-meta-list" aria-label="Medicsys Pharmacy Business Details">
@@ -109,9 +131,12 @@ export function LocalNapBlock({ showRegulatory = false, compact = false }) {
         <div className="nap-regulatory-box">
           <p className="benefit-card__desc">
             {/* TODO(owner): Update regulatory placeholders in src/data/siteData.js */}
-            <strong>Drug Licence No.:</strong> {companyInfo.regulatory.drugLicenceNumber} &bull;{' '}
-            <strong>GSTIN:</strong> {companyInfo.regulatory.gstin} &bull;{' '}
-            <strong>Pharmacist In-Charge:</strong> {companyInfo.regulatory.pharmacistNameAndReg}
+            {regulatoryItems.map((item, idx) => (
+              <React.Fragment key={item.label}>
+                {idx > 0 && ' \u2022 '}
+                <strong>{item.label}:</strong> {item.value}
+              </React.Fragment>
+            ))}
           </p>
         </div>
       )}

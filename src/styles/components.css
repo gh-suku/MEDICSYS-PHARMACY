@@ -2587,6 +2587,68 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  min-width: 0;
+}
+
+.footer-map-card {
+  margin-top: var(--space-xs);
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.footer-map-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 7px 10px;
+  background-color: var(--color-primary-soft);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.footer-map-card__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-subheading);
+  color: var(--color-text-primary);
+  min-width: 0;
+}
+
+.footer-map-card__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-subheading);
+  color: var(--color-primary-dark);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.footer-map-card__link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.footer-map-card__frame {
+  width: 100%;
+  height: 150px;
+  background-color: var(--color-background-soft);
+}
+
+.footer-map-card__frame iframe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .footer-meta-list {
@@ -2744,6 +2806,14 @@
 
   .footer-brand {
     grid-column: 1 / -1;
+  }
+
+  .footer-map-card {
+    margin-top: 4px;
+  }
+
+  .footer-map-card__frame {
+    height: 148px;
   }
 
   .footer-col__title {
@@ -3535,6 +3605,9 @@
 .policy-sidebar {
   position: sticky;
   top: calc(var(--header-height) + var(--space-md));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
 }
 
 .policy-governance-card {
@@ -4977,6 +5050,10 @@
   .product-detail-qty {
     grid-column: 1 / -1;
     justify-content: space-between;
+  }
+
+  .footer-map-card__frame {
+    height: 136px;
   }
 }
 

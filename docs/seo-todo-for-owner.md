@@ -16,7 +16,7 @@ This document tracks every manual placeholder left for you to fill in across the
 | Emails | `support@medicsyspharmacy.in` / `account@medicsyspharmacy.in` | Footer, `/contact`, Policies, Emails |
 | Pharmacist | `Raju Kumar (Reg. No. 42866)` | Footer, `/contact`, `/about`, `/editorial-policy`, `/prescription-medicines` |
 | Grievance Officer | `Raju Kumar` (`raju@medicsyspharmacy.in`) | Footer, `/contact`, `/about`, Policies |
-| Developer | `Sudhanshu Kumar` (`https://www.sudhanshu.pixir.in`, `sudhanshu@pixir.in`) | Footer, `/about`, `/contact`, JSON-LD |
+| Developer | `Sudhanshu Kumar` (`https://sudhanshu.pixir.in`, `sudhanshu@pixir.in`) | Footer, `/about`, `/contact`, JSON-LD |
 
 ---
 
@@ -28,7 +28,7 @@ Search for `TODO(owner)` across `src/` (primarily centralized in [siteData.js](f
 - **`[GSTIN]`** — Your Goods and Services Tax Identification Number. Update `companyInfo.regulatory.gstin` in `src/data/siteData.js`.
 - **`Raju Kumar (Reg. No. 42866)`** — Confirmed in `companyInfo.regulatory.pharmacistNameAndReg` in `src/data/siteData.js`.
 - **`[GOOGLE BUSINESS PROFILE URL]`** — Share/short URL of your verified Google Business Profile listing (`https://g.page/...` or canonical Maps place link). Update `companyInfo.regulatory.googleBusinessProfileUrl` in `src/data/siteData.js`.
-- **`[SOCIAL PROFILES]`** — Replace placeholder strings inside `companyInfo.socialProfiles` (`facebook`, `youtube`, `instagram`, `linkedin`) in `src/data/siteData.js` with your real `https://...` URLs. Once replaced with live `https://` URLs, footer social buttons automatically link out externally and Phase 4 schema `sameAs` will include them.
+- **`[SOCIAL PROFILES]`** — Instagram (`https://www.instagram.com/medicsys7254063005/`) is already active; replace the remaining placeholder strings inside `companyInfo.socialProfiles` (`facebook`, `youtube`, `linkedin`) in `src/data/siteData.js` with your real `https://...` URLs when ready. Once replaced with live `https://` URLs, footer social buttons automatically link out externally and Phase 4 schema `sameAs` will include them.
 - **`[GA4_MEASUREMENT_ID]`** — Replace `companyInfo.analytics.ga4MeasurementId` in `src/data/siteData.js` with your live Google Analytics 4 Measurement ID (`G-XXXXXXXXXX`). Analytics remains strictly consent-gated behind Cookie Consent (`analytics === true`) and tracks `view_item`, `add_to_cart`, `begin_checkout`, `purchase`, `book_consultation`, `book_lab_test`, `upload_prescription`, `click_call`, `click_whatsapp`, `get_directions`, and `ai_referral` (`chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`).
 
 ---
