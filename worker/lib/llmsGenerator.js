@@ -50,6 +50,7 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
     `- [Satanpur Delivery & Ordering Guide](${base}/satanpur-delivery): ${DELIVERY_CONFIG.maxDistanceKm} km distance slabs (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km), free pickup (INR 0), and ordering steps.`,
     `- [Doctor Consultancy](${base}/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.`,
     `- [Diagnostic Lab Tests](${base}/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+    `- [Physiotherapy & Rehab](${base}/physiotherapy): Book in-clinic physiotherapy sessions (free clinic visit) or Satanpur home therapy visits (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     '',
     '## Consumer Healthcare & Safety Guides',
     ...Object.values(SERVICE_GUIDES).map(
@@ -103,6 +104,7 @@ export function buildLlmsFullTxt({
   products = [],
   doctors = [],
   labTests = [],
+  physiotherapyServices = [],
   origin = CANONICAL_ORIGIN,
 } = {}) {
   const base = cleanBase(origin);
@@ -114,6 +116,9 @@ export function buildLlmsFullTxt({
   );
   const activeDocs = (Array.isArray(doctors) ? doctors : []).filter((d) => d && d.isActive !== false);
   const activeTests = (Array.isArray(labTests) ? labTests : []).filter((t) => t && t.isActive !== false);
+  const activePhysio = (Array.isArray(physiotherapyServices) ? physiotherapyServices : []).filter(
+    (s) => s && s.isActive !== false
+  );
 
   const lines = [
     `# ${companyInfo.brandName} — Complete Factual Knowledge Reference`,
@@ -130,10 +135,12 @@ export function buildLlmsFullTxt({
     `- Support Email: ${companyInfo.supportEmail}`,
     `- Store Counter Hours: ${companyInfo.openingHours}`,
     `- Customer Support Availability: ${companyInfo.supportHours}`,
+    `- Pharmacist: ${companyInfo.regulatory.pharmacistNameAndReg}`,
     `- Grievance Officer: ${companyInfo.grievanceOfficer.name} (${companyInfo.grievanceOfficer.email})`,
+    `- Website Developer: ${companyInfo.developer.name} (${companyInfo.developer.websiteUrl}, ${companyInfo.developer.email})`,
     '',
     '## 2. Delivery Area, Fees & Fulfillment Rules',
-    `- Store Counter Pickup: INR 0 (Free) at ${companyInfo.streetAddress}, Ward 01, Satanpur.`,
+    `- Store Counter Pickup: INR 0 (Free) at ${companyInfo.streetAddress}, ${companyInfo.locality}.`,
     `- Home Delivery Coverage: Strictly limited to ${DELIVERY_CONFIG.allowedVillage} village within ${DELIVERY_CONFIG.maxDistanceKm} km radius.`,
     `- Home Delivery Fee: First ${DELIVERY_CONFIG.freeDistanceKm} km FREE (INR 0), then INR ${DELIVERY_CONFIG.ratePerKmInr} per km beyond 5 km (minimum address length 5 characters).`,
     `- Prescription (Rx / Schedule H / H1 / X) Medicines: Marked clearly as requiring a valid registered doctor prescription and licensed pharmacist verification prior to dispensing. No promotional advertising of Schedule H drugs.`,
@@ -193,6 +200,16 @@ export function buildLlmsFullTxt({
     lines.push('');
   }
 
+  if (activePhysio.length > 0) {
+    lines.push('## 8b. Available Physiotherapy & Rehab Sessions');
+    for (const p of activePhysio) {
+      lines.push(
+        `- ${p.name} (${p.therapistName || 'Physiotherapist'}, ${p.sessionDuration || '45 mins'}) — INR ${p.priceInr ?? p.price ?? 0}`
+      );
+    }
+    lines.push('');
+  }
+
   if (activeCats.length > 0) {
     lines.push('## 9. Active Product Categories');
     for (const c of activeCats) {
@@ -240,6 +257,7 @@ export function buildPageMarkdown({
   products = [],
   doctors = [],
   labTests = [],
+  physiotherapyServices = [],
   category = null,
   product = null,
   origin = CANONICAL_ORIGIN,
@@ -248,7 +266,14 @@ export function buildPageMarkdown({
   const norm = normalizePathname(pathname);
 
   if (norm === '/') {
-    return buildLlmsFullTxt({ categories, products, doctors, labTests, origin: base });
+    return buildLlmsFullTxt({
+      categories,
+      products,
+      doctors,
+      labTests,
+      physiotherapyServices,
+      origin: base,
+    });
   }
 
   if (norm === '/about') {
@@ -265,6 +290,7 @@ export function buildPageMarkdown({
       `- Supervising Pharmacist: ${companyInfo.regulatory.pharmacistNameAndReg}`,
       `- Retail Drug Licence: ${companyInfo.regulatory.drugLicenceNumber}`,
       `- Grievance Officer: ${companyInfo.grievanceOfficer.name} (${companyInfo.grievanceOfficer.email})`,
+      `- Website Developer: ${companyInfo.developer.name} (${companyInfo.developer.websiteUrl}, ${companyInfo.developer.email})`,
       '',
       `## Related Links`,
       `- [Contact & Directions](${base}/contact)`,
@@ -311,7 +337,7 @@ export function buildPageMarkdown({
       `# Doctor Consultancy — ${companyInfo.brandName}`,
       '',
       `Canonical URL: ${base}/doctor-consultancy`,
-      'Book in-clinic consultations at Satanpur - Salempur Rd, Ward 01, or online video/phone consultations with atomic single-patient slot locks. Pay via Razorpay online or Cash/UPI at clinic.',
+      `Book in-clinic consultations at ${companyInfo.streetAddress}, or online video/phone consultations with atomic single-patient slot locks. Pay via Razorpay online or Cash/UPI at clinic.`,
       '',
       ...(activeDocs.length > 0
         ? [
@@ -331,7 +357,7 @@ export function buildPageMarkdown({
       `# Diagnostic Lab Tests — ${companyInfo.brandName}`,
       '',
       `Canonical URL: ${base}/lab-tests`,
-      `Free walk-in lab collection at Ward 01, Satanpur, or home sample pickup strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+      `Free walk-in lab collection at ${companyInfo.streetAddress}, or home sample pickup strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
       '',
       ...(activeTests.length > 0
         ? [
@@ -341,6 +367,28 @@ export function buildPageMarkdown({
             ),
           ]
         : ['Diagnostic test menus are updated dynamically by the pharmacy desk.']),
+      '',
+    ].join('\n');
+  }
+
+  if (norm === '/physiotherapy') {
+    const activePhysio = (Array.isArray(physiotherapyServices) ? physiotherapyServices : []).filter(
+      (s) => s && s.isActive !== false
+    );
+    return [
+      `# Physiotherapy & Rehab Sessions — ${companyInfo.brandName}`,
+      '',
+      `Canonical URL: ${base}/physiotherapy`,
+      `Free in-clinic physiotherapy sessions at ${companyInfo.streetAddress}, or home therapy visits strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+      '',
+      ...(activePhysio.length > 0
+        ? [
+            '## Listed Physiotherapy Programs',
+            ...activePhysio.map(
+              (s) => `- ${s.name} (${s.therapistName || 'Physiotherapist'}, ${s.sessionDuration || '45 mins'}) — INR ${s.priceInr ?? 0}`
+            ),
+          ]
+        : ['Physiotherapy sessions are updated dynamically by the clinic desk.']),
       '',
     ].join('\n');
   }

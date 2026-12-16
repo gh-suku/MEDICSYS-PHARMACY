@@ -104,6 +104,36 @@ const MOCK_LAB_SLOTS = [
   },
 ];
 
+const MOCK_PHYSIO_SERVICES = [
+  {
+    id: '60000000-0000-4000-8000-000000000001',
+    doctorId: MOCK_DOCTORS[0].id,
+    doctorName: MOCK_DOCTORS[0].fullName,
+    name: 'Orthopedic Knee & Back Rehab',
+    slug: 'orthopedic-knee-back-rehab',
+    category: 'Orthopedic Rehab',
+    therapistName: 'Dr. Anjali Kumari (BPT)',
+    sessionDuration: '45 mins',
+    priceInr: 450,
+    mrpInr: 600,
+    preparation: 'Wear comfortable clothing',
+    description: 'Joint mobilization & pain relief therapy.',
+    imageUrl: '/images/products/medical-devices.svg',
+    isActive: true,
+  },
+];
+
+const MOCK_PHYSIO_SLOTS = [
+  {
+    id: '70000000-0000-4000-8000-000000000001',
+    physiotherapyServiceId: MOCK_PHYSIO_SERVICES[0].id,
+    doctorId: MOCK_DOCTORS[0].id,
+    slotDate: '2026-12-10',
+    slotTime: '09:00 AM - 09:45 AM',
+    isBooked: false,
+  },
+];
+
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 const MIME_TYPES = {
@@ -179,8 +209,34 @@ function startStaticAndMockApiServer(clientRootDir) {
         });
       }
 
+      if (pathname === '/api/physiotherapy') {
+        return sendJson({
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
+          physiotherapyServices: MOCK_PHYSIO_SERVICES,
+          slots: MOCK_PHYSIO_SLOTS,
+          doctors: MOCK_DOCTORS,
+        });
+      }
+
       if (pathname === '/api/auth/config' || pathname === '/api/admin/config') {
         return sendJson({ ok: true, turnstileSiteKey: '1x00000000000000000000AA' });
+      }
+
+      if (pathname === '/api/auth/login' && req.method === 'POST') {
+        return sendJson({
+          ok: true,
+          user: {
+            id: 'cust-1',
+            fullName: 'Ramesh Kumar',
+            email: 'ramesh@example.com',
+            phone: '+919876543210',
+            emailVerified: true,
+            canScanQr: false,
+          },
+        });
       }
 
       if (pathname === '/api/auth/me') {
@@ -273,6 +329,7 @@ function startStaticAndMockApiServer(clientRootDir) {
             hasWriteAccess: true,
             tablesReady: true,
             servicesTablesReady: true,
+            physiotherapyTablesReady: true,
             prescriptionsTablesReady: true,
             deliveryStaffTablesReady: true,
             bucketName: 'medicsys-catalog',
@@ -285,6 +342,9 @@ function startStaticAndMockApiServer(clientRootDir) {
           labTests: MOCK_LAB_TESTS,
           labSlots: MOCK_LAB_SLOTS,
           labBookings: [],
+          physiotherapyServices: MOCK_PHYSIO_SERVICES,
+          physiotherapySlots: MOCK_PHYSIO_SLOTS,
+          physiotherapyBookings: [],
           prescriptions: [
             {
               id: 'rx-1',

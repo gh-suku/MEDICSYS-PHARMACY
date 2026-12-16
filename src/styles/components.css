@@ -384,12 +384,18 @@
   background-color: var(--color-primary);
 }
 
-.nav-dropdown {
+.nav-dropdown-wrap {
   position: absolute;
-  top: calc(100% + 10px);
+  top: 100%;
   left: 0;
+  padding-top: 8px;
+  z-index: 60;
+}
+
+.nav-dropdown {
   min-width: 240px;
-  max-height: 360px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 96px));
   overflow-y: auto;
   padding: var(--space-sm);
   background-color: var(--color-surface);
@@ -399,7 +405,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  z-index: 60;
   animation: dropdownReveal var(--transition-fast);
 }
 
@@ -426,6 +431,8 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-small);
   color: var(--color-text-primary);
+  white-space: normal;
+  word-break: break-word;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
@@ -2700,6 +2707,23 @@
   font-weight: var(--font-weight-subheading);
 }
 
+.footer-bottom__copy {
+  margin: 0;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.footer-dev-link {
+  color: var(--color-primary-dark);
+  font-weight: var(--font-weight-subheading);
+  transition: color var(--transition-fast);
+}
+
+.footer-dev-link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 @media (max-width: 960px) {
   .footer-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -2741,6 +2765,11 @@
     gap: 10px;
     padding-top: 14px;
     font-size: 0.74rem;
+  }
+
+  .footer-bottom__copy {
+    flex: none;
+    width: 100%;
   }
 }
 

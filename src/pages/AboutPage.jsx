@@ -106,7 +106,7 @@ export function AboutPage() {
                 </div>
                 <div className="auth-row-between">
                   <span className="benefit-card__desc">Years Serving Community</span>
-                  <strong>Active Community Pharmacy in Ward 01, Satanpur</strong>
+                  <strong>Active Community Pharmacy in Ward Number 01, Chok NH28, Satanpur</strong>
                 </div>
               </div>
             </article>

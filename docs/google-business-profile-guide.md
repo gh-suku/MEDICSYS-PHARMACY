@@ -15,7 +15,7 @@ Use these exact strings so GBP matches [siteData.js](file:///c:/MEDICSYS-PHARMAC
   - `Medical clinic`
   - `Vitamin & supplements store`
   - `Health consultant`
-- **Address:** `Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132`
+- **Address:** `Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132`
 - **Pin Drop Coordinates:** `25.75212200900229, 85.7757575746452`
 - **Phone Number:** `+91 7254063005`
 - **Website:** `https://medicsyspharmacy.in/`
@@ -35,7 +35,7 @@ Add structured **Services** under GBP matching your website URLs:
 4. **OTC Medicines, Wellness & Baby Care** (`https://medicsyspharmacy.in/products`) — Genuine OTC remedies, vitamins, nutrition, personal care, and home health devices.
 
 **Photos to Upload Monthly (Real Store Photos Only):**
-- Clear exterior storefront photo showing your **Medicsys Pharmacy** signboard from Satanpur - Salempur Rd
+- Clear exterior storefront photo showing your **Medicsys Pharmacy** signboard at Satanpur Ward Number 01, Chok NH28, Mahadev Asthan
 - Inside dispensing counter photo (neat shelving, clean lighting, thermometer/cold storage)
 - Diagnostic collection desk & pharmacist photo
 - *(Avoid stock photos — Google prioritizes authentic storefront photos in local Map Pack rankings)*
@@ -47,7 +47,7 @@ Add structured **Services** under GBP matching your website URLs:
 You can post these genuine questions via an owner/personal Google account and answer them officially from the Medicsys Pharmacy owner profile:
 
 1. **Q:** Do you deliver medicines to homes in Satanpur?
-   **A:** Yes. We deliver across Satanpur within 5 km of our store at ₹20/km, or you can pick up your order for free at Satanpur - Salempur Rd, Ward 01.
+   **A:** Yes. We deliver across Satanpur within 5 km of our store at ₹20/km, or you can pick up your order for free at Satanpur Ward Number 01, Chok NH28, Mahadev Asthan.
 2. **Q:** What are Medicsys Pharmacy opening hours?
    **A:** Our store is open everyday from 8:00 AM to 10:00 PM, including Sundays. Online requests on medicsyspharmacy.in can be submitted anytime.
 3. **Q:** Can I book a doctor appointment or blood test home collection here?

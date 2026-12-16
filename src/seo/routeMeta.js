@@ -11,6 +11,7 @@ import {
   buildMedicalWebPageNode,
   buildOrganizationNode,
   buildPharmacyNode,
+  buildPhysiotherapySchemaNodes,
   buildProductSchemaNode,
   buildServiceNodes,
   buildWebSiteNode,
@@ -28,6 +29,7 @@ export const STATIC_PUBLIC_ROUTES = [
   '/products',
   '/doctor-consultancy',
   '/lab-tests',
+  '/physiotherapy',
   '/prescription-medicines',
   '/satanpur-delivery',
   '/otc-health-products',
@@ -171,6 +173,12 @@ const STATIC_ROUTE_META = {
       'Schedule blood & wellness lab tests at Medicsys Pharmacy in Satanpur, Samastipur. Free lab visit or home pickup up to 15 km (first 5 km free).',
     ogType: 'website',
   },
+  '/physiotherapy': {
+    title: 'Physiotherapy & Rehab in Satanpur | Medicsys Pharmacy',
+    description:
+      'Book in-clinic or home physiotherapy sessions at Medicsys Pharmacy in Satanpur, Samastipur. Free clinic visit or home care up to 15 km.',
+    ogType: 'website',
+  },
   '/prescription-medicines': {
     title: 'Upload Prescription (Rx) Online | Medicsys Pharmacy',
     description:
@@ -268,7 +276,7 @@ const STATIC_ROUTE_META = {
   '/contact': {
     title: 'Contact & Directions — Medicsys Pharmacy Satanpur',
     description:
-      'Call +91 7254063005, WhatsApp, or visit Medicsys Pharmacy at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Open everyday 8 AM to 10 PM.',
+      'Call +91 7254063005 or visit Medicsys Pharmacy at Satanpur Ward No. 01, Chok NH28, Mahadev Asthan, Samastipur 848132. Open daily 8 AM–10 PM.',
     ogType: 'website',
   },
   '/editorial-policy': {
@@ -327,6 +335,7 @@ export function getRouteMeta({
   products = [],
   doctors = [],
   labTests = [],
+  physiotherapyServices = [],
   statusCode = 200,
   origin = CANONICAL_ORIGIN,
 } = {}) {
@@ -592,6 +601,21 @@ export function getRouteMeta({
             origin: canonicalOrigin,
             canonical,
             labTests,
+          })
+        );
+      } else if (normPath === '/physiotherapy') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildPhysiotherapySchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            physiotherapyServices,
           })
         );
       } else if (normPath === '/prescription-medicines') {

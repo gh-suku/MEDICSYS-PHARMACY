@@ -19,6 +19,7 @@ PUBLIC_ROUTES = [
     "/product/medicsys-daily-multivitamin",
     "/doctor-consultancy",
     "/lab-tests",
+    "/physiotherapy",
     "/prescription-medicines",
     "/otc-health-products",
     "/wellness-nutrition",
@@ -329,6 +330,51 @@ def assert_services_cta_no_overlap(page, label, expect_scan_button=False):
             assert not overlap, f"[{label}] Buttons '{b['text']}' and '{b2['text']}' overlap"
 
 
+def assert_laptop_nav_dropdowns(page, label):
+    # Test hover gap fix + click pin + Products-only / Services-only links on desktop/laptop screens
+    nav = page.locator(".header-nav")
+    products_btn = nav.locator("button.nav-link", has_text="Products")
+    products_btn.hover()
+    prod_menu = nav.locator(".nav-dropdown")
+    prod_menu.wait_for(state="visible", timeout=3000)
+
+    # Moving cursor directly onto the first link inside dropdown must NOT collapse it
+    first_prod_link = prod_menu.locator(".nav-dropdown__link").first
+    first_prod_link.hover()
+    page.wait_for_timeout(200)
+    assert prod_menu.is_visible(), f"[{label}] Products dropdown collapsed while moving pointer into menu"
+
+    # Clicking already-hovered button keeps it pinned open instead of snapping shut immediately
+    products_btn.click()
+    page.wait_for_timeout(120)
+    assert prod_menu.is_visible(), f"[{label}] Clicking hovered Products button unexpectedly closed dropdown"
+
+    prod_texts = [t.strip() for t in prod_menu.locator(".nav-dropdown__link").all_inner_texts()]
+    assert "All Pharmacy Products" in prod_texts, f"[{label}] Missing 'All Pharmacy Products' in {prod_texts}"
+    assert "Medicsys Daily Multivitamin" in prod_texts, f"[{label}] Expected active product in Products dropdown: {prod_texts}"
+    assert "Tablets & Capsules" not in prod_texts, f"[{label}] Category name must NOT appear in Products dropdown: {prod_texts}"
+
+    # Switch to Services dropdown
+    services_btn = nav.locator("button.nav-link", has_text="Services")
+    services_btn.hover()
+    svc_menu = nav.locator(".nav-dropdown")
+    svc_menu.wait_for(state="visible", timeout=3000)
+    svc_texts = [t.strip() for t in svc_menu.locator(".nav-dropdown__link").all_inner_texts()]
+    assert "Physiotherapy" in svc_texts, f"[{label}] Missing 'Physiotherapy' in Services dropdown: {svc_texts}"
+    assert "Lab Tests" in svc_texts, f"[{label}] Missing 'Lab Tests' in Services dropdown: {svc_texts}"
+    assert "OTC Health Guidelines" not in svc_texts, f"[{label}] Category-named guide must NOT remain in Services dropdown: {svc_texts}"
+    assert "Wellness & Nutrition" not in svc_texts, f"[{label}] Category-named guide must NOT remain in Services dropdown: {svc_texts}"
+
+    # Hover down onto Physiotherapy link & click to navigate cleanly
+    physio_link = svc_menu.locator(".nav-dropdown__link", has_text="Physiotherapy")
+    physio_link.hover()
+    page.wait_for_timeout(180)
+    assert physio_link.is_visible(), f"[{label}] Services dropdown closed before clicking Physiotherapy"
+    physio_link.click()
+    page.wait_for_url("**/physiotherapy", timeout=5000)
+    page.locator("h1", has_text="Physiotherapy").wait_for(timeout=5000)
+
+
 def check_homepage_layout_by_viewport(page, vp):
     w = vp["width"]
     label = f"{vp['name']} /"
@@ -380,6 +426,7 @@ def check_homepage_layout_by_viewport(page, vp):
         assert benefits_cols == 4, f"[{label}] Expected 4 benefits columns at {w}px, got {benefits_cols}"
         assert products_cols == 3, f"[{label}] Expected 3 category columns at {w}px, got {products_cols}"
         assert sku_cols == 3, f"[{label}] Expected 3 SKU columns at {w}px, got {sku_cols}"
+        assert_laptop_nav_dropdowns(page, label)
     else:
         assert nav_display != "none", f"[{label}] Desktop nav must be visible at {w}px"
         assert toggle_display == "none", f"[{label}] Mobile toggle must be hidden at {w}px"
@@ -390,8 +437,11 @@ def check_homepage_layout_by_viewport(page, vp):
         assert footer_cols == 5, f"[{label}] Expected 5 footer columns at {w}px, got {footer_cols}"
         assert visible_categories == 6, f"[{label}] Expected 6 collapsed categories on desktop, got {visible_categories}"
         assert visible_popular == 8, f"[{label}] Expected 8 popular products on desktop, got {visible_popular}"
+        assert_laptop_nav_dropdowns(page, label)
 
     # Expand View More Categories to reveal all 16
+    if "/physiotherapy" in page.url:
+        navigate_and_wait(page, page.url.replace("/physiotherapy", "/"))
     page.get_by_role("button", name="View More Categories", exact=False).click()
     expanded_count = page.locator("#products .product-card:visible").count()
     assert expanded_count == 16, f"[{label}] Expected 16 expanded categories, got {expanded_count}"
@@ -495,13 +545,24 @@ def check_interactive_flows(base_url, browser):
             "Prescriptions (Rx)",
             "Doctors & Slots",
             "Lab Tests & Slots",
+            "Physiotherapy & Slots",
             "Orders",
             "Delivery & QR Staff",
         ]:
             page.locator(".account-nav__btn", has_text=tab_label).click()
             assert_no_horizontal_overflow(page, f"{vp['name']} Admin-{tab_label}")
 
-        # 4. Assigned Delivery Staff sees Delivery QR Desk without overlap & can open /scan-qr
+        # 4. Login redirects directly to Home (`/`) rather than `/account`
+        if vp["name"] == "desktop-1440":
+            navigate_and_wait(page, f"{base_url}/login")
+            page.locator("input[placeholder*='name@example.com']").fill("ramesh@example.com")
+            page.locator("input[placeholder='Enter your password']").fill("CustomerPass123!")
+            page.wait_for_timeout(120)
+            page.locator("button[type='submit']").click()
+            page.wait_for_selector("h1.hero-title", timeout=5000)
+            assert page.url.rstrip("/") == base_url.rstrip("/"), f"[{vp['name']}] Expected login redirect to Home '/', got {page.url}"
+
+        # 5. Assigned Delivery Staff sees Delivery QR Desk without overlap & can open /scan-qr
         ctx.clear_cookies()
         ctx.add_cookies([{"name": "mock_staff", "value": "1", "url": base_url}])
         navigate_and_wait(page, f"{base_url}/")

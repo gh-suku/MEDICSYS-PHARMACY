@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   CalendarPlus,
   CheckCircle2,
@@ -13,6 +14,9 @@ import {
   LayoutDashboard,
   LogOut,
   PackagePlus,
+  Pause,
+  Pencil,
+  Play,
   QrCode,
   ShieldCheck,
   Stethoscope,
@@ -28,10 +32,12 @@ import { AppLink, useRouter } from '../router/RouterContext';
 import {
   addDoctorSlotsInSupabase,
   addLabSlotsInSupabase,
+  addPhysioSlotsInSupabase,
   assignDeliveryStaffInSupabase,
   createCategoryInSupabase,
   createDoctorInSupabase,
   createLabTestInSupabase,
+  createPhysioServiceInSupabase,
   createProductInSupabase,
   deleteCategoryInSupabase,
   deleteDeliveryStaffInSupabase,
@@ -39,12 +45,16 @@ import {
   deleteDoctorSlotInSupabase,
   deleteLabSlotInSupabase,
   deleteLabTestInSupabase,
+  deletePhysioServiceInSupabase,
+  deletePhysioSlotInSupabase,
   deletePrescriptionInSupabase,
   deleteProductInSupabase,
   fetchAdminOverview,
   logoutAdmin,
   updateDeliveryStaffInSupabase,
   updateOrderDeliveryInSupabase,
+  updatePhysioBookingInSupabase,
+  updatePhysioServiceInSupabase,
   updatePrescriptionInSupabase,
 } from '../services/adminApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
@@ -56,6 +66,7 @@ const ADMIN_TABS = [
   { id: 'prescriptions', label: 'Prescriptions (Rx)', icon: FileText, route: '/admin/prescriptions' },
   { id: 'doctors', label: 'Doctors & Slots', icon: Stethoscope, route: '/admin/doctors' },
   { id: 'lab-tests', label: 'Lab Tests & Slots', icon: FlaskConical, route: '/admin/lab-tests' },
+  { id: 'physiotherapy', label: 'Physiotherapy & Slots', icon: Activity, route: '/admin/physiotherapy' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, route: '/admin/orders' },
   { id: 'delivery-staff', label: 'Delivery & QR Staff', icon: Truck, route: '/admin/delivery-staff' },
 ];
@@ -99,6 +110,16 @@ const LAB_SLOT_PRESETS = [
   '04:00 PM - 04:30 PM',
 ];
 
+const PHYSIO_SLOT_PRESETS = [
+  '08:00 AM - 08:45 AM',
+  '09:00 AM - 09:45 AM',
+  '10:00 AM - 10:45 AM',
+  '11:00 AM - 11:45 AM',
+  '04:00 PM - 04:45 PM',
+  '05:00 PM - 05:45 PM',
+  '06:00 PM - 06:45 PM',
+];
+
 const DOSAGE_FORMS = [
   'Tablet',
   'Capsule',
@@ -134,6 +155,7 @@ function getTabFromPath(pathname) {
   if (pathname === '/admin/prescriptions') return 'prescriptions';
   if (pathname === '/admin/doctors') return 'doctors';
   if (pathname === '/admin/lab-tests') return 'lab-tests';
+  if (pathname === '/admin/physiotherapy') return 'physiotherapy';
   if (pathname === '/admin/orders') return 'orders';
   if (pathname === '/admin/delivery-staff') return 'delivery-staff';
   return 'overview';
@@ -171,6 +193,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [labTests, setLabTests] = useState([]);
   const [labSlots, setLabSlots] = useState([]);
   const [labBookings, setLabBookings] = useState([]);
+  const [physioServices, setPhysioServices] = useState([]);
+  const [physioSlots, setPhysioSlots] = useState([]);
+  const [physioBookings, setPhysioBookings] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
   const [deliveryStaff, setDeliveryStaff] = useState([]);
   const [registeredUsers, setRegisteredUsers] = useState([]);
@@ -266,6 +291,31 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [labSlotCustomTime, setLabSlotCustomTime] = useState('');
   const [savingLabSlots, setSavingLabSlots] = useState(false);
 
+  // Physiotherapy Service & Daily Slot Form State (Create + Edit + Toggle + Bookings)
+  const [editingPhysioId, setEditingPhysioId] = useState('');
+  const [physioName, setPhysioName] = useState('');
+  const [physioCategory, setPhysioCategory] = useState('Orthopedic Rehab');
+  const [physioTherapist, setPhysioTherapist] = useState('Certified Physiotherapist');
+  const [physioDuration, setPhysioDuration] = useState('45 mins');
+  const [physioPrice, setPhysioPrice] = useState('');
+  const [physioMrp, setPhysioMrp] = useState('');
+  const [physioPrep, setPhysioPrep] = useState('Wear comfortable clothing');
+  const [physioDoctorId, setPhysioDoctorId] = useState('');
+  const [physioDesc, setPhysioDesc] = useState('');
+  const [physioActive, setPhysioActive] = useState(true);
+  const [physioImageFile, setPhysioImageFile] = useState(null);
+  const [physioFileKey, setPhysioFileKey] = useState(0);
+  const [savingPhysio, setSavingPhysio] = useState(false);
+  const [togglingPhysioId, setTogglingPhysioId] = useState('');
+
+  const [physioSlotServiceId, setPhysioSlotServiceId] = useState('');
+  const [physioSlotDoctorId, setPhysioSlotDoctorId] = useState('');
+  const [physioSlotDate, setPhysioSlotDate] = useState(() => getTodayIso());
+  const [physioSlotSelectedTimes, setPhysioSlotSelectedTimes] = useState(['09:00 AM - 09:45 AM']);
+  const [physioSlotCustomTime, setPhysioSlotCustomTime] = useState('');
+  const [savingPhysioSlots, setSavingPhysioSlots] = useState(false);
+  const [savingPhysioBookingId, setSavingPhysioBookingId] = useState('');
+
   const catUploadSeqRef = useRef(0);
   const prodUploadSeqRef = useRef(0);
 
@@ -298,6 +348,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
       const loadedLabSlots = Array.isArray(res?.labSlots) ? res.labSlots : [];
       const loadedLabBookings = Array.isArray(res?.labBookings) ? res.labBookings : [];
+      const loadedPhysioServices = Array.isArray(res?.physiotherapyServices) ? res.physiotherapyServices : [];
+      const loadedPhysioSlots = Array.isArray(res?.physiotherapySlots) ? res.physiotherapySlots : [];
+      const loadedPhysioBookings = Array.isArray(res?.physiotherapyBookings) ? res.physiotherapyBookings : [];
       const loadedRx = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
       const loadedStaff = Array.isArray(res?.deliveryStaff) ? res.deliveryStaff : [];
       const loadedUsers = Array.isArray(res?.registeredUsers) ? res.registeredUsers : [];
@@ -311,6 +364,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setLabTests(loadedTests);
       setLabSlots(loadedLabSlots);
       setLabBookings(loadedLabBookings);
+      setPhysioServices(loadedPhysioServices);
+      setPhysioSlots(loadedPhysioSlots);
+      setPhysioBookings(loadedPhysioBookings);
       setPrescriptions(loadedRx);
       setDeliveryStaff(loadedStaff);
       setRegisteredUsers(loadedUsers);
@@ -342,6 +398,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       if (loadedTests.length > 0) {
         setLabSlotTestId((prev) =>
           loadedTests.some((t) => t.id === prev) ? prev : loadedTests[0].id
+        );
+      }
+      if (loadedPhysioServices.length > 0) {
+        setPhysioSlotServiceId((prev) =>
+          loadedPhysioServices.some((s) => s.id === prev) ? prev : loadedPhysioServices[0].id
         );
       }
     } catch (err) {
@@ -777,6 +838,190 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const resetPhysioForm = () => {
+    setEditingPhysioId('');
+    setPhysioName('');
+    setPhysioCategory('Orthopedic Rehab');
+    setPhysioTherapist('Certified Physiotherapist');
+    setPhysioDuration('45 mins');
+    setPhysioPrice('');
+    setPhysioMrp('');
+    setPhysioPrep('Wear comfortable clothing');
+    setPhysioDoctorId('');
+    setPhysioDesc('');
+    setPhysioActive(true);
+    setPhysioImageFile(null);
+    setPhysioFileKey((k) => k + 1);
+  };
+
+  const startEditPhysioService = (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setEditingPhysioId(service.id);
+    setPhysioName(service.name || '');
+    setPhysioCategory(service.category || 'Orthopedic Rehab');
+    setPhysioTherapist(service.therapistName || 'Certified Physiotherapist');
+    setPhysioDuration(service.sessionDuration || '45 mins');
+    setPhysioPrice(String(service.priceInr ?? ''));
+    setPhysioMrp(String(service.mrpInr ?? service.priceInr ?? ''));
+    setPhysioPrep(service.preparation || 'Wear comfortable clothing');
+    setPhysioDoctorId(service.doctorId || '');
+    setPhysioDesc(service.description || '');
+    setPhysioActive(service.isActive !== false);
+    setPhysioImageFile(null);
+    setPhysioFileKey((k) => k + 1);
+  };
+
+  const handlePhysioSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setSavingPhysio(true);
+    try {
+      const formData = new FormData();
+      formData.append('name', physioName);
+      formData.append('category', physioCategory);
+      formData.append('therapistName', physioTherapist);
+      formData.append('sessionDuration', physioDuration);
+      formData.append('priceInr', physioPrice);
+      formData.append('mrpInr', physioMrp || physioPrice);
+      formData.append('preparation', physioPrep);
+      if (physioDoctorId) formData.append('doctorId', physioDoctorId);
+      else formData.append('doctorId', '');
+      formData.append('description', physioDesc);
+      formData.append('isActive', String(physioActive));
+      if (physioImageFile) {
+        formData.append('imageFile', physioImageFile);
+      }
+
+      if (editingPhysioId) {
+        const res = await updatePhysioServiceInSupabase(editingPhysioId, formData);
+        setPhysioServices((prev) =>
+          prev.map((item) => (item.id === editingPhysioId ? res.physiotherapyService : item))
+        );
+        onCatalogChanged?.();
+        setSuccessMsg(`Updated physiotherapy session "${res.physiotherapyService.name}".`);
+        setSuccessLink({ label: 'View Physiotherapy Page', to: '/physiotherapy' });
+        resetPhysioForm();
+      } else {
+        const res = await createPhysioServiceInSupabase(formData);
+        setPhysioServices((prev) => [res.physiotherapyService, ...prev]);
+        setPhysioSlotServiceId((prev) => prev || res.physiotherapyService.id);
+        onCatalogChanged?.();
+        setSuccessMsg(
+          `Added physiotherapy session "${res.physiotherapyService.name}". Now publish daily time slots below.`
+        );
+        setSuccessLink({ label: 'View Physiotherapy Page', to: '/physiotherapy' });
+        resetPhysioForm();
+      }
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingPhysio(false);
+    }
+  };
+
+  const handleTogglePhysioActive = async (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setTogglingPhysioId(service.id);
+    try {
+      const nextActive = !(service.isActive !== false);
+      const res = await updatePhysioServiceInSupabase(service.id, { isActive: nextActive });
+      setPhysioServices((prev) =>
+        prev.map((item) => (item.id === service.id ? res.physiotherapyService : item))
+      );
+      onCatalogChanged?.();
+      setSuccessMsg(
+        `${nextActive ? 'Activated' : 'Paused'} physiotherapy session "${service.name}".`
+      );
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setTogglingPhysioId('');
+    }
+  };
+
+  const handleDeletePhysioService = async (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deletePhysioServiceInSupabase(service.id);
+      setPhysioServices((prev) => prev.filter((item) => item.id !== service.id));
+      setPhysioSlots((prev) => prev.filter((s) => s.physiotherapyServiceId !== service.id));
+      if (editingPhysioId === service.id) resetPhysioForm();
+      onCatalogChanged?.();
+      setSuccessMsg(`Removed physiotherapy session "${service.name}".`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const togglePhysioPreset = (timeLabel) => {
+    setPhysioSlotSelectedTimes((prev) =>
+      prev.includes(timeLabel) ? prev.filter((t) => t !== timeLabel) : [...prev, timeLabel]
+    );
+  };
+
+  const handleAddPhysioSlots = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    const times = [...physioSlotSelectedTimes];
+    if (physioSlotCustomTime.trim()) times.push(physioSlotCustomTime.trim());
+    if (!physioSlotServiceId || times.length === 0) {
+      setErrorMsg('Please select a physiotherapy session and at least one time slot.');
+      return;
+    }
+    setSavingPhysioSlots(true);
+    try {
+      const res = await addPhysioSlotsInSupabase({
+        physiotherapyServiceId: physioSlotServiceId,
+        doctorId: physioSlotDoctorId || undefined,
+        slotDate: physioSlotDate,
+        slotTimes: times,
+      });
+      setPhysioSlots((prev) => [...prev, ...(res.slots || [])]);
+      setPhysioSlotCustomTime('');
+      setSuccessMsg(`Added ${res.slots?.length || 0} physiotherapy slot(s) for ${physioSlotDate}.`);
+      setSuccessLink({ label: 'View Physiotherapy Page', to: '/physiotherapy' });
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingPhysioSlots(false);
+    }
+  };
+
+  const handleDeletePhysioSlot = async (slotId) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deletePhysioSlotInSupabase(slotId);
+      setPhysioSlots((prev) => prev.filter((s) => s.id !== slotId));
+      setSuccessMsg('Removed unbooked physiotherapy slot.');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handlePhysioBookingStatusChange = async (booking, nextStatus) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingPhysioBookingId(booking.id);
+    try {
+      const res = await updatePhysioBookingInSupabase(booking.id, { bookingStatus: nextStatus });
+      setPhysioBookings((prev) =>
+        prev.map((item) => (item.id === booking.id ? { ...item, ...res.booking } : item))
+      );
+      setSuccessMsg(`Updated booking ${booking.bookingNumber} status to ${nextStatus}.`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingPhysioBookingId('');
+    }
+  };
+
   const handleSavePrescriptionReview = async (rx) => {
     const draft = rxEdits[rx.id] || {
       status: rx.status,
@@ -1104,6 +1349,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     </div>
 
                     <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Physiotherapy &amp; Bookings</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview ? '...' : `${physioServices.length} / ${physioBookings.length}`}
+                      </strong>
+                      <span className="card-pill-tag">Rehab &amp; Home Visits</span>
+                    </div>
+
+                    <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Prescriptions (Rx)</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview ? '...' : prescriptions.length}
@@ -1160,7 +1413,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <button
                       type="button"
                       className="btn btn--secondary"
-                      onClick={() => switchTab(ADMIN_TABS[5])}
+                      onClick={() => switchTab(ADMIN_TABS.find((t) => t.id === 'lab-tests'))}
                     >
                       <FlaskConical size={17} aria-hidden="true" />
                       <span>Manage Lab Tests &amp; Slots</span>
@@ -1168,7 +1421,15 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <button
                       type="button"
                       className="btn btn--secondary"
-                      onClick={() => switchTab(ADMIN_TABS[7])}
+                      onClick={() => switchTab(ADMIN_TABS.find((t) => t.id === 'physiotherapy'))}
+                    >
+                      <Activity size={17} aria-hidden="true" />
+                      <span>Manage Physiotherapy &amp; Slots</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS.find((t) => t.id === 'delivery-staff'))}
                     >
                       <Truck size={17} aria-hidden="true" />
                       <span>Assign Delivery &amp; QR Staff</span>
@@ -2344,6 +2605,466 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               <QrCode size={14} aria-hidden="true" />
                               <span>Scan QR</span>
                             </AppLink>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'physiotherapy' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">
+                        {editingPhysioId
+                          ? 'Edit Physiotherapy Session'
+                          : 'Step 1: Add Physiotherapy Session'}
+                      </h2>
+                      <p className="benefit-card__desc">
+                        Add and manage physiotherapy rehab programs, therapist details, home visit
+                        pricing, active visibility, and daily appointment slots.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Physiotherapy &amp; Rehab</span>
+                  </div>
+
+                  {!loadingOverview && supabaseStatus && !supabaseStatus.physiotherapyTablesReady && (
+                    <div className="demo-notice">
+                      Physiotherapy database tables are not initialized yet. Ask your site
+                      administrator to run the Physiotherapy SQL setup file in the SQL editor.
+                    </div>
+                  )}
+
+                  <form className="auth-form" onSubmit={handlePhysioSubmit}>
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Physiotherapy Service Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Orthopedic Knee & Back Rehab"
+                          minLength={2}
+                          value={physioName}
+                          onChange={(e) => setPhysioName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Category</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Orthopedic Rehab"
+                          value={physioCategory}
+                          onChange={(e) => setPhysioCategory(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Session Fee (₹)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="450"
+                          value={physioPrice}
+                          onChange={(e) => setPhysioPrice(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">MRP (₹, Optional)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="600"
+                          value={physioMrp}
+                          onChange={(e) => setPhysioMrp(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Session Duration</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="45 mins"
+                          value={physioDuration}
+                          onChange={(e) => setPhysioDuration(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Therapist / Specialist Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Dr. Anjali Kumari (BPT)"
+                          value={physioTherapist}
+                          onChange={(e) => setPhysioTherapist(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Supervising Doctor (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={physioDoctorId}
+                          onChange={(e) => setPhysioDoctorId(e.target.value)}
+                        >
+                          <option value="">No specific supervising doctor</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName} ({d.specialty})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Preparation / Clothing Instructions</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={physioPrep}
+                          onChange={(e) => setPhysioPrep(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Service Photo (Optional)</span>
+                        <input
+                          key={physioFileKey}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                          className="form-input"
+                          onChange={(e) => setPhysioImageFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Therapy Description (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Joint mobilization, ultrasound pain therapy, posture exercises..."
+                        value={physioDesc}
+                        onChange={(e) => setPhysioDesc(e.target.value)}
+                      />
+                    </label>
+
+                    <label className="admin-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={physioActive}
+                        onChange={(e) => setPhysioActive(e.target.checked)}
+                      />
+                      <span>Visible on customer Physiotherapy page (Active)</span>
+                    </label>
+
+                    <div className="services-cta-group">
+                      <button type="submit" className="btn btn--primary" disabled={savingPhysio}>
+                        <Activity size={17} aria-hidden="true" />
+                        <span>
+                          {savingPhysio
+                            ? 'Saving Physiotherapy...'
+                            : editingPhysioId
+                              ? 'Update Physiotherapy Session'
+                              : 'Add Physiotherapy Session'}
+                        </span>
+                      </button>
+                      {editingPhysioId && (
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
+                          onClick={resetPhysioForm}
+                        >
+                          <X size={16} aria-hidden="true" />
+                          <span>Cancel Edit</span>
+                        </button>
+                      )}
+                    </div>
+                  </form>
+
+                  <hr className="admin-section-divider" />
+
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 2: Add Daily Physiotherapy Time Slots</h2>
+                      <p className="benefit-card__desc">
+                        Booked therapy slots lock automatically once reserved by a patient.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Daily Therapy Schedule</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleAddPhysioSlots}>
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Select Physiotherapy Session</span>
+                        <select
+                          className="form-input"
+                          value={physioSlotServiceId}
+                          onChange={(e) => setPhysioSlotServiceId(e.target.value)}
+                          required
+                        >
+                          {physioServices.length === 0 ? (
+                            <option value="">Add a physiotherapy session first</option>
+                          ) : (
+                            physioServices.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} (₹{s.priceInr})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Supervising Doctor (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={physioSlotDoctorId}
+                          onChange={(e) => setPhysioSlotDoctorId(e.target.value)}
+                        >
+                          <option value="">Default / Any</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Available Date</span>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={physioSlotDate}
+                          onChange={(e) => setPhysioSlotDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <span className="field-label" style={{ display: 'block', marginBottom: '6px' }}>
+                        Select Physiotherapy Time Slots for {physioSlotDate}
+                      </span>
+                      <div className="checkout-distance-pills">
+                        {PHYSIO_SLOT_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`policy-pill-link ${
+                              physioSlotSelectedTimes.includes(preset)
+                                ? 'policy-pill-link--active'
+                                : ''
+                            }`}
+                            onClick={() => togglePhysioPreset(preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Or Custom Time Slot (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 07:00 PM - 07:45 PM"
+                        value={physioSlotCustomTime}
+                        onChange={(e) => setPhysioSlotCustomTime(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn--accent"
+                        disabled={savingPhysioSlots || physioServices.length === 0}
+                      >
+                        <CalendarPlus size={17} aria-hidden="true" />
+                        <span>
+                          {savingPhysioSlots ? 'Saving Therapy Slots...' : 'Publish Physiotherapy Slots'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Manage Physiotherapy Sessions ({physioServices.length})
+                    </h3>
+                    {physioServices.length === 0 ? (
+                      <p className="benefit-card__desc">No physiotherapy sessions added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {physioServices.map((item) => (
+                          <div key={item.id} className="cart-item-row">
+                            <div className="admin-row-with-thumb">
+                              <img
+                                src={item.imageUrl || '/images/products/medical-devices.svg'}
+                                alt={item.name}
+                                className="admin-item-thumb"
+                              />
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">{item.name}</span>
+                                  <span className="card-pill-tag">{item.category}</span>
+                                  <span
+                                    className={item.isActive !== false ? 'card-pill-tag' : 'admin-badge-dummy'}
+                                  >
+                                    {item.isActive !== false ? 'Active' : 'Paused'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">
+                                  <strong>₹{item.priceInr}</strong> &bull; {item.therapistName} &bull;{' '}
+                                  {item.sessionDuration}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="services-cta-group">
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                onClick={() => startEditPhysioService(item)}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                disabled={togglingPhysioId === item.id}
+                                onClick={() => handleTogglePhysioActive(item)}
+                              >
+                                {item.isActive !== false ? (
+                                  <>
+                                    <Pause size={14} aria-hidden="true" />
+                                    <span>Pause</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play size={14} aria-hidden="true" />
+                                    <span>Activate</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label={`Delete ${item.name}`}
+                                onClick={() => handleDeletePhysioService(item)}
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Daily Physiotherapy Slots ({physioSlots.length})
+                    </h3>
+                    {physioSlots.length === 0 ? (
+                      <p className="benefit-card__desc">No physiotherapy slots added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {physioSlots.map((slot) => {
+                          const s = physioServices.find((item) => item.id === slot.physiotherapyServiceId);
+                          return (
+                            <div key={slot.id} className="cart-item-row">
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">
+                                    {s?.name || 'Physiotherapy'} &bull; {slot.slotDate}
+                                  </span>
+                                  <span className={slot.isBooked ? 'admin-badge-dummy' : 'card-pill-tag'}>
+                                    {slot.isBooked ? 'Booked (Blocked)' : 'Available'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">{slot.slotTime}</div>
+                              </div>
+                              {!slot.isBooked && (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Delete physiotherapy slot ${slot.slotTime}`}
+                                  onClick={() => handleDeletePhysioSlot(slot.id)}
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Physiotherapy Bookings ({physioBookings.length})
+                    </h3>
+                    {physioBookings.length === 0 ? (
+                      <p className="benefit-card__desc">No physiotherapy bookings yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {physioBookings.map((b) => (
+                          <div key={b.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{b.bookingNumber}</span>
+                                <span className="card-pill-tag">{b.bookingStatus}</span>
+                                <span className="card-pill-tag">{b.paymentStatus}</span>
+                                <span className="card-pill-tag">
+                                  {b.visitMode === 'home_visit'
+                                    ? `Home Visit (${b.distanceKm} km)`
+                                    : 'In-Clinic'}
+                                </span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {b.patientName} ({b.patientPhone}) &bull; {b.serviceName} &bull;{' '}
+                                {b.slotDate} {b.slotTime} &bull; <strong>₹{b.totalInr}</strong>
+                                {b.visitMode === 'home_visit' && b.addressLine ? ` • ${b.addressLine}` : ''}
+                              </div>
+                            </div>
+                            <div className="services-cta-group">
+                              <select
+                                className="form-input"
+                                aria-label={`Update booking status for ${b.bookingNumber}`}
+                                disabled={savingPhysioBookingId === b.id}
+                                value={b.bookingStatus}
+                                onChange={(e) => handlePhysioBookingStatusChange(b, e.target.value)}
+                              >
+                                <option value="confirmed">Confirmed</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                              <AppLink
+                                to={`/scan-qr?type=physiotherapy&id=${encodeURIComponent(
+                                  b.bookingNumber
+                                )}&name=${encodeURIComponent(b.patientName)}`}
+                                className="btn btn--secondary btn--sm"
+                              >
+                                <QrCode size={14} aria-hidden="true" />
+                                <span>Scan QR</span>
+                              </AppLink>
+                            </div>
                           </div>
                         ))}
                       </div>

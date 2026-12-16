@@ -16,7 +16,10 @@ import { runPrerender } from '../scripts/prerender.mjs';
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 test('Phase 3 NAP & Placeholders: single-source NAP matches verified Satanpur info and marks regulatory placeholders clearly', () => {
-  assert.equal(companyInfo.address, 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132');
+  assert.equal(
+    companyInfo.address,
+    'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132'
+  );
   assert.equal(DELIVERY_CONFIG.storeAddress, companyInfo.address);
   assert.equal(companyInfo.phone, '+91 7254063005');
   assert.equal(companyInfo.telHref, 'tel:+917254063005');
@@ -28,8 +31,13 @@ test('Phase 3 NAP & Placeholders: single-source NAP matches verified Satanpur in
 
   assert.equal(companyInfo.regulatory.drugLicenceNumber, '[DRUG LICENCE NO.]');
   assert.equal(companyInfo.regulatory.gstin, '[GSTIN]');
-  assert.equal(companyInfo.regulatory.pharmacistNameAndReg, '[PHARMACIST NAME + REGISTRATION NO.]');
+  assert.equal(companyInfo.regulatory.pharmacistNameAndReg, 'Raju Kumar (Reg. No. 42866)');
   assert.equal(companyInfo.regulatory.googleBusinessProfileUrl, '[GOOGLE BUSINESS PROFILE URL]');
+
+  assert.equal(companyInfo.developer.name, 'Sudhanshu Kumar');
+  assert.equal(companyInfo.developer.websiteUrl, 'https://www.sudhanshu.pixir.in');
+  assert.equal(companyInfo.developer.websiteLabel, 'www.sudhanshu.pixir.in');
+  assert.equal(companyInfo.developer.email, 'sudhanshu@pixir.in');
 
   const aboutNav = navigationLinks.find((n) => n.id === 'about');
   const contactNav = navigationLinks.find((n) => n.id === 'contact');
@@ -60,8 +68,11 @@ test('Phase 3 Routes & Sitemap: /about and /contact metadata, schema types, and 
 
   const pharmacyNode = contactGraph.find((n) => n['@type'] === 'Pharmacy');
   assert.equal(pharmacyNode.telephone, '+91 7254063005');
-  assert.equal(pharmacyNode.address.streetAddress, 'Satanpur - Salempur Rd, Ward 01');
+  assert.equal(pharmacyNode.address.streetAddress, 'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan');
   assert.equal(pharmacyNode.hasMap, companyInfo.googleMapsUrl);
+  const websiteNode = contactGraph.find((n) => n['@type'] === 'WebSite');
+  assert.equal(websiteNode?.creator?.name, 'Sudhanshu Kumar');
+  assert.equal(websiteNode?.creator?.url, 'https://www.sudhanshu.pixir.in');
 
   const sitemapXml = buildPagesSitemapXml();
   assert.ok(sitemapXml.includes('<loc>https://medicsyspharmacy.in/about</loc>'));
@@ -97,19 +108,26 @@ test('Phase 3 Prerendered Local Pages: /about, /contact, and Footer render full 
     const aboutHtml = readFileSync(join(tempDist, '__pages/about.html'), 'utf8');
     const contactHtml = readFileSync(join(tempDist, '__pages/contact.html'), 'utf8');
 
-    // Footer NAP consistency across pages
+    // Footer NAP, Pharmacist, and Developer consistency across pages
     for (const html of [homeHtml, aboutHtml, contactHtml]) {
-      assert.match(html, /Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132/);
+      assert.match(
+        html,
+        /Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist\. Samastipur, Bihar 848132/
+      );
+      assert.match(html, /Pharmacist:[\s\S]*Raju Kumar \(Reg\. No\. 42866\)/);
+      assert.match(html, /Developed by Sudhanshu/);
+      assert.match(html, /https:\/\/www\.sudhanshu\.pixir\.in/);
       assert.match(html, /tel:\+917254063005/);
       assert.match(html, /https:\/\/wa\.me\/917254063005/);
       assert.match(html, /Everyday 8:00 AM to 10:00 PM/);
     }
 
-    // /about E-E-A-T + placeholders
+    // /about E-E-A-T + Pharmacist + remaining placeholders
     assert.match(aboutHtml, /<h1[^>]*>[\s\S]*About[\s\S]*Medicsys Pharmacy[\s\S]*<\/h1>/i);
     assert.match(aboutHtml, /aria-label="Breadcrumb"/i);
     assert.ok(aboutHtml.includes('[DRUG LICENCE NO.]'));
-    assert.ok(aboutHtml.includes('[PHARMACIST NAME + REGISTRATION NO.]'));
+    assert.ok(aboutHtml.includes('Raju Kumar (Reg. No. 42866)'));
+    assert.ok(aboutHtml.includes('Developed by Sudhanshu'));
     assert.ok(aboutHtml.includes('[GSTIN]'));
     assert.match(aboutHtml, /pharmacy in Satanpur/i);
     assert.match(aboutHtml, /medical store in Samastipur/i);
@@ -132,9 +150,11 @@ test('Phase 3 Owner & GBP Documentation: docs/seo-todo-for-owner.md and docs/goo
   assert.equal(existsSync(gbpPath), true, 'Missing docs/google-business-profile-guide.md');
 
   const todoMd = readFileSync(todoPath, 'utf8');
-  for (const ph of ['[DRUG LICENCE NO.]', '[GSTIN]', '[PHARMACIST NAME + REGISTRATION NO.]', '[GOOGLE BUSINESS PROFILE URL]', '[SOCIAL PROFILES]']) {
+  for (const ph of ['[DRUG LICENCE NO.]', '[GSTIN]', '[GOOGLE BUSINESS PROFILE URL]', '[SOCIAL PROFILES]']) {
     assert.ok(todoMd.includes(ph), `Owner TODO doc missing placeholder ${ph}`);
   }
+  assert.match(todoMd, /Raju Kumar/);
+  assert.match(todoMd, /Sudhanshu Kumar/);
   assert.match(todoMd, /Justdial/i);
   assert.match(todoMd, /Practo/i);
 
@@ -142,5 +162,5 @@ test('Phase 3 Owner & GBP Documentation: docs/seo-todo-for-owner.md and docs/goo
   assert.match(gbpMd, /Primary Category:.*Pharmacy/i);
   assert.match(gbpMd, /Medical laboratory/i);
   assert.match(gbpMd, /7254063005/);
-  assert.match(gbpMd, /Satanpur - Salempur Rd/i);
+  assert.match(gbpMd, /Satanpur Ward Number 01, Chok NH28, Mahadev Asthan/i);
 });

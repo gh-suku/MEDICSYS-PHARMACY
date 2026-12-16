@@ -3,6 +3,7 @@
  * Used both at build time (`scripts/prerender.mjs`) and at Cloudflare Worker runtime (`worker/index.js`).
  */
 
+import { companyInfo } from '../../src/data/siteData.js';
 import { buildThemeCssStyleText } from '../../src/theme/themeCssVars.js';
 
 export function escapeHtmlAttr(value) {
@@ -159,6 +160,7 @@ export function renderEdgeFallbackBody({
     ['Upload Prescription (Rx)', '/prescription-medicines'],
     ['Doctor Consultancy', '/doctor-consultancy'],
     ['Diagnostic Lab Tests', '/lab-tests'],
+    ['Physiotherapy', '/physiotherapy'],
     ['OTC Health Products', '/otc-health-products'],
     ['Wellness & Nutrition', '/wellness-nutrition'],
     ['Baby Care Products', '/baby-care-products'],
@@ -201,7 +203,7 @@ export function renderEdgeFallbackBody({
       `<h1>${escapeHtmlText(product.name)}${product.packSize ? ` (${escapeHtmlText(product.packSize)})` : ''}</h1>`,
       `<p>${escapeHtmlText(product.description || meta?.description || '')}</p>`,
       `<p>Price: ₹${price}${product.brand ? ` &bull; Brand: ${escapeHtmlText(product.brand)}` : ''}${product.requiresPrescription ? ' &bull; Valid prescription required' : ''}</p>`,
-      `<p>Store pickup free at Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132. Home delivery available within 15 km of Satanpur (first 5 km free, then ₹20/km).</p>`,
+      `<p>Store pickup free at ${escapeHtmlText(companyInfo.address)}. Home delivery available within 15 km of Satanpur (first 5 km free, then ₹20/km).</p>`,
       `<nav aria-label="Pharmacy Links">${navLinks}</nav>`,
       '</div>',
       '</section>',

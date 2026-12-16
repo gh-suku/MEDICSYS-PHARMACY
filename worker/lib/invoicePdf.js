@@ -103,16 +103,21 @@ export function buildPaymentInvoicePdfBytes({
   // Soft page header banner (Medicsys Forest Green #064b32)
   addRect(36, 732, 523, 72, '0.024 0.294 0.196');
   addText(52, 774, 'MEDICSYS PHARMACY', { size: 18, bold: true, rgb: '1 1 1' });
-  addText(52, 756, 'Healthy Life. Happier You.  |  Satanpur, Samastipur, Bihar 848132', {
-    size: 9.5,
+  addText(52, 756, 'Healthy Life. Happier You.  |  Satanpur Ward Number 01, Chok NH28', {
+    size: 9,
     bold: false,
     rgb: '0.86 0.96 0.89',
   });
-  addText(52, 742, 'Accounts: account@medicsyspharmacy.in  |  Web: medicsyspharmacy.in', {
-    size: 8.5,
-    bold: false,
-    rgb: '0.78 0.93 0.84',
-  });
+  addText(
+    52,
+    742,
+    'Mahadev Asthan, Post Satanpur, Samastipur 848132  |  account@medicsyspharmacy.in',
+    {
+      size: 8.2,
+      bold: false,
+      rgb: '0.78 0.93 0.84',
+    }
+  );
 
   // Payment Invoice pill on header right (Tomato Red #F3272F)
   addRect(415, 754, 130, 32, '0.953 0.153 0.184');

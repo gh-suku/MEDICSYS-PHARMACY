@@ -15,6 +15,7 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
+import { companyInfo } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -329,12 +330,12 @@ export function DoctorConsultancyPage({
           id="consult-booking-facts"
           eyebrow="Clinic & Online Appointments"
           question="How do I book a doctor consultation in Satanpur or online?"
-          directAnswer="Choose an active doctor on this page, pick Clinic Visit (Satanpur - Salempur Rd) or Online Phone/Video consultation, reserve an open time slot (single-patient slot lock prevents double booking), and confirm using Razorpay UPI/card or Offline payment at the pharmacy clinic counter."
+          directAnswer={`Choose an active doctor on this page, pick Clinic Visit (${companyInfo.streetAddress}) or Online Phone/Video consultation, reserve an open time slot (single-patient slot lock prevents double booking), and confirm using Razorpay UPI/card or Offline payment at the pharmacy clinic counter.`}
           facts={[
             { label: 'Consultation Modes', value: 'In-Clinic Visit (Satanpur) or Online Phone/Video' },
             { label: 'Slot Reservation', value: 'Atomic single-patient slot lock per date and time' },
             { label: 'Payment Options', value: 'Razorpay Online or Offline Cash/UPI at Clinic' },
-            { label: 'Clinic Hours', value: 'Satanpur - Salempur Rd, Ward 01 (8 AM – 10 PM daily)' },
+            { label: 'Clinic Hours', value: `${companyInfo.streetAddress} (8 AM – 10 PM daily)` },
           ]}
           stepsHeading="How to Reserve Your Consultation Slot"
           steps={[
@@ -724,9 +725,9 @@ export function DoctorConsultancyPage({
         <div className="card service-seo-overview">
           <h2 className="auth-card__title">Doctor Consultation Services in Satanpur, Samastipur</h2>
           <p className="benefit-card__desc">
-            Book verified general physicians and specialist consultations at Medicsys Pharmacy
-            (Satanpur - Salempur Rd, Ward 01, Samastipur, Bihar 848132) or connect remotely via
-            phone or video call daily between 8:00 AM and 10:00 PM.
+            Book verified general physicians and specialist consultations at Medicsys Pharmacy (
+            {companyInfo.address}) or connect remotely via phone or video call daily between 8:00 AM
+            and 10:00 PM.
           </p>
           <div className="service-seo-overview__grid">
             <div>

@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { CheckCircle2, ChevronDown, ClipboardList, HelpCircle } from 'lucide-react';
+import { companyInfo } from '../data/siteData';
 
 /**
  * Reusable Answer Engine Optimization (AEO) Summary Block:
@@ -120,7 +121,7 @@ export function AeoKeyFacts({
       <div className="aeo-brief-card__verify">
         <CheckCircle2 size={15} className="text-primary-brand" aria-hidden="true" />
         <span>
-          Satanpur - Salempur Rd, Ward 01, Samastipur &bull; Everyday 8:00 AM to 10:00 PM
+          {companyInfo.address} &bull; {companyInfo.openingHours}
         </span>
       </div>
     </section>

@@ -16,6 +16,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { companyInfo } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -361,7 +362,7 @@ export function LabTestsPage({
           stepsHeading="How to Schedule Lab Sample Collection"
           steps={[
             { title: 'Pick Required Diagnostic Test', detail: 'Inspect sample type, fasting note, and turnaround time.' },
-            { title: 'Choose Walk-in or Home Pickup', detail: 'Select Ward 01 lab visit (₹0) or Satanpur doorstep pickup (first 5 km free, ≤ 15 km).' },
+            { title: 'Choose Walk-in or Home Pickup', detail: 'Select Ward Number 01 lab visit (₹0) or Satanpur doorstep pickup (first 5 km free, ≤ 15 km).' },
             { title: 'Reserve Daily Collection Slot', detail: 'Slots lock automatically to prevent double booking.' },
             { title: 'Receive Verified Reports', detail: 'Reports share digitally within listed test turnaround times.' },
           ]}
@@ -829,7 +830,8 @@ export function LabTestsPage({
               <h3 className="benefit-card__title">Satanpur Home Sample Pickup</h3>
               <p className="benefit-card__desc">
                 Trained sample collection across Satanpur (up to 15 km radius: first 5 km FREE,
-                then ₹20/km) or zero collection charge when you visit our Satanpur - Salempur Rd counter.
+                then ₹20/km) or zero collection charge when you visit our {companyInfo.streetAddress}{' '}
+                counter.
               </p>
             </div>
             <div>

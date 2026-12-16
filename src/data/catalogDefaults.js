@@ -5,7 +5,8 @@
 
 export const DELIVERY_CONFIG = {
   allowedVillage: 'Satanpur',
-  storeAddress: 'Satanpur - Salempur Rd, Ward 01, Satanpur, Samastipur, Bihar 848132',
+  storeAddress:
+    'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132',
   ratePerKmInr: 20,
   freeDistanceKm: 5,
   maxDistanceKm: 15,

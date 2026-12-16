@@ -70,6 +70,24 @@ export function submitLabTestBooking(payload) {
   });
 }
 
+export function fetchPhysiotherapyCatalog() {
+  return serviceRequest('/api/physiotherapy');
+}
+
+export function createPhysiotherapyRazorpayOrder(payload) {
+  return serviceRequest('/api/physiotherapy/razorpay/order', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function submitPhysiotherapyBooking(payload) {
+  return serviceRequest('/api/physiotherapy/book', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function fetchQrDeliveries() {
   return serviceRequest('/api/qr/deliveries');
 }

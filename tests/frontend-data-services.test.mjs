@@ -95,10 +95,17 @@ test('Assets & SiteData: all referenced images, nav links, policies, and public 
     assert.ok(servicePaths.includes('/prescription-medicines'));
     assert.ok(servicePaths.includes('/doctor-consultancy'));
     assert.ok(servicePaths.includes('/lab-tests'));
-    assert.ok(servicePaths.includes('/otc-health-products'));
-    assert.ok(servicePaths.includes('/wellness-nutrition'));
-    assert.ok(servicePaths.includes('/baby-care-products'));
+    assert.ok(servicePaths.includes('/physiotherapy'));
+    assert.ok(servicePaths.includes('/satanpur-delivery'));
+    assert.ok(servicePaths.includes('/#services'));
+    assert.equal(servicePaths.includes('/otc-health-products'), false, 'Nav Services dropdown must not keep category-named guides');
+    assert.equal(servicePaths.includes('/wellness-nutrition'), false, 'Nav Services dropdown must not keep category-named guides');
+    assert.equal(servicePaths.includes('/baby-care-products'), false, 'Nav Services dropdown must not keep category-named guides');
     assert.equal(servicePaths.includes('/scan-qr'), false, 'Scan QR must not be publicly exposed in navigation');
+
+    const headerSrc = readFileSync(join(PROJECT_ROOT, 'src/components/Header.jsx'), 'utf8');
+    assert.equal(headerSrc.includes('/category/${encodeURIComponent'), false, 'Products nav dropdown must list products, not category links');
+    assert.match(headerSrc, /\/product\/\$\{encodeURIComponent/);
 
     for (const svc of pharmacyServices) {
       assert.ok(typeof svc.href === 'string' && svc.href.startsWith('/'), `Service ${svc.id} missing href`);
@@ -574,6 +581,10 @@ test('React UI: all major pages and components render valid HTML cleanly without
     const signupHtml = renderToStaticMarkup(React.createElement(SignupPage, {}));
     assert.match(signupHtml, /Create Account/);
 
+    const authPagesSrc = readFileSync(join(PROJECT_ROOT, 'src/pages/AuthPages.jsx'), 'utf8');
+    assert.match(authPagesSrc, /const completeAuth = \(user\) => \{[\s\S]*?navigate\('\/'\);/);
+    assert.match(authPagesSrc, /verifySignupOtp[\s\S]*?onAuthSuccess\?\.\(res\.user\);\s*navigate\('\/'\);/);
+
     const accountHtml = renderToStaticMarkup(
       React.createElement(AccountSettingsPage, {
         initialUser: {
@@ -673,6 +684,86 @@ test('React UI: all major pages and components render valid HTML cleanly without
         false,
         `Rendered UI leaked backend infrastructure wording: ${visibleText.slice(0, 120)}`
       );
+    }
+  } finally {
+    await vite.close();
+  }
+});
+
+test('Storefront Info Regression: renders updated Satanpur Ward 01 address, Pharmacist Raju Kumar, and Developer Sudhanshu Kumar', async () => {
+  const vite = await createViteServer({
+    root: PROJECT_ROOT,
+    configFile: false,
+    plugins: [react()],
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+    appType: 'custom',
+  });
+
+  try {
+    const { companyInfo } = await vite.ssrLoadModule('/src/data/siteData.js');
+    const { Footer } = await vite.ssrLoadModule('/src/components/Footer.jsx');
+    const { AboutPage } = await vite.ssrLoadModule('/src/pages/AboutPage.jsx');
+    const { ContactPage } = await vite.ssrLoadModule('/src/pages/ContactPage.jsx');
+    const { EditorialPolicyPage } = await vite.ssrLoadModule('/src/pages/EditorialPolicyPage.jsx');
+    const { DeliveryGuidePage } = await vite.ssrLoadModule('/src/pages/DeliveryGuidePage.jsx');
+    const { PrescriptionMedicinesPage } = await vite.ssrLoadModule(
+      '/src/pages/PrescriptionMedicinesPage.jsx'
+    );
+
+    const expectedAddress =
+      'Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132';
+    assert.equal(companyInfo.address, expectedAddress);
+    assert.equal(companyInfo.regulatory.pharmacistNameAndReg, 'Raju Kumar (Reg. No. 42866)');
+    assert.equal(companyInfo.developer.name, 'Sudhanshu Kumar');
+    assert.equal(companyInfo.developer.websiteUrl, 'https://www.sudhanshu.pixir.in');
+    assert.equal(companyInfo.developer.email, 'sudhanshu@pixir.in');
+
+    const footerHtml = renderToStaticMarkup(React.createElement(Footer, { onOpenCookiePrefs: () => {} }));
+    assert.ok(footerHtml.includes(expectedAddress));
+    assert.match(footerHtml, /Pharmacist:[\s\S]*Raju Kumar \(Reg\. No\. 42866\)/);
+    assert.ok(footerHtml.includes('Developed by Sudhanshu'));
+    assert.ok(footerHtml.includes('https://www.sudhanshu.pixir.in'));
+    assert.equal(footerHtml.includes('footer-developer'), false, 'Footer developer credit must stay compact');
+
+    for (const Component of [AboutPage, ContactPage]) {
+      const html = renderToStaticMarkup(React.createElement(Component, {}));
+      assert.ok(html.includes(expectedAddress), 'Expected updated address on About/Contact');
+      assert.ok(html.includes('Raju Kumar (Reg. No. 42866)'), 'Expected Pharmacist Raju Kumar (Reg. No. 42866) on About/Contact');
+    }
+
+    const editorialHtml = renderToStaticMarkup(React.createElement(EditorialPolicyPage, {}));
+    assert.ok(editorialHtml.includes(expectedAddress));
+    assert.ok(editorialHtml.includes('Raju Kumar (Reg. No. 42866)'));
+
+    const deliveryHtml = renderToStaticMarkup(React.createElement(DeliveryGuidePage, {}));
+    assert.ok(deliveryHtml.includes('Satanpur Ward Number 01, Chok NH28, Mahadev Asthan'));
+
+    const rxHtml = renderToStaticMarkup(React.createElement(PrescriptionMedicinesPage, {}));
+    assert.ok(rxHtml.includes('Licensed Pharmacist Raju Kumar (Reg. No. 42866)'));
+
+    for (const relPath of [
+      'src/components/Footer.jsx',
+      'src/pages/AboutPage.jsx',
+      'src/pages/ContactPage.jsx',
+      'src/data/siteData.js',
+      'src/data/catalogDefaults.js',
+      'index.html',
+      'public/llms.txt',
+      'public/llms-full.txt',
+      'public/llm.txt',
+    ]) {
+      const content = readFileSync(join(PROJECT_ROOT, relPath), 'utf8');
+      assert.equal(/Salempur/i.test(content), false, `Stale address found in ${relPath}`);
+      assert.equal(/\bAshan\b/i.test(content), false, `Typo "Ashan" found in ${relPath}`);
+      assert.equal(
+        /\[PHARMACIST NAME \+ REGISTRATION NO\.\]/i.test(content),
+        false,
+        `Stale pharmacist placeholder found in ${relPath}`
+      );
+      if (relPath.endsWith('.jsx')) {
+        assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(content), false, `Hardcoded hex color in ${relPath}`);
+      }
     }
   } finally {
     await vite.close();

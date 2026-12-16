@@ -538,7 +538,7 @@ export async function sendPaymentInvoiceEmail({
 
           <hr style="border:none; border-top:1px solid #DCECE0; margin:18px 0;" />
           <p style="margin:0; font-size:12px; color:#53665B; line-height:1.6;">
-            <strong style="color:#064B32;">Medicsys Pharmacy</strong> &bull; Healthy Life. Happier You. &bull; Satanpur, Samastipur, Bihar 848132<br />
+            <strong style="color:#064B32;">Medicsys Pharmacy</strong> &bull; Healthy Life. Happier You. &bull; Satanpur Ward Number 01, Chok NH28, Mahadev Asthan, Post Satanpur, Dist. Samastipur, Bihar 848132<br />
             Billing: <a href="mailto:account@medicsyspharmacy.in" style="color:#078A3D; font-weight:600;">account@medicsyspharmacy.in</a> &bull;
             Support: <a href="mailto:support@medicsyspharmacy.in" style="color:#078A3D; font-weight:600;">support@medicsyspharmacy.in</a>
           </p>

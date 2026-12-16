@@ -14,7 +14,7 @@ import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { ProductCard } from '../components/ProductCard';
 import { IconGlyph } from '../components/IconGlyph';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData';
-import { pharmacyServices } from '../data/siteData';
+import { companyInfo, pharmacyServices } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 
 /**
@@ -114,9 +114,12 @@ export function ServiceGuidePage({
               question={`What should patients know about ${guide.titleLead} ${guide.titleAccent}?`}
               directAnswer={guide.subtitle}
               facts={[
-                { label: 'Store Counter', value: 'Satanpur - Salempur Rd, Ward 01, Samastipur 848132' },
+                { label: 'Store Counter', value: companyInfo.address },
                 { label: 'Local Delivery', value: 'Free Counter Pickup or Satanpur ≤ 15 km (first 5 km free, then ₹20/km)' },
-                { label: 'Pharmacist Help', value: 'Available daily 8:00 AM to 10:00 PM at +91 7254063005' },
+                {
+                  label: 'Pharmacist Help',
+                  value: `${companyInfo.regulatory.pharmacistNameAndReg} — Available daily 8:00 AM to 10:00 PM at ${companyInfo.phone}`,
+                },
               ]}
             />
 
