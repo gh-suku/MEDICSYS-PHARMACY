@@ -10,6 +10,7 @@ import { errorResponse } from './lib/http.js';
 import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js';
 import { handleApiRequest } from './routes/auth.js';
 import { handleCatalogAndOrderApi } from './routes/catalog.js';
+import { handleContactApi } from './routes/contact.js';
 import { handleServicesAndQrApi } from './routes/services.js';
 import {
   getRouteMeta,
@@ -161,6 +162,18 @@ async function routeApiRequest(request, env) {
       console.error('Worker Services/QR API error:', err);
       return withRobotsHeader(
         errorResponse('An unexpected services or verification error occurred.', 500)
+      );
+    }
+  }
+
+  if (path === '/api/contact') {
+    try {
+      const res = await handleContactApi(request, env);
+      if (res) return withRobotsHeader(res);
+    } catch (err) {
+      console.error('Worker Contact API error:', err);
+      return withRobotsHeader(
+        errorResponse('Unable to send your enquiry right now. Please try again shortly.', 500)
       );
     }
   }

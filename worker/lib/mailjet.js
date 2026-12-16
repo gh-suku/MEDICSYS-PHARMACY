@@ -8,8 +8,34 @@ import { buildPaymentInvoicePdfBytes, uint8ArrayToBase64 } from './invoicePdf.js
 import { generateQrPngBase64 } from './qr.js';
 
 const MAILJET_SEND_URL = 'https://api.mailjet.com/v3.1/send';
+const DEFAULT_FROM_EMAIL = 'no-reply@medicsyspharmacy.in';
 const DEFAULT_ACCOUNTS_EMAIL = 'account@medicsyspharmacy.in';
+const CONTACT_RECIPIENT_EMAIL = 'raju@medicsyspharmacy.in';
+const CONTACT_RECIPIENT_NAME = 'Raju Kumar — Medicsys Pharmacy';
 const QR_CID = 'medicsys-qr-pass';
+
+function resolveMailjetSendUrl(request, env) {
+  const devProxyUrl = String(env?.DEV_MAILJET_SEND_URL || '').trim();
+  if (!devProxyUrl || !request) {
+    return MAILJET_SEND_URL;
+  }
+
+  try {
+    const reqHost = new URL(request.url).hostname;
+    const proxyUrl = new URL(devProxyUrl);
+    if (
+      (reqHost === 'localhost' || reqHost === '127.0.0.1') &&
+      proxyUrl.protocol === 'http:' &&
+      proxyUrl.hostname === '127.0.0.1'
+    ) {
+      return devProxyUrl;
+    }
+  } catch {
+    // Fall back to direct Mailjet endpoint if URL parsing fails
+  }
+
+  return MAILJET_SEND_URL;
+}
 
 /**
  * UTF-8 safe Base64 encoder compatible with Cloudflare Workers.
@@ -639,6 +665,203 @@ export async function sendPaymentInvoiceEmail({
     ok: true,
     fromEmail,
     filename: safeFilename,
+    messageId: msgResult?.To?.[0]?.MessageID || null,
+  };
+}
+
+export { CONTACT_RECIPIENT_EMAIL };
+
+/**
+ * Send a customer contact / medicine enquiry email directly to `raju@medicsyspharmacy.in`.
+ */
+export async function sendContactEnquiryEmail({
+  name,
+  contactValue,
+  contactType = 'phone',
+  message,
+  enquiryRef,
+  submittedAt = new Date().toISOString(),
+  request = null,
+  env,
+}) {
+  const apiKey = String(env?.MAILJET_API_KEY || '').trim();
+  const secretKey = String(env?.MAILJET_SECRET_KEY || '').trim();
+  const fromEmail = String(env?.MAILJET_FROM_EMAIL || DEFAULT_FROM_EMAIL).trim();
+  const fromName = String(env?.MAILJET_FROM_NAME || 'Medicsys Pharmacy').trim();
+
+  if (!apiKey || !secretKey || !fromEmail) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Enquiry email delivery is temporarily unavailable on the server. Please call or WhatsApp +91 7254063005.',
+    };
+  }
+
+  const safeName = escapeHtml(name);
+  const safeContact = escapeHtml(contactValue);
+  const safeRef = escapeHtml(enquiryRef);
+  const safeSubmittedAt = escapeHtml(String(submittedAt).slice(0, 19).replace('T', ' ') + ' UTC');
+  const safeMessageHtml = escapeHtml(message).replace(/\r?\n/g, '<br />');
+  const subjectName = String(name || 'Customer').replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
+
+  const contactHref =
+    contactType === 'email'
+      ? `mailto:${encodeURIComponent(contactValue)}`
+      : `tel:${String(contactValue || '').replace(/[^+\d]/g, '')}`;
+  const contactLabel = contactType === 'email' ? 'Customer Email' : 'Customer Phone';
+
+  const textPart = [
+    'New Customer Enquiry — Medicsys Pharmacy',
+    '',
+    `Reference: ${enquiryRef}`,
+    `Submitted At: ${String(submittedAt).slice(0, 19).replace('T', ' ')} UTC`,
+    `Full Name: ${name}`,
+    `${contactLabel}: ${contactValue}`,
+    '',
+    'Enquiry Message:',
+    message,
+    '',
+    '— Sent from Medicsys Pharmacy Contact Page (medicsyspharmacy.in/contact)',
+  ].join('\n');
+
+  const bodyHtml = `
+    <table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px; width:100%; background-color:#FFFFFF; border:1px solid #DCECE0; border-radius:20px; overflow:hidden;">
+      <tr>
+        <td class="email-header-pad" style="background:linear-gradient(135deg,#064B32 0%,#078A3D 100%); padding:22px 26px; border-bottom:4px solid #F3272F;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="vertical-align:middle;">
+                <div style="font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#B8F0B7; margin-bottom:6px;">
+                  Medicsys Pharmacy &bull; Contact Desk
+                </div>
+                <div class="email-title" style="font-size:21px; font-weight:800; line-height:1.25; color:#FFFFFF;">
+                  New Customer Enquiry
+                </div>
+              </td>
+              <td align="right" style="vertical-align:top;">
+                <span style="display:inline-block; background-color:#F3272F; color:#FFFFFF; font-size:11px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; padding:5px 11px; border-radius:999px; white-space:nowrap;">
+                  ${safeRef}
+                </span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td class="email-pad" style="padding:24px 26px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; border-collapse:collapse; background-color:#F8FCF8; border:1px solid #DCECE0; border-radius:14px; margin-bottom:18px;">
+            <tr>
+              <td style="padding:14px 16px;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#078A3D; margin-bottom:8px;">
+                  Customer Details
+                </div>
+                <div style="font-size:14px; color:#064B32; margin-bottom:4px;">
+                  <strong>Name:</strong> ${safeName}
+                </div>
+                <div style="font-size:14px; color:#064B32; margin-bottom:4px; overflow-wrap:anywhere;">
+                  <strong>${escapeHtml(contactLabel)}:</strong>
+                  <a href="${escapeHtml(contactHref)}" style="color:#078A3D; font-weight:700; text-decoration:none;">${safeContact}</a>
+                </div>
+                <div style="font-size:12px; color:#53665B;">
+                  <strong>Received:</strong> ${safeSubmittedAt}
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EFF9F0; border-left:4px solid #078A3D; border-radius:0 12px 12px 0; margin-bottom:18px;">
+            <tr>
+              <td style="padding:14px 16px;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#078A3D; margin-bottom:6px;">
+                  Message
+                </div>
+                <div style="font-size:14px; line-height:1.6; color:#064B32; overflow-wrap:anywhere;">
+                  ${safeMessageHtml}
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <hr style="border:none; border-top:1px solid #DCECE0; margin:18px 0;" />
+          <p style="margin:0; font-size:12px; line-height:1.6; color:#53665B;">
+            Delivered from <strong style="color:#064B32;">medicsyspharmacy.in/contact</strong> to
+            <a href="mailto:${CONTACT_RECIPIENT_EMAIL}" style="color:#078A3D; font-weight:600;">${CONTACT_RECIPIENT_EMAIL}</a>.
+          </p>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const htmlPart = wrapResponsiveEmailDocument({
+    title: `Customer Enquiry ${enquiryRef} | Medicsys Pharmacy`,
+    bodyHtml,
+  });
+
+  const messagePayload = {
+    From: {
+      Email: fromEmail,
+      Name: fromName,
+    },
+    To: [
+      {
+        Email: CONTACT_RECIPIENT_EMAIL,
+        Name: CONTACT_RECIPIENT_NAME,
+      },
+    ],
+    Subject: `New Pharmacy Enquiry (${enquiryRef}) — ${subjectName}`,
+    TextPart: textPart,
+    HTMLPart: htmlPart,
+  };
+
+  if (contactType === 'email') {
+    messagePayload.ReplyTo = {
+      Email: contactValue,
+      Name: name,
+    };
+  }
+
+  let mjRes;
+  try {
+    const sendUrl = resolveMailjetSendUrl(request, env);
+    mjRes = await fetch(sendUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: encodeBasicAuth(apiKey, secretKey),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        Messages: [messagePayload],
+      }),
+    });
+  } catch (err) {
+    console.error('Contact enquiry email fetch failed:', err);
+    return {
+      ok: false,
+      status: 502,
+      error:
+        'Unable to deliver your enquiry right now. Please try again shortly or call +91 7254063005.',
+    };
+  }
+
+  const data = await mjRes.json().catch(() => null);
+  const msgResult = data?.Messages?.[0];
+  if (!mjRes.ok || msgResult?.Status !== 'success') {
+    console.error(
+      'Contact enquiry upstream error:',
+      msgResult?.Errors?.[0]?.ErrorMessage || data?.ErrorMessage || mjRes.status
+    );
+    return {
+      ok: false,
+      status: 502,
+      error:
+        'Unable to deliver your enquiry right now. Please try again shortly or call +91 7254063005.',
+    };
+  }
+
+  return {
+    ok: true,
+    recipient: CONTACT_RECIPIENT_EMAIL,
     messageId: msgResult?.To?.[0]?.MessageID || null,
   };
 }

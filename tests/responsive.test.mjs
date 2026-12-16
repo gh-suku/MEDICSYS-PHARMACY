@@ -225,6 +225,18 @@ function startStaticAndMockApiServer(clientRootDir) {
         return sendJson({ ok: true, turnstileSiteKey: '1x00000000000000000000AA' });
       }
 
+      if (pathname === '/api/contact' && req.method === 'POST') {
+        return sendJson(
+          {
+            ok: true,
+            referenceNumber: 'ENQ-20261216-E2E001',
+            recipient: 'raju@medicsyspharmacy.in',
+            message: 'Thank you! Your enquiry (ENQ-20261216-E2E001) has been sent to our pharmacy desk.',
+          },
+          201
+        );
+      }
+
       if (pathname === '/api/auth/login' && req.method === 'POST') {
         return sendJson({
           ok: true,

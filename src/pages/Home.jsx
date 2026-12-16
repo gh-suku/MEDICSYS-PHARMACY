@@ -21,7 +21,6 @@ export function Home({
   onRetryCatalog,
   onAddToCart,
   onUpdateQty,
-  onOpenContact,
   onSelectCategory,
   onShowAllProducts,
   onSelectTip,
@@ -29,7 +28,7 @@ export function Home({
   return (
     <>
       <Hero />
-      <WhyChooseUs onOpenContact={onOpenContact} />
+      <WhyChooseUs />
       <Services canScanQr={canScanQr} />
       <FeaturedProducts
         categories={categories}
@@ -48,7 +47,7 @@ export function Home({
       />
       <HealthTips onSelectTip={onSelectTip} />
       <TrustSection />
-      <FAQ onOpenContact={onOpenContact} />
+      <FAQ />
     </>
   );
 }

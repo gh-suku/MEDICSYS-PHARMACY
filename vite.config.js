@@ -10,10 +10,11 @@ const require = createRequire(import.meta.url);
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const RAZORPAY_API_BASE = 'https://api.razorpay.com';
+const MAILJET_SEND_URL = 'https://api.mailjet.com/v3.1/send';
 const MAX_DEV_PROXY_BODY_BYTES = 32 * 1024;
 
 /**
- * Starts a local IPv4-only proxy for external HTTPS APIs (Turnstile & Razorpay) during `vite dev`.
+ * Starts a local IPv4-only proxy for external HTTPS APIs (Turnstile, Razorpay & Mailjet) during `vite dev`.
  * Local `workerd` on Windows can fail with IPv6 ENETUNREACH when resolving dual-stack
  * domains, whereas Node's fetch handles IPv4 fallback cleanly.
  */
@@ -24,11 +25,12 @@ function startDevExternalApiProxy() {
       const method = String(req.method || 'GET').toUpperCase();
 
       const isTurnstile = method === 'POST' && reqUrl === '/siteverify';
+      const isMailjetSend = method === 'POST' && reqUrl === '/mailjet/send';
       const isRazorpayOrderPost = method === 'POST' && reqUrl === '/razorpay/v1/orders';
       const isRazorpayOrderGet =
         method === 'GET' && /^\/razorpay\/v1\/orders\/order_[A-Za-z0-9]+$/.test(reqUrl);
 
-      if (!isTurnstile && !isRazorpayOrderPost && !isRazorpayOrderGet) {
+      if (!isTurnstile && !isMailjetSend && !isRazorpayOrderPost && !isRazorpayOrderGet) {
         res.writeHead(404).end();
         return;
       }
@@ -49,7 +51,9 @@ function startDevExternalApiProxy() {
       try {
         const targetUrl = isTurnstile
           ? TURNSTILE_VERIFY_URL
-          : `${RAZORPAY_API_BASE}${reqUrl.slice('/razorpay'.length)}`;
+          : isMailjetSend
+            ? MAILJET_SEND_URL
+            : `${RAZORPAY_API_BASE}${reqUrl.slice('/razorpay'.length)}`;
 
         const headers = { 'Content-Type': 'application/json' };
         if (!isTurnstile && req.headers.authorization) {
@@ -84,6 +88,7 @@ function startDevExternalApiProxy() {
       resolve({
         turnstileUrl: `${base}/siteverify`,
         razorpayBaseUrl: `${base}/razorpay`,
+        mailjetSendUrl: `${base}/mailjet/send`,
         close: () => server.close(),
       });
     });
@@ -180,6 +185,7 @@ export default defineConfig(async ({ command, isPreview }) => {
                 ...(workerConfig.vars || {}),
                 DEV_TURNSTILE_VERIFY_URL: devProxy.turnstileUrl,
                 DEV_RAZORPAY_API_BASE: devProxy.razorpayBaseUrl,
+                DEV_MAILJET_SEND_URL: devProxy.mailjetSendUrl,
               },
             }),
           }

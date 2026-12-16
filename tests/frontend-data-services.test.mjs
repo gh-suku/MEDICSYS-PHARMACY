@@ -308,6 +308,7 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
     await servicesApi.completeQrVerification({ name: 'Ramesh', refNumber: 'MED-1' });
     await servicesApi.submitPrescriptionRequest(fd);
     await servicesApi.fetchMyPrescriptions();
+    await servicesApi.submitContactEnquiry({ name: 'Ramesh', phoneOrEmail: '9876543210', message: 'Hello', turnstileToken: 'ok' });
     assert.equal(calls[0].url, '/api/catalog');
     assert.equal(calls[1].url, '/api/payments/razorpay/order');
     assert.equal(calls[2].url, '/api/orders');
@@ -319,6 +320,8 @@ test('Frontend Services: authApi, adminApi, and catalogApi build proper requests
     assert.equal(calls[12].url, '/api/prescriptions');
     assert.ok(calls[12].init.body instanceof FormData);
     assert.equal(calls[13].url, '/api/prescriptions/my');
+    assert.equal(calls[14].url, '/api/contact');
+    assert.equal(calls[14].init.method, 'POST');
 
     // Structured API error handling
     nextMode = 'http-400';
@@ -640,10 +643,10 @@ test('React UI: all major pages and components render valid HTML cleanly without
       React.createElement(TipModal, { tipId: 'nutrition', onClose: () => {} })
     );
     assert.match(tipModalHtml, /Eat Nutritious Food/);
-    const contactHtml = renderToStaticMarkup(
-      React.createElement(InfoPreviewModal, { mode: 'contact', onClose: () => {} })
+    const infoModalHtml = renderToStaticMarkup(
+      React.createElement(InfoPreviewModal, { detailLabel: 'Pharmacist Guide', onClose: () => {} })
     );
-    assert.match(contactHtml, /Contact Medicsys Pharmacy/);
+    assert.match(infoModalHtml, /Pharmacist Guide/);
     const authNoticeHtml = renderToStaticMarkup(
       React.createElement(InfoPreviewModal, { mode: 'auth', onClose: () => {} })
     );
@@ -716,14 +719,14 @@ test('Storefront Info Regression: renders updated Satanpur Ward 01 address, Phar
     assert.equal(companyInfo.address, expectedAddress);
     assert.equal(companyInfo.regulatory.pharmacistNameAndReg, 'Raju Kumar (Reg. No. 42866)');
     assert.equal(companyInfo.developer.name, 'Sudhanshu Kumar');
-    assert.equal(companyInfo.developer.websiteUrl, 'https://www.sudhanshu.pixir.in');
+    assert.equal(companyInfo.developer.websiteUrl, 'https://sudhanshu.pixir.in');
     assert.equal(companyInfo.developer.email, 'sudhanshu@pixir.in');
 
     const footerHtml = renderToStaticMarkup(React.createElement(Footer, { onOpenCookiePrefs: () => {} }));
     assert.ok(footerHtml.includes(expectedAddress));
     assert.match(footerHtml, /Pharmacist:[\s\S]*Raju Kumar \(Reg\. No\. 42866\)/);
     assert.ok(footerHtml.includes('Developed by Sudhanshu'));
-    assert.ok(footerHtml.includes('https://www.sudhanshu.pixir.in'));
+    assert.ok(footerHtml.includes('https://sudhanshu.pixir.in'));
     assert.equal(footerHtml.includes('footer-developer'), false, 'Footer developer credit must stay compact');
 
     for (const Component of [AboutPage, ContactPage]) {

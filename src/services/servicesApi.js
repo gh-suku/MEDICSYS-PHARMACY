@@ -116,3 +116,10 @@ export function submitPrescriptionRequest(formData) {
 export function fetchMyPrescriptions() {
   return serviceRequest('/api/prescriptions/my');
 }
+
+export function submitContactEnquiry(payload) {
+  return serviceRequest('/api/contact', {
+    method: 'POST',
+    body: payload,
+  });
+}

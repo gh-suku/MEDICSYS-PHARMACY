@@ -26,6 +26,8 @@ PUBLIC_ROUTES = [
     "/baby-care-products",
     "/personal-care",
     "/health-devices",
+    "/about",
+    "/contact",
     "/scan-qr",
     "/login",
     "/signup",
@@ -447,6 +449,14 @@ def check_homepage_layout_by_viewport(page, vp):
     assert expanded_count == 16, f"[{label}] Expected 16 expanded categories, got {expanded_count}"
     assert_no_horizontal_overflow(page, f"{label} expanded-categories")
 
+    # Footer mini-map and Instagram link stay within viewport without /contact social fallback
+    assert_box_within_viewport(page, ".footer-map-card", f"{label} footer-map-card")
+    assert_box_within_viewport(page, ".footer-map-card__frame iframe", f"{label} footer-map-iframe")
+    insta_href = page.locator(".footer-social-btn").first.get_attribute("href")
+    assert insta_href == "https://www.instagram.com/medicsys7254063005/", (
+        f"[{label}] Unexpected footer social link href: {insta_href}"
+    )
+
 
 def check_interactive_flows(base_url, browser):
     # Check Cart -> Checkout (Pickup & Satanpur Delivery) -> Search -> Admin Console across mobile + desktop
@@ -570,6 +580,23 @@ def check_interactive_flows(base_url, browser):
         navigate_and_wait(page, f"{base_url}/scan-qr")
         assert "Scan & Confirm" in page.locator("h1").inner_text()
         assert_no_horizontal_overflow(page, f"{vp['name']} Staff-ScanQR")
+
+        # 6. FAQ Contact Support redirects to /contact and enquiry form submits cleanly
+        navigate_and_wait(page, f"{base_url}/")
+        faq_contact_link = page.locator("#faq a[href='/contact']")
+        faq_contact_link.scroll_into_view_if_needed()
+        faq_contact_link.click()
+        page.wait_for_url("**/contact", timeout=5000)
+        page.wait_for_selector("#contact-name", timeout=5000)
+        assert_no_horizontal_overflow(page, f"{vp['name']} ContactPage")
+        assert_box_within_viewport(page, ".contact-map-frame", f"{vp['name']} ContactMap")
+        page.locator("#contact-name").fill("Ramesh Kumar")
+        page.locator("#contact-reply").fill("9876543210")
+        page.locator("#contact-message").fill("Do you have paracetamol 650mg tablets available?")
+        page.wait_for_timeout(120)
+        page.locator("button[type='submit']").click()
+        page.wait_for_selector(".auth-success-box", timeout=5000)
+        assert "ENQ-20261216-E2E001" in page.locator(".auth-success-box").inner_text()
 
         assert len(errors) == 0, f"[{vp['name']}] Uncaught pageerrors: {errors}"
         ctx.close()
