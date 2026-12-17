@@ -161,6 +161,7 @@ export function renderEdgeFallbackBody({
     ['Doctor Consultancy', '/doctor-consultancy'],
     ['Diagnostic Lab Tests', '/lab-tests'],
     ['Physiotherapy', '/physiotherapy'],
+    ['Vaccination', '/vaccination'],
     ['OTC Health Products', '/otc-health-products'],
     ['Wellness & Nutrition', '/wellness-nutrition'],
     ['Baby Care Products', '/baby-care-products'],

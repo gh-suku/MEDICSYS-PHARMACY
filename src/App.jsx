@@ -42,6 +42,7 @@ const AdminLoginPage = lazyNamed(() => import('./pages/AdminLoginPage'), 'AdminL
 const DoctorConsultancyPage = lazyNamed(() => import('./pages/DoctorConsultancyPage'), 'DoctorConsultancyPage');
 const LabTestsPage = lazyNamed(() => import('./pages/LabTestsPage'), 'LabTestsPage');
 const PhysiotherapyPage = lazyNamed(() => import('./pages/PhysiotherapyPage'), 'PhysiotherapyPage');
+const VaccinationPage = lazyNamed(() => import('./pages/VaccinationPage'), 'VaccinationPage');
 const PrescriptionMedicinesPage = lazyNamed(() => import('./pages/PrescriptionMedicinesPage'), 'PrescriptionMedicinesPage');
 const ServiceGuidePage = lazyNamed(() => import('./pages/ServiceGuidePage'), 'ServiceGuidePage');
 const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
@@ -162,6 +163,9 @@ function AppShell() {
   const [catalogPhysioServices, setCatalogPhysioServices] = useState(() =>
     Array.isArray(initialCatalog?.physiotherapyServices) ? initialCatalog.physiotherapyServices : []
   );
+  const [catalogVaccinationServices, setCatalogVaccinationServices] = useState(() =>
+    Array.isArray(initialCatalog?.vaccinationServices) ? initialCatalog.vaccinationServices : []
+  );
   const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalog);
   const [catalogError, setCatalogError] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
@@ -197,6 +201,7 @@ function AppShell() {
       doctors: catalogDoctors,
       labTests: catalogLabTests,
       physiotherapyServices: catalogPhysioServices,
+      vaccinationServices: catalogVaccinationServices,
       statusCode,
     });
     syncClientDocumentHead(meta);
@@ -207,6 +212,7 @@ function AppShell() {
     catalogDoctors,
     catalogLabTests,
     catalogPhysioServices,
+    catalogVaccinationServices,
     statusCode,
   ]);
 
@@ -394,6 +400,7 @@ function AppShell() {
   const ActiveDoctorConsultancyPage = ssrPages?.DoctorConsultancyPage || DoctorConsultancyPage;
   const ActiveLabTestsPage = ssrPages?.LabTestsPage || LabTestsPage;
   const ActivePhysiotherapyPage = ssrPages?.PhysiotherapyPage || PhysiotherapyPage;
+  const ActiveVaccinationPage = ssrPages?.VaccinationPage || VaccinationPage;
   const ActivePrescriptionMedicinesPage =
     ssrPages?.PrescriptionMedicinesPage || PrescriptionMedicinesPage;
   const ActiveServiceGuidePage = ssrPages?.ServiceGuidePage || ServiceGuidePage;
@@ -506,6 +513,17 @@ function AppShell() {
           initialPhysioServices={initialCatalog?.physiotherapyServices}
           initialSlots={initialCatalog?.physiotherapySlots}
           onPhysioServicesLoaded={setCatalogPhysioServices}
+        />
+      );
+    }
+
+    if (pathname === '/vaccination') {
+      return (
+        <ActiveVaccinationPage
+          currentUser={currentUser}
+          initialVaccinationServices={initialCatalog?.vaccinationServices}
+          initialSlots={initialCatalog?.vaccinationSlots}
+          onVaccinationServicesLoaded={setCatalogVaccinationServices}
         />
       );
     }

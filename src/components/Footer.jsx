@@ -1,9 +1,10 @@
 import React from 'react';
-import { Clock, ExternalLink, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
+import { Clock, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
 import { BrandLogo } from './BrandLogo';
+import { StoreMapEmbed } from './StoreMapEmbed';
 
 const SOCIAL_LINKS = [
   {
@@ -36,6 +37,37 @@ const SOCIAL_LINKS = [
  * and Developer info.
  */
 export function Footer({ onOpenCookiePrefs }) {
+  const rightColumn = footerColumns[footerColumns.length - 1];
+  const primaryColumns = footerColumns.slice(0, -1);
+
+  const renderFooterLink = (link) =>
+    link.action === 'cookie-consent' ? (
+      <button
+        type="button"
+        className="footer-col__link footer-col__btn"
+        onClick={onOpenCookiePrefs}
+      >
+        {link.label}
+      </button>
+    ) : link.external ? (
+      <a
+        href={link.href}
+        className="footer-col__link"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {link.label}
+      </a>
+    ) : (
+      <AppLink
+        to={link.href}
+        className="footer-col__link"
+        rel={link.rel || undefined}
+      >
+        {link.label}
+      </AppLink>
+    );
+
   return (
     <footer className="site-footer">
       <div className="footer-wave-bg" aria-hidden="true">
@@ -117,75 +149,33 @@ export function Footer({ onOpenCookiePrefs }) {
                 </span>
               </li>
             </ul>
-
-            <div className="footer-map-card">
-              <div className="footer-map-card__head">
-                <span className="footer-map-card__label">
-                  <MapPin size={13} className="text-primary-brand" aria-hidden="true" />
-                  <span>Store Map &bull; Satanpur</span>
-                </span>
-                <a
-                  href={companyInfo.googleMapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="footer-map-card__link"
-                  onClick={() => trackEvent('get_directions', { location: 'footer_map' })}
-                >
-                  <span>Directions</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-              </div>
-              <div className="footer-map-card__frame">
-                <iframe
-                  title="Medicsys Pharmacy Google Maps Location"
-                  src={companyInfo.googleMapsEmbedUrl}
-                  width="300"
-                  height="150"
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                />
-              </div>
-            </div>
           </div>
 
-          {footerColumns.map((col) => (
+          {primaryColumns.map((col) => (
             <div key={col.title}>
               <h2 className="footer-col__title">{col.title}</h2>
               <ul className="footer-col__list">
                 {col.links.map((link) => (
-                  <li key={link.label}>
-                    {link.action === 'cookie-consent' ? (
-                      <button
-                        type="button"
-                        className="footer-col__link footer-col__btn"
-                        onClick={onOpenCookiePrefs}
-                      >
-                        {link.label}
-                      </button>
-                    ) : link.external ? (
-                      <a
-                        href={link.href}
-                        className="footer-col__link"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {link.label}
-                      </a>
-                    ) : (
-                      <AppLink
-                        to={link.href}
-                        className="footer-col__link"
-                        rel={link.rel || undefined}
-                      >
-                        {link.label}
-                      </AppLink>
-                    )}
-                  </li>
+                  <li key={link.label}>{renderFooterLink(link)}</li>
                 ))}
               </ul>
             </div>
           ))}
+
+          {rightColumn && (
+            <div className="footer-col--right">
+              <div className="footer-col__links-block">
+                <h2 className="footer-col__title">{rightColumn.title}</h2>
+                <ul className="footer-col__list">
+                  {rightColumn.links.map((link) => (
+                    <li key={link.label}>{renderFooterLink(link)}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <StoreMapEmbed variant="footer" />
+            </div>
+          )}
         </div>
 
         <div className="footer-bottom">
@@ -233,7 +223,38 @@ export function Footer({ onOpenCookiePrefs }) {
                 </svg>
               );
 
-              return (
+              const rightColumn = footerColumns[footerColumns.length - 1];
+  const primaryColumns = footerColumns.slice(0, -1);
+
+  const renderFooterLink = (link) =>
+    link.action === 'cookie-consent' ? (
+      <button
+        type="button"
+        className="footer-col__link footer-col__btn"
+        onClick={onOpenCookiePrefs}
+      >
+        {link.label}
+      </button>
+    ) : link.external ? (
+      <a
+        href={link.href}
+        className="footer-col__link"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {link.label}
+      </a>
+    ) : (
+      <AppLink
+        to={link.href}
+        className="footer-col__link"
+        rel={link.rel || undefined}
+      >
+        {link.label}
+      </AppLink>
+    );
+
+  return (
                 <a
                   key={social.name}
                   href={configuredUrl}

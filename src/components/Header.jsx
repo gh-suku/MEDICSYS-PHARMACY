@@ -164,6 +164,7 @@ export function Header({
                   (pathname === '/doctor-consultancy' ||
                     pathname === '/lab-tests' ||
                     pathname === '/physiotherapy' ||
+                    pathname === '/vaccination' ||
                     pathname === '/satanpur-delivery' ||
                     pathname === '/scan-qr' ||
                     pathname === '/prescription-medicines' ||

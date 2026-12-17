@@ -977,7 +977,7 @@ test('D1 SQL 51: d1_complete_setup.sql executes cleanly in fresh SQLite DB and c
   }
 });
 
-test('Supabase SQL 52..63: 00_complete_setup.sql defines all 15 core tables', () => {
+test('Supabase SQL 52..63: 00_complete_setup.sql defines all 18 core tables', () => {
   const tables = [
     'public.categories',
     'public.products',
@@ -992,6 +992,9 @@ test('Supabase SQL 52..63: 00_complete_setup.sql defines all 15 core tables', ()
     'public.physiotherapy_services',
     'public.physiotherapy_slots',
     'public.physiotherapy_bookings',
+    'public.vaccination_services',
+    'public.vaccination_slots',
+    'public.vaccination_bookings',
     'public.prescriptions',
     'public.delivery_staff',
   ];
@@ -1020,26 +1023,27 @@ test('Supabase SQL 56: allows razorpay, offline, and upi_razorpay_mock in orders
   assert.match(SUPABASE_COMPLETE_SQL, /'razorpay',\s*'upi_razorpay_mock',\s*'offline'/);
 });
 
-test('Supabase SQL 57: enforces single-booking UNIQUE(slot_id) on doctor_bookings, lab_test_bookings, and physiotherapy_bookings', () => {
+test('Supabase SQL 57: enforces single-booking UNIQUE(slot_id) on doctor_bookings, lab_test_bookings, physiotherapy_bookings, and vaccination_bookings', () => {
   assert.match(SUPABASE_COMPLETE_SQL, /CREATE TABLE IF NOT EXISTS public\.doctor_bookings[\s\S]*?slot_id uuid NOT NULL UNIQUE/);
   assert.match(SUPABASE_COMPLETE_SQL, /CREATE TABLE IF NOT EXISTS public\.lab_test_bookings[\s\S]*?slot_id uuid NOT NULL UNIQUE/);
   assert.match(SUPABASE_COMPLETE_SQL, /CREATE TABLE IF NOT EXISTS public\.physiotherapy_bookings[\s\S]*?slot_id uuid NOT NULL UNIQUE/);
+  assert.match(SUPABASE_COMPLETE_SQL, /CREATE TABLE IF NOT EXISTS public\.vaccination_bookings[\s\S]*?slot_id uuid NOT NULL UNIQUE/);
 });
 
-test('Supabase SQL 58: enables Row Level Security (RLS) on all 15 tables', () => {
+test('Supabase SQL 58: enables Row Level Security (RLS) on all 18 tables', () => {
   const rlsMatches = SUPABASE_COMPLETE_SQL.match(/ENABLE ROW LEVEL SECURITY;/g) || [];
-  assert.equal(rlsMatches.length, 15);
+  assert.equal(rlsMatches.length, 18);
 });
 
 test('Supabase SQL 59: keeps orders, bookings, prescriptions, and delivery_staff hidden from anon SELECT', () => {
-  for (const privTable of ['orders', 'order_items', 'doctor_bookings', 'lab_test_bookings', 'physiotherapy_bookings', 'prescriptions', 'delivery_staff']) {
+  for (const privTable of ['orders', 'order_items', 'doctor_bookings', 'lab_test_bookings', 'physiotherapy_bookings', 'vaccination_bookings', 'prescriptions', 'delivery_staff']) {
     const policyRegex = new RegExp(`CREATE POLICY[^;]+ON public\\.${privTable}\\b`, 'i');
     assert.equal(policyRegex.test(SUPABASE_COMPLETE_SQL), false, `${privTable} must not have public RLS policy`);
   }
 });
 
-test('Supabase SQL 60: grants service_role ALL PRIVILEGES across all 15 tables', () => {
-  for (const tbl of ['categories', 'products', 'orders', 'order_items', 'doctors', 'doctor_slots', 'doctor_bookings', 'lab_tests', 'lab_test_slots', 'lab_test_bookings', 'physiotherapy_services', 'physiotherapy_slots', 'physiotherapy_bookings', 'prescriptions', 'delivery_staff']) {
+test('Supabase SQL 60: grants service_role ALL PRIVILEGES across all 18 tables', () => {
+  for (const tbl of ['categories', 'products', 'orders', 'order_items', 'doctors', 'doctor_slots', 'doctor_bookings', 'lab_tests', 'lab_test_slots', 'lab_test_bookings', 'physiotherapy_services', 'physiotherapy_slots', 'physiotherapy_bookings', 'vaccination_services', 'vaccination_slots', 'vaccination_bookings', 'prescriptions', 'delivery_staff']) {
     assert.match(SUPABASE_COMPLETE_SQL, new RegExp(`public\\.${tbl}`), `Missing grant reference for ${tbl}`);
   }
   assert.match(SUPABASE_COMPLETE_SQL, /TO service_role;/);
@@ -1051,12 +1055,14 @@ test('Supabase SQL 61: includes idempotent ALTER TABLE upgrade statements for ex
   assert.match(SUPABASE_COMPLETE_SQL, /ADD COLUMN IF NOT EXISTS verified_by/);
 });
 
-test('Supabase SQL 62: fix_permissions.sql covers all 15 tables and keeps prescriptions bucket private', () => {
+test('Supabase SQL 62: fix_permissions.sql covers all 18 tables and keeps prescriptions bucket private', () => {
   assert.match(SUPABASE_FIX_SQL, /medicsys-prescriptions/);
   assert.match(SUPABASE_FIX_SQL, /table_name = 'prescriptions'/);
   assert.match(SUPABASE_FIX_SQL, /table_name = 'delivery_staff'/);
   assert.match(SUPABASE_FIX_SQL, /table_name = 'physiotherapy_services'/);
   assert.match(SUPABASE_FIX_SQL, /table_name = 'physiotherapy_bookings'/);
+  assert.match(SUPABASE_FIX_SQL, /table_name = 'vaccination_services'/);
+  assert.match(SUPABASE_FIX_SQL, /table_name = 'vaccination_bookings'/);
 });
 
 test('Supabase SQL 63: uses pgcrypto extension and set_updated_at() triggers', () => {
@@ -1064,16 +1070,19 @@ test('Supabase SQL 63: uses pgcrypto extension and set_updated_at() triggers', (
   assert.match(SUPABASE_COMPLETE_SQL, /CREATE OR REPLACE FUNCTION public\.set_updated_at\(\)/);
 });
 
-test('Supabase SQL 64: modular scripts 4_orders.sql, 6_doctors, 7_lab_tests, and 11_physiotherapy match delivery verification columns', () => {
+test('Supabase SQL 64: modular scripts 4_orders.sql, 6_doctors, 7_lab_tests, 11_physiotherapy, and 12_vaccination match delivery verification columns', () => {
   const s4 = readFileSync(join(PROJECT_ROOT, 'supabase/sql/4_orders.sql'), 'utf8');
   const s6 = readFileSync(join(PROJECT_ROOT, 'supabase/sql/6_doctors_and_consultations.sql'), 'utf8');
   const s7 = readFileSync(join(PROJECT_ROOT, 'supabase/sql/7_lab_tests.sql'), 'utf8');
   const s11 = readFileSync(join(PROJECT_ROOT, 'supabase/sql/11_physiotherapy.sql'), 'utf8');
+  const s12 = readFileSync(join(PROJECT_ROOT, 'supabase/sql/12_vaccination.sql'), 'utf8');
   assert.match(s4, /assigned_delivery_email/);
   assert.match(s6, /verified_by/);
   assert.match(s7, /verified_by/);
   assert.match(s11, /public\.physiotherapy_services/);
   assert.match(s11, /verified_by/);
+  assert.match(s12, /public\.vaccination_services/);
+  assert.match(s12, /verified_by/);
 });
 
 test('Supabase Docs 65: supabase/README.md documents 00_complete_setup.sql cleanly', () => {

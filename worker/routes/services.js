@@ -49,6 +49,8 @@ import {
   serializePhysioServiceRow,
   serializePhysioSlotRow,
   serializePrescriptionRow,
+  serializeVaccinationServiceRow,
+  serializeVaccinationSlotRow,
   SUPABASE_CATALOG_BUCKET,
   SUPABASE_PRESCRIPTIONS_BUCKET,
   supabaseRestRequest,
@@ -1489,14 +1491,417 @@ async function handleBookPhysiotherapy(request, env) {
   );
 }
 
+async function handleGetVaccination(env) {
+  const cfg = resolveSupabaseConfig(env);
+  const rzp = resolveRazorpayConfig(env);
+  const basePayment = {
+    razorpayConfigured: rzp.configured,
+    razorpayMode: rzp.mode,
+  };
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      tablesReady: false,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      vaccinationServices: [],
+      slots: [],
+      doctors: [],
+    });
+  }
+
+  try {
+    const today = getTodayIsoDate();
+    const [serviceRows, slotRows, doctorRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
+          today
+        )}&order=slot_date.asc,slot_time.asc`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
+      }).catch(() => []),
+    ]);
+
+    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
+    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+    const vaccinationServices = (Array.isArray(serviceRows) ? serviceRows : []).map((row) =>
+      serializeVaccinationServiceRow(row, doctorMap)
+    );
+    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeVaccinationSlotRow);
+
+    return jsonResponse({
+      ok: true,
+      tablesReady: true,
+      deliveryConfig: DELIVERY_CONFIG,
+      paymentConfig: basePayment,
+      vaccinationServices,
+      slots,
+      doctors,
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return jsonResponse({
+        ok: true,
+        tablesReady: false,
+        deliveryConfig: DELIVERY_CONFIG,
+        paymentConfig: basePayment,
+        vaccinationServices: [],
+        slots: [],
+        doctors: [],
+      });
+    }
+    return errorResponse(sanitizePublicError(err, 'Unable to load vaccination services.'), 502);
+  }
+}
+
+async function validateVaccinationBookingInput(payload, env) {
+  const writeCheck = requireSupabaseWriteOrError(env);
+  if (!writeCheck.ok) return writeCheck;
+  const { cfg } = writeCheck;
+
+  const vaccinationServiceId =
+    typeof payload.vaccinationServiceId === 'string' ? payload.vaccinationServiceId.trim() : '';
+  const slotId = typeof payload.slotId === 'string' ? payload.slotId.trim() : '';
+  const visitMode = payload.visitMode === 'home_visit' ? 'home_visit' : 'clinic_visit';
+
+  if (!UUID_REGEX.test(vaccinationServiceId) || !UUID_REGEX.test(slotId)) {
+    return {
+      ok: false,
+      response: errorResponse('Please select a valid vaccination service and available time slot.', 400),
+    };
+  }
+
+  const patient = validatePatientDetails(payload);
+  if (!patient.ok) return patient;
+
+  const visitCheck = validateSatanpurVisitDetails({
+    isHome: visitMode === 'home_visit',
+    villageName: payload.villageName,
+    addressLine: payload.addressLine,
+    distanceKm: payload.distanceKm,
+    clinicAddress: `Medicsys Vaccination Desk — ${DELIVERY_CONFIG.storeAddress}`,
+    villageErrorMessage: `Home vaccination visits are available exclusively in ${DELIVERY_CONFIG.allowedVillage} village. Choose In-Clinic Visit for other areas.`,
+    missingAddressMessage: 'Please enter your complete address in Satanpur for the home vaccination visit.',
+    distanceErrorLabel: 'Home vaccination visit distance',
+  });
+  if (!visitCheck.ok) return visitCheck;
+
+  let serviceRows;
+  let slotRows;
+  try {
+    [serviceRows, slotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `vaccination_services?id=eq.${encodeURIComponent(vaccinationServiceId)}&is_active=eq.true&limit=1`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `vaccination_slots?id=eq.${encodeURIComponent(slotId)}&vaccination_service_id=eq.${encodeURIComponent(
+          vaccinationServiceId
+        )}&limit=1`,
+      }),
+    ]);
+  } catch (err) {
+    return {
+      ok: false,
+      response: errorResponse(
+        isMissingRelationError(err)
+          ? 'Vaccination schedule is not initialized yet.'
+          : sanitizePublicError(err, 'Unable to verify vaccination availability.'),
+        isMissingRelationError(err) ? 503 : 502
+      ),
+    };
+  }
+
+  const serviceRow = Array.isArray(serviceRows) ? serviceRows[0] : null;
+  if (!serviceRow) {
+    return { ok: false, response: errorResponse('Selected vaccination service is unavailable.', 404) };
+  }
+  const slotRow = Array.isArray(slotRows) ? slotRows[0] : null;
+  if (!slotRow) {
+    return { ok: false, response: errorResponse('Selected vaccination time slot does not exist.', 404) };
+  }
+  if (slotRow.is_booked) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'This vaccination time slot is already booked by another patient. Please pick another slot.',
+        409
+      ),
+    };
+  }
+
+  const vaccineService = serializeVaccinationServiceRow(serviceRow);
+  const slot = serializeVaccinationSlotRow(slotRow);
+  const visitFeeInr = visitCheck.feeInr;
+  const totalInr = Math.round((vaccineService.priceInr + visitFeeInr) * 100) / 100;
+
+  return {
+    ok: true,
+    cfg,
+    vaccineService,
+    slot,
+    visitMode,
+    validatedVillage: visitCheck.validatedVillage,
+    validatedAddress: visitCheck.validatedAddress,
+    validatedDistanceKm: visitCheck.validatedDistanceKm,
+    visitFeeInr,
+    totalInr,
+    patient,
+  };
+}
+
+async function handleVaccinationRazorpayOrder(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateVaccinationBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  return initiateBookingRazorpayOrder({
+    amountInr: check.totalInr,
+    prefix: 'VAC',
+    notes: {
+      service: 'Vaccination',
+      vaccine: check.vaccineService.name,
+      slot_date: check.slot.slotDate,
+      slot_time: check.slot.slotTime,
+      patient_phone: check.patient.cleanPhone,
+    },
+    request,
+    env,
+  });
+}
+
+async function handleBookVaccination(request, env) {
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+
+  const check = await validateVaccinationBookingInput(parsed.data, env);
+  if (!check.ok) return check.response;
+
+  const {
+    cfg,
+    vaccineService,
+    slot,
+    visitMode,
+    validatedVillage,
+    validatedAddress,
+    validatedDistanceKm,
+    visitFeeInr,
+    totalInr,
+    patient,
+  } = check;
+
+  const paymentCheck = await verifyBookingPayment({
+    paymentMethod: parsed.data.paymentMethod,
+    razorpayOrderId: parsed.data.razorpayOrderId,
+    razorpayPaymentId: parsed.data.razorpayPaymentId,
+    razorpaySignature: parsed.data.razorpaySignature,
+    checkoutToken: parsed.data.checkoutToken,
+    expectedAmountInr: totalInr,
+    defaultBookingNumber: generateBookingNumber('VAC'),
+    request,
+    env,
+  });
+  if (!paymentCheck.ok) return paymentCheck.response;
+
+  const nowIso = new Date().toISOString();
+  let claimedSlots;
+  try {
+    claimedSlots = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `vaccination_slots?id=eq.${encodeURIComponent(slot.id)}&vaccination_service_id=eq.${encodeURIComponent(
+        vaccineService.id
+      )}&is_booked=eq.false`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        is_booked: true,
+        booked_at: nowIso,
+      },
+    });
+  } catch (err) {
+    return errorResponse(sanitizePublicError(err, 'Unable to reserve vaccination slot.'), 502);
+  }
+
+  if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    return errorResponse(
+      'This vaccination time slot was just booked by another patient. Please pick another available time slot.',
+      409
+    );
+  }
+
+  const bookingNumber = paymentCheck.bookingNumber;
+  const qrToken = await createQrVerificationToken({
+    kind: 'vaccination',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    env,
+  });
+  const qrVerifyUrl = buildQrScanUrl({
+    origin: resolvePublicOrigin(request),
+    kind: 'vaccination',
+    refNumber: bookingNumber,
+    customerName: patient.cleanName,
+    token: qrToken,
+  });
+
+  const doctorId = slot.doctorId || vaccineService.doctorId || null;
+  let createdBooking;
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'vaccination_bookings',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        booking_number: bookingNumber,
+        vaccination_service_id: vaccineService.id,
+        slot_id: slot.id,
+        doctor_id: doctorId,
+        patient_name: patient.cleanName,
+        patient_phone: patient.cleanPhone,
+        patient_email: patient.cleanEmail,
+        patient_age: patient.parsedAge,
+        visit_mode: visitMode,
+        village_name: validatedVillage,
+        address_line: validatedAddress,
+        distance_km: validatedDistanceKm,
+        vaccine_fee_inr: vaccineService.priceInr,
+        visit_fee_inr: visitFeeInr,
+        total_inr: totalInr,
+        notes: patient.cleanNotes,
+        payment_method: parsed.data.paymentMethod,
+        payment_status: paymentCheck.paymentStatus,
+        payment_reference: paymentCheck.paymentReference,
+        razorpay_order_id: paymentCheck.verifiedRazorpayOrderId,
+        qr_token: qrToken,
+        booking_status: 'confirmed',
+      },
+    });
+    createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
+  } catch (err) {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `vaccination_slots?id=eq.${encodeURIComponent(slot.id)}`,
+      method: 'PATCH',
+      body: { is_booked: false, booked_at: null },
+    }).catch(() => {});
+    const status = err.code === '23505' ? 409 : 502;
+    return errorResponse(
+      err.code === '23505'
+        ? 'This vaccination slot was just booked by another patient.'
+        : sanitizePublicError(err, 'Unable to confirm vaccination booking.'),
+      status
+    );
+  }
+
+  let emailNotification = { attempted: false, sent: false };
+  if (parsed.data.paymentMethod === 'razorpay' && patient.cleanEmail) {
+    const mailRes = await sendPaymentInvoiceEmail({
+      toEmail: patient.cleanEmail,
+      toName: patient.cleanName,
+      customerPhone: patient.cleanPhone,
+      invoiceType: 'Vaccination Appointment',
+      referenceNumber: bookingNumber,
+      razorpayPaymentId: paymentCheck.paymentReference,
+      razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+      items: [
+        {
+          name: vaccineService.name,
+          subtitle: `${vaccineService.ageGroup} (${vaccineService.doseInfo}) • ${slot.slotDate} at ${slot.slotTime}`,
+          quantity: 1,
+          unitPriceInr: vaccineService.priceInr,
+          lineTotalInr: vaccineService.priceInr,
+        },
+      ],
+      subtotalInr: vaccineService.priceInr,
+      extraFeeLabel:
+        visitMode === 'home_visit'
+          ? `Home Vaccination Visit (${validatedDistanceKm} km)`
+          : 'In-Clinic Vaccination Visit',
+      extraFeeInr: visitFeeInr,
+      totalInr,
+      fulfillmentSummary: `${vaccineService.name} on ${slot.slotDate} (${slot.slotTime}) — ${validatedAddress}`,
+      qrVerifyUrl,
+      qrToken,
+      createdAt: nowIso,
+      env,
+    });
+    emailNotification = mailRes.ok
+      ? { attempted: true, sent: true, fromEmail: mailRes.fromEmail, filename: mailRes.filename }
+      : { attempted: true, sent: false, error: mailRes.error };
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      emailNotification,
+      booking: {
+        id: createdBooking?.id || '',
+        bookingNumber,
+        vaccinationServiceId: vaccineService.id,
+        serviceName: vaccineService.name,
+        ageGroup: vaccineService.ageGroup,
+        doseInfo: vaccineService.doseInfo,
+        slotId: slot.id,
+        slotDate: slot.slotDate,
+        slotTime: slot.slotTime,
+        patientName: patient.cleanName,
+        patientPhone: patient.cleanPhone,
+        patientEmail: patient.cleanEmail,
+        visitMode,
+        addressLine: validatedAddress,
+        distanceKm: validatedDistanceKm,
+        vaccineFeeInr: vaccineService.priceInr,
+        visitFeeInr,
+        totalInr,
+        paymentMethod: parsed.data.paymentMethod,
+        paymentStatus: paymentCheck.paymentStatus,
+        paymentReference: paymentCheck.paymentReference,
+        razorpayOrderId: paymentCheck.verifiedRazorpayOrderId,
+        bookingStatus: 'confirmed',
+        qrToken,
+        qrVerifyUrl,
+        createdAt: createdBooking?.created_at || nowIso,
+      },
+    },
+    201
+  );
+}
+
 function inferQrRecordType(rawType, refNumber) {
-  if (rawType === 'order' || rawType === 'doctor' || rawType === 'lab_test' || rawType === 'physiotherapy') {
+  if (
+    rawType === 'order' ||
+    rawType === 'doctor' ||
+    rawType === 'lab_test' ||
+    rawType === 'physiotherapy' ||
+    rawType === 'vaccination'
+  ) {
     return rawType;
   }
   const upper = String(refNumber || '').trim().toUpperCase();
   if (upper.startsWith('DOC-')) return 'doctor';
   if (upper.startsWith('LAB-')) return 'lab_test';
   if (upper.startsWith('PHY-')) return 'physiotherapy';
+  if (upper.startsWith('VAC-')) return 'vaccination';
   return 'order';
 }
 
@@ -1853,36 +2258,134 @@ async function resolveQrRecord({ type, refNumber, name, token, stage = '', reque
     };
   }
 
-  // kind === 'physiotherapy'
-  let physioRows;
+  if (kind === 'physiotherapy') {
+    let physioRows;
+    try {
+      physioRows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `physiotherapy_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        response: errorResponse(sanitizePublicError(err, 'Unable to look up physiotherapy booking.'), 502),
+      };
+    }
+
+    const physioRow = Array.isArray(physioRows) ? physioRows[0] : null;
+    if (!physioRow || normalizeVerifyName(physioRow.patient_name) !== cleanName) {
+      return {
+        ok: false,
+        response: errorResponse('No matching physiotherapy booking found for that Name and Booking ID.', 404),
+      };
+    }
+
+    if (token) {
+      const tokenOk = await verifyQrVerificationToken({
+        providedToken: token,
+        storedToken: physioRow.qr_token || '',
+        kind: 'physiotherapy',
+        refNumber: physioRow.booking_number,
+        customerName: physioRow.patient_name,
+        env,
+      });
+      if (!tokenOk) {
+        return { ok: false, response: errorResponse('QR verification token mismatch.', 403) };
+      }
+    }
+
+    const [serviceRows, physioSlotRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `physiotherapy_services?id=eq.${encodeURIComponent(
+          physioRow.physiotherapy_service_id
+        )}&select=name,therapist_name,session_duration&limit=1`,
+      }).catch(() => []),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `physiotherapy_slots?id=eq.${encodeURIComponent(physioRow.slot_id)}&select=slot_date,slot_time&limit=1`,
+      }).catch(() => []),
+    ]);
+    const physioService = Array.isArray(serviceRows) ? serviceRows[0] : null;
+    const physioSlot = Array.isArray(physioSlotRows) ? physioSlotRows[0] : null;
+    const expectedPhysioToken =
+      physioRow.qr_token ||
+      (await createQrVerificationToken({
+        kind: 'physiotherapy',
+        refNumber: physioRow.booking_number,
+        customerName: physioRow.patient_name,
+        env,
+      }));
+
+    return {
+      ok: true,
+      cfg,
+      kind: 'physiotherapy',
+      row: physioRow,
+      record: {
+        type: 'physiotherapy',
+        typeLabel: 'Physiotherapy Session',
+        id: physioRow.id,
+        refNumber: physioRow.booking_number,
+        customerName: physioRow.patient_name,
+        customerPhone: physioRow.patient_phone,
+        status: physioRow.booking_status,
+        isDone: physioRow.booking_status === 'completed',
+        paymentMethod: physioRow.payment_method,
+        paymentStatus: physioRow.payment_status,
+        totalInr: Number(physioRow.total_inr ?? 0),
+        summary: `${physioService?.name || 'Physiotherapy Session'} — ${physioSlot?.slot_date || ''} ${
+          physioSlot?.slot_time || ''
+        } (${physioRow.visit_mode === 'home_visit' ? 'Home Visit' : 'In-Clinic Visit'})`.trim(),
+        slotDate: physioSlot?.slot_date || '',
+        slotTime: physioSlot?.slot_time || '',
+        qrToken: expectedPhysioToken,
+        qrVerifyUrl: buildQrScanUrl({
+          origin,
+          kind: 'physiotherapy',
+          refNumber: physioRow.booking_number,
+          customerName: physioRow.patient_name,
+          token: expectedPhysioToken,
+        }),
+        verifiedAt: physioRow.verified_at || null,
+        createdAt: physioRow.created_at,
+      },
+    };
+  }
+
+  // kind === 'vaccination'
+  let vacRows;
   try {
-    physioRows = await supabaseRestRequest({
+    vacRows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `physiotherapy_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
+      path: `vaccination_bookings?booking_number=eq.${encodeURIComponent(cleanRef)}&limit=1`,
     });
   } catch (err) {
     return {
       ok: false,
-      response: errorResponse(sanitizePublicError(err, 'Unable to look up physiotherapy booking.'), 502),
+      response: errorResponse(sanitizePublicError(err, 'Unable to look up vaccination booking.'), 502),
     };
   }
 
-  const physioRow = Array.isArray(physioRows) ? physioRows[0] : null;
-  if (!physioRow || normalizeVerifyName(physioRow.patient_name) !== cleanName) {
+  const vacRow = Array.isArray(vacRows) ? vacRows[0] : null;
+  if (!vacRow || normalizeVerifyName(vacRow.patient_name) !== cleanName) {
     return {
       ok: false,
-      response: errorResponse('No matching physiotherapy booking found for that Name and Booking ID.', 404),
+      response: errorResponse('No matching vaccination booking found for that Name and Booking ID.', 404),
     };
   }
 
   if (token) {
     const tokenOk = await verifyQrVerificationToken({
       providedToken: token,
-      storedToken: physioRow.qr_token || '',
-      kind: 'physiotherapy',
-      refNumber: physioRow.booking_number,
-      customerName: physioRow.patient_name,
+      storedToken: vacRow.qr_token || '',
+      kind: 'vaccination',
+      refNumber: vacRow.booking_number,
+      customerName: vacRow.patient_name,
       env,
     });
     if (!tokenOk) {
@@ -1890,63 +2393,63 @@ async function resolveQrRecord({ type, refNumber, name, token, stage = '', reque
     }
   }
 
-  const [serviceRows, physioSlotRows] = await Promise.all([
+  const [vacServiceRows, vacSlotRows] = await Promise.all([
     supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `physiotherapy_services?id=eq.${encodeURIComponent(
-        physioRow.physiotherapy_service_id
-      )}&select=name,therapist_name,session_duration&limit=1`,
+      path: `vaccination_services?id=eq.${encodeURIComponent(
+        vacRow.vaccination_service_id
+      )}&select=name,age_group,dose_info&limit=1`,
     }).catch(() => []),
     supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `physiotherapy_slots?id=eq.${encodeURIComponent(physioRow.slot_id)}&select=slot_date,slot_time&limit=1`,
+      path: `vaccination_slots?id=eq.${encodeURIComponent(vacRow.slot_id)}&select=slot_date,slot_time&limit=1`,
     }).catch(() => []),
   ]);
-  const physioService = Array.isArray(serviceRows) ? serviceRows[0] : null;
-  const physioSlot = Array.isArray(physioSlotRows) ? physioSlotRows[0] : null;
-  const expectedPhysioToken =
-    physioRow.qr_token ||
+  const vacService = Array.isArray(vacServiceRows) ? vacServiceRows[0] : null;
+  const vacSlot = Array.isArray(vacSlotRows) ? vacSlotRows[0] : null;
+  const expectedVacToken =
+    vacRow.qr_token ||
     (await createQrVerificationToken({
-      kind: 'physiotherapy',
-      refNumber: physioRow.booking_number,
-      customerName: physioRow.patient_name,
+      kind: 'vaccination',
+      refNumber: vacRow.booking_number,
+      customerName: vacRow.patient_name,
       env,
     }));
 
   return {
     ok: true,
     cfg,
-    kind: 'physiotherapy',
-    row: physioRow,
+    kind: 'vaccination',
+    row: vacRow,
     record: {
-      type: 'physiotherapy',
-      typeLabel: 'Physiotherapy Session',
-      id: physioRow.id,
-      refNumber: physioRow.booking_number,
-      customerName: physioRow.patient_name,
-      customerPhone: physioRow.patient_phone,
-      status: physioRow.booking_status,
-      isDone: physioRow.booking_status === 'completed',
-      paymentMethod: physioRow.payment_method,
-      paymentStatus: physioRow.payment_status,
-      totalInr: Number(physioRow.total_inr ?? 0),
-      summary: `${physioService?.name || 'Physiotherapy Session'} — ${physioSlot?.slot_date || ''} ${
-        physioSlot?.slot_time || ''
-      } (${physioRow.visit_mode === 'home_visit' ? 'Home Visit' : 'In-Clinic Visit'})`.trim(),
-      slotDate: physioSlot?.slot_date || '',
-      slotTime: physioSlot?.slot_time || '',
-      qrToken: expectedPhysioToken,
+      type: 'vaccination',
+      typeLabel: 'Vaccination Appointment',
+      id: vacRow.id,
+      refNumber: vacRow.booking_number,
+      customerName: vacRow.patient_name,
+      customerPhone: vacRow.patient_phone,
+      status: vacRow.booking_status,
+      isDone: vacRow.booking_status === 'completed',
+      paymentMethod: vacRow.payment_method,
+      paymentStatus: vacRow.payment_status,
+      totalInr: Number(vacRow.total_inr ?? 0),
+      summary: `${vacService?.name || 'Vaccination'} — ${vacSlot?.slot_date || ''} ${
+        vacSlot?.slot_time || ''
+      } (${vacRow.visit_mode === 'home_visit' ? 'Home Visit' : 'In-Clinic Visit'})`.trim(),
+      slotDate: vacSlot?.slot_date || '',
+      slotTime: vacSlot?.slot_time || '',
+      qrToken: expectedVacToken,
       qrVerifyUrl: buildQrScanUrl({
         origin,
-        kind: 'physiotherapy',
-        refNumber: physioRow.booking_number,
-        customerName: physioRow.patient_name,
-        token: expectedPhysioToken,
+        kind: 'vaccination',
+        refNumber: vacRow.booking_number,
+        customerName: vacRow.patient_name,
+        token: expectedVacToken,
       }),
-      verifiedAt: physioRow.verified_at || null,
-      createdAt: physioRow.created_at,
+      verifiedAt: vacRow.verified_at || null,
+      createdAt: vacRow.created_at,
     },
   };
 }
@@ -2534,6 +3037,7 @@ async function handleQrComplete(request, env) {
       doctor: { table: 'doctor_bookings', errMsg: 'Unable to mark consultation as completed.' },
       lab_test: { table: 'lab_test_bookings', errMsg: 'Unable to mark lab test as completed.' },
       physiotherapy: { table: 'physiotherapy_bookings', errMsg: 'Unable to mark physiotherapy session as completed.' },
+      vaccination: { table: 'vaccination_bookings', errMsg: 'Unable to mark vaccination appointment as completed.' },
     };
     const meta = bookingTableMap[kind] || bookingTableMap.lab_test;
     try {
@@ -2617,6 +3121,16 @@ export async function handleServicesAndQrApi(request, env) {
   }
   if (pathname === '/api/physiotherapy/book' && method === 'POST') {
     return handleBookPhysiotherapy(request, env);
+  }
+
+  if (pathname === '/api/vaccination' && method === 'GET') {
+    return handleGetVaccination(env);
+  }
+  if (pathname === '/api/vaccination/razorpay/order' && method === 'POST') {
+    return handleVaccinationRazorpayOrder(request, env);
+  }
+  if (pathname === '/api/vaccination/book' && method === 'POST') {
+    return handleBookVaccination(request, env);
   }
 
   if (pathname === '/api/prescriptions' && method === 'POST') {

@@ -14,6 +14,7 @@ import {
   buildPhysiotherapySchemaNodes,
   buildProductSchemaNode,
   buildServiceNodes,
+  buildVaccinationSchemaNodes,
   buildWebSiteNode,
 } from './structuredData.js';
 
@@ -30,6 +31,7 @@ export const STATIC_PUBLIC_ROUTES = [
   '/doctor-consultancy',
   '/lab-tests',
   '/physiotherapy',
+  '/vaccination',
   '/prescription-medicines',
   '/satanpur-delivery',
   '/otc-health-products',
@@ -177,6 +179,12 @@ const STATIC_ROUTE_META = {
     title: 'Physiotherapy & Rehab in Satanpur | Medicsys Pharmacy',
     description:
       'Book in-clinic or home physiotherapy sessions at Medicsys Pharmacy in Satanpur, Samastipur. Free clinic visit or home care up to 15 km.',
+    ogType: 'website',
+  },
+  '/vaccination': {
+    title: 'Vaccination Services in Satanpur | Medicsys Pharmacy',
+    description:
+      'Book adult, flu & child vaccination appointments at Medicsys Pharmacy in Satanpur, Samastipur. Free clinic visit or home care up to 15 km.',
     ogType: 'website',
   },
   '/prescription-medicines': {
@@ -336,6 +344,7 @@ export function getRouteMeta({
   doctors = [],
   labTests = [],
   physiotherapyServices = [],
+  vaccinationServices = [],
   statusCode = 200,
   origin = CANONICAL_ORIGIN,
 } = {}) {
@@ -616,6 +625,21 @@ export function getRouteMeta({
             origin: canonicalOrigin,
             canonical,
             physiotherapyServices,
+          })
+        );
+      } else if (normPath === '/vaccination') {
+        nodes.push(
+          buildMedicalWebPageNode({
+            origin: canonicalOrigin,
+            canonical,
+            title: staticEntry.title,
+            description: staticEntry.description,
+            isMedicalArticle: false,
+          }),
+          ...buildVaccinationSchemaNodes({
+            origin: canonicalOrigin,
+            canonical,
+            vaccinationServices,
           })
         );
       } else if (normPath === '/prescription-medicines') {

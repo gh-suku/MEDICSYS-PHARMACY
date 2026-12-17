@@ -88,6 +88,24 @@ export function submitPhysiotherapyBooking(payload) {
   });
 }
 
+export function fetchVaccinationCatalog() {
+  return serviceRequest('/api/vaccination');
+}
+
+export function createVaccinationRazorpayOrder(payload) {
+  return serviceRequest('/api/vaccination/razorpay/order', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function submitVaccinationBooking(payload) {
+  return serviceRequest('/api/vaccination/book', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function fetchQrDeliveries() {
   return serviceRequest('/api/qr/deliveries');
 }

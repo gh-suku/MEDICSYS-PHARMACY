@@ -96,6 +96,7 @@ test('Assets & SiteData: all referenced images, nav links, policies, and public 
     assert.ok(servicePaths.includes('/doctor-consultancy'));
     assert.ok(servicePaths.includes('/lab-tests'));
     assert.ok(servicePaths.includes('/physiotherapy'));
+    assert.ok(servicePaths.includes('/vaccination'));
     assert.ok(servicePaths.includes('/satanpur-delivery'));
     assert.ok(servicePaths.includes('/#services'));
     assert.equal(servicePaths.includes('/otc-health-products'), false, 'Nav Services dropdown must not keep category-named guides');

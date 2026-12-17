@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Stethoscope,
   Store,
+  Syringe,
   Trash2,
   Truck,
   UserCheck,
@@ -33,12 +34,14 @@ import {
   addDoctorSlotsInSupabase,
   addLabSlotsInSupabase,
   addPhysioSlotsInSupabase,
+  addVaccinationSlotsInSupabase,
   assignDeliveryStaffInSupabase,
   createCategoryInSupabase,
   createDoctorInSupabase,
   createLabTestInSupabase,
   createPhysioServiceInSupabase,
   createProductInSupabase,
+  createVaccinationServiceInSupabase,
   deleteCategoryInSupabase,
   deleteDeliveryStaffInSupabase,
   deleteDoctorInSupabase,
@@ -49,6 +52,8 @@ import {
   deletePhysioSlotInSupabase,
   deletePrescriptionInSupabase,
   deleteProductInSupabase,
+  deleteVaccinationServiceInSupabase,
+  deleteVaccinationSlotInSupabase,
   fetchAdminOverview,
   logoutAdmin,
   updateDeliveryStaffInSupabase,
@@ -56,6 +61,8 @@ import {
   updatePhysioBookingInSupabase,
   updatePhysioServiceInSupabase,
   updatePrescriptionInSupabase,
+  updateVaccinationBookingInSupabase,
+  updateVaccinationServiceInSupabase,
 } from '../services/adminApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
 
@@ -67,6 +74,7 @@ const ADMIN_TABS = [
   { id: 'doctors', label: 'Doctors & Slots', icon: Stethoscope, route: '/admin/doctors' },
   { id: 'lab-tests', label: 'Lab Tests & Slots', icon: FlaskConical, route: '/admin/lab-tests' },
   { id: 'physiotherapy', label: 'Physiotherapy & Slots', icon: Activity, route: '/admin/physiotherapy' },
+  { id: 'vaccination', label: 'Vaccination & Slots', icon: Syringe, route: '/admin/vaccination' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, route: '/admin/orders' },
   { id: 'delivery-staff', label: 'Delivery & QR Staff', icon: Truck, route: '/admin/delivery-staff' },
 ];
@@ -120,6 +128,16 @@ const PHYSIO_SLOT_PRESETS = [
   '06:00 PM - 06:45 PM',
 ];
 
+const VACCINATION_SLOT_PRESETS = [
+  '09:00 AM - 09:30 AM',
+  '09:30 AM - 10:00 AM',
+  '10:00 AM - 10:30 AM',
+  '11:00 AM - 11:30 AM',
+  '04:00 PM - 04:30 PM',
+  '05:00 PM - 05:30 PM',
+  '06:00 PM - 06:30 PM',
+];
+
 const DOSAGE_FORMS = [
   'Tablet',
   'Capsule',
@@ -156,6 +174,7 @@ function getTabFromPath(pathname) {
   if (pathname === '/admin/doctors') return 'doctors';
   if (pathname === '/admin/lab-tests') return 'lab-tests';
   if (pathname === '/admin/physiotherapy') return 'physiotherapy';
+  if (pathname === '/admin/vaccination') return 'vaccination';
   if (pathname === '/admin/orders') return 'orders';
   if (pathname === '/admin/delivery-staff') return 'delivery-staff';
   return 'overview';
@@ -196,6 +215,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [physioServices, setPhysioServices] = useState([]);
   const [physioSlots, setPhysioSlots] = useState([]);
   const [physioBookings, setPhysioBookings] = useState([]);
+  const [vacServices, setVacServices] = useState([]);
+  const [vacSlots, setVacSlots] = useState([]);
+  const [vacBookings, setVacBookings] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
   const [deliveryStaff, setDeliveryStaff] = useState([]);
   const [registeredUsers, setRegisteredUsers] = useState([]);
@@ -316,6 +338,31 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [savingPhysioSlots, setSavingPhysioSlots] = useState(false);
   const [savingPhysioBookingId, setSavingPhysioBookingId] = useState('');
 
+  // Vaccination Service & Daily Slot Form State (Create + Edit + Toggle + Bookings)
+  const [editingVacId, setEditingVacId] = useState('');
+  const [vacName, setVacName] = useState('');
+  const [vacCategory, setVacCategory] = useState('Adult Vaccination');
+  const [vacAgeGroup, setVacAgeGroup] = useState('All Ages');
+  const [vacDoseInfo, setVacDoseInfo] = useState('Single Dose');
+  const [vacPrice, setVacPrice] = useState('');
+  const [vacMrp, setVacMrp] = useState('');
+  const [vacPrep, setVacPrep] = useState('Carry previous immunization card if available');
+  const [vacDoctorId, setVacDoctorId] = useState('');
+  const [vacDesc, setVacDesc] = useState('');
+  const [vacActive, setVacActive] = useState(true);
+  const [vacImageFile, setVacImageFile] = useState(null);
+  const [vacFileKey, setVacFileKey] = useState(0);
+  const [savingVac, setSavingVac] = useState(false);
+  const [togglingVacId, setTogglingVacId] = useState('');
+
+  const [vacSlotServiceId, setVacSlotServiceId] = useState('');
+  const [vacSlotDoctorId, setVacSlotDoctorId] = useState('');
+  const [vacSlotDate, setVacSlotDate] = useState(() => getTodayIso());
+  const [vacSlotSelectedTimes, setVacSlotSelectedTimes] = useState(['09:00 AM - 09:30 AM']);
+  const [vacSlotCustomTime, setVacSlotCustomTime] = useState('');
+  const [savingVacSlots, setSavingVacSlots] = useState(false);
+  const [savingVacBookingId, setSavingVacBookingId] = useState('');
+
   const catUploadSeqRef = useRef(0);
   const prodUploadSeqRef = useRef(0);
 
@@ -351,6 +398,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       const loadedPhysioServices = Array.isArray(res?.physiotherapyServices) ? res.physiotherapyServices : [];
       const loadedPhysioSlots = Array.isArray(res?.physiotherapySlots) ? res.physiotherapySlots : [];
       const loadedPhysioBookings = Array.isArray(res?.physiotherapyBookings) ? res.physiotherapyBookings : [];
+      const loadedVacServices = Array.isArray(res?.vaccinationServices) ? res.vaccinationServices : [];
+      const loadedVacSlots = Array.isArray(res?.vaccinationSlots) ? res.vaccinationSlots : [];
+      const loadedVacBookings = Array.isArray(res?.vaccinationBookings) ? res.vaccinationBookings : [];
       const loadedRx = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
       const loadedStaff = Array.isArray(res?.deliveryStaff) ? res.deliveryStaff : [];
       const loadedUsers = Array.isArray(res?.registeredUsers) ? res.registeredUsers : [];
@@ -367,6 +417,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       setPhysioServices(loadedPhysioServices);
       setPhysioSlots(loadedPhysioSlots);
       setPhysioBookings(loadedPhysioBookings);
+      setVacServices(loadedVacServices);
+      setVacSlots(loadedVacSlots);
+      setVacBookings(loadedVacBookings);
       setPrescriptions(loadedRx);
       setDeliveryStaff(loadedStaff);
       setRegisteredUsers(loadedUsers);
@@ -403,6 +456,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       if (loadedPhysioServices.length > 0) {
         setPhysioSlotServiceId((prev) =>
           loadedPhysioServices.some((s) => s.id === prev) ? prev : loadedPhysioServices[0].id
+        );
+      }
+      if (loadedVacServices.length > 0) {
+        setVacSlotServiceId((prev) =>
+          loadedVacServices.some((s) => s.id === prev) ? prev : loadedVacServices[0].id
         );
       }
     } catch (err) {
@@ -1022,6 +1080,190 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const resetVacForm = () => {
+    setEditingVacId('');
+    setVacName('');
+    setVacCategory('Adult Vaccination');
+    setVacAgeGroup('All Ages');
+    setVacDoseInfo('Single Dose');
+    setVacPrice('');
+    setVacMrp('');
+    setVacPrep('Carry previous immunization card if available');
+    setVacDoctorId('');
+    setVacDesc('');
+    setVacActive(true);
+    setVacImageFile(null);
+    setVacFileKey((k) => k + 1);
+  };
+
+  const startEditVacService = (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setEditingVacId(service.id);
+    setVacName(service.name || '');
+    setVacCategory(service.category || 'Adult Vaccination');
+    setVacAgeGroup(service.ageGroup || 'All Ages');
+    setVacDoseInfo(service.doseInfo || 'Single Dose');
+    setVacPrice(String(service.priceInr ?? ''));
+    setVacMrp(String(service.mrpInr ?? service.priceInr ?? ''));
+    setVacPrep(service.preparation || 'Carry previous immunization card if available');
+    setVacDoctorId(service.doctorId || '');
+    setVacDesc(service.description || '');
+    setVacActive(service.isActive !== false);
+    setVacImageFile(null);
+    setVacFileKey((k) => k + 1);
+  };
+
+  const handleVacSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setSavingVac(true);
+    try {
+      const formData = new FormData();
+      formData.append('name', vacName);
+      formData.append('category', vacCategory);
+      formData.append('ageGroup', vacAgeGroup);
+      formData.append('doseInfo', vacDoseInfo);
+      formData.append('priceInr', vacPrice);
+      formData.append('mrpInr', vacMrp || vacPrice);
+      formData.append('preparation', vacPrep);
+      if (vacDoctorId) formData.append('doctorId', vacDoctorId);
+      else formData.append('doctorId', '');
+      formData.append('description', vacDesc);
+      formData.append('isActive', String(vacActive));
+      if (vacImageFile) {
+        formData.append('imageFile', vacImageFile);
+      }
+
+      if (editingVacId) {
+        const res = await updateVaccinationServiceInSupabase(editingVacId, formData);
+        setVacServices((prev) =>
+          prev.map((item) => (item.id === editingVacId ? res.vaccinationService : item))
+        );
+        onCatalogChanged?.();
+        setSuccessMsg(`Updated vaccination service "${res.vaccinationService.name}".`);
+        setSuccessLink({ label: 'View Vaccination Page', to: '/vaccination' });
+        resetVacForm();
+      } else {
+        const res = await createVaccinationServiceInSupabase(formData);
+        setVacServices((prev) => [res.vaccinationService, ...prev]);
+        setVacSlotServiceId((prev) => prev || res.vaccinationService.id);
+        onCatalogChanged?.();
+        setSuccessMsg(
+          `Added vaccination service "${res.vaccinationService.name}". Now publish daily time slots below.`
+        );
+        setSuccessLink({ label: 'View Vaccination Page', to: '/vaccination' });
+        resetVacForm();
+      }
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingVac(false);
+    }
+  };
+
+  const handleToggleVacActive = async (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setTogglingVacId(service.id);
+    try {
+      const nextActive = !(service.isActive !== false);
+      const res = await updateVaccinationServiceInSupabase(service.id, { isActive: nextActive });
+      setVacServices((prev) =>
+        prev.map((item) => (item.id === service.id ? res.vaccinationService : item))
+      );
+      onCatalogChanged?.();
+      setSuccessMsg(
+        `${nextActive ? 'Activated' : 'Paused'} vaccination service "${service.name}".`
+      );
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setTogglingVacId('');
+    }
+  };
+
+  const handleDeleteVacService = async (service) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteVaccinationServiceInSupabase(service.id);
+      setVacServices((prev) => prev.filter((item) => item.id !== service.id));
+      setVacSlots((prev) => prev.filter((s) => s.vaccinationServiceId !== service.id));
+      if (editingVacId === service.id) resetVacForm();
+      onCatalogChanged?.();
+      setSuccessMsg(`Removed vaccination service "${service.name}".`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const toggleVacPreset = (timeLabel) => {
+    setVacSlotSelectedTimes((prev) =>
+      prev.includes(timeLabel) ? prev.filter((t) => t !== timeLabel) : [...prev, timeLabel]
+    );
+  };
+
+  const handleAddVacSlots = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    const times = [...vacSlotSelectedTimes];
+    if (vacSlotCustomTime.trim()) times.push(vacSlotCustomTime.trim());
+    if (!vacSlotServiceId || times.length === 0) {
+      setErrorMsg('Please select a vaccination service and at least one time slot.');
+      return;
+    }
+    setSavingVacSlots(true);
+    try {
+      const res = await addVaccinationSlotsInSupabase({
+        vaccinationServiceId: vacSlotServiceId,
+        doctorId: vacSlotDoctorId || undefined,
+        slotDate: vacSlotDate,
+        slotTimes: times,
+      });
+      setVacSlots((prev) => [...prev, ...(res.slots || [])]);
+      setVacSlotCustomTime('');
+      setSuccessMsg(`Added ${res.slots?.length || 0} vaccination slot(s) for ${vacSlotDate}.`);
+      setSuccessLink({ label: 'View Vaccination Page', to: '/vaccination' });
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingVacSlots(false);
+    }
+  };
+
+  const handleDeleteVacSlot = async (slotId) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await deleteVaccinationSlotInSupabase(slotId);
+      setVacSlots((prev) => prev.filter((s) => s.id !== slotId));
+      setSuccessMsg('Removed unbooked vaccination slot.');
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    }
+  };
+
+  const handleVacBookingStatusChange = async (booking, nextStatus) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingVacBookingId(booking.id);
+    try {
+      const res = await updateVaccinationBookingInSupabase(booking.id, { bookingStatus: nextStatus });
+      setVacBookings((prev) =>
+        prev.map((item) => (item.id === booking.id ? { ...item, ...res.booking } : item))
+      );
+      setSuccessMsg(`Updated booking ${booking.bookingNumber} status to ${nextStatus}.`);
+    } catch (err) {
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setSavingVacBookingId('');
+    }
+  };
+
   const handleSavePrescriptionReview = async (rx) => {
     const draft = rxEdits[rx.id] || {
       status: rx.status,
@@ -1357,6 +1599,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     </div>
 
                     <div className="admin-kpi-card">
+                      <span className="benefit-card__desc">Vaccination &amp; Bookings</span>
+                      <strong className="admin-kpi-card__value">
+                        {loadingOverview ? '...' : `${vacServices.length} / ${vacBookings.length}`}
+                      </strong>
+                      <span className="card-pill-tag">Immunization</span>
+                    </div>
+
+                    <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Prescriptions (Rx)</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview ? '...' : prescriptions.length}
@@ -1425,6 +1675,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     >
                       <Activity size={17} aria-hidden="true" />
                       <span>Manage Physiotherapy &amp; Slots</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => switchTab(ADMIN_TABS.find((t) => t.id === 'vaccination'))}
+                    >
+                      <Syringe size={17} aria-hidden="true" />
+                      <span>Manage Vaccination &amp; Slots</span>
                     </button>
                     <button
                       type="button"
@@ -3057,6 +3315,466 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               </select>
                               <AppLink
                                 to={`/scan-qr?type=physiotherapy&id=${encodeURIComponent(
+                                  b.bookingNumber
+                                )}&name=${encodeURIComponent(b.patientName)}`}
+                                className="btn btn--secondary btn--sm"
+                              >
+                                <QrCode size={14} aria-hidden="true" />
+                                <span>Scan QR</span>
+                              </AppLink>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'vaccination' && (
+                <div className="auth-form">
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">
+                        {editingVacId
+                          ? 'Edit Vaccination Service'
+                          : 'Step 1: Add Vaccination Service'}
+                      </h2>
+                      <p className="benefit-card__desc">
+                        Add and manage adult, pediatric, and seasonal vaccines, dose schedules,
+                        home visit availability, active visibility, and daily appointment slots.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Vaccination &amp; Immunization</span>
+                  </div>
+
+                  {!loadingOverview && supabaseStatus && !supabaseStatus.vaccinationTablesReady && (
+                    <div className="demo-notice">
+                      Vaccination database tables are not initialized yet. Ask your site
+                      administrator to run the Vaccination SQL setup file in the SQL editor.
+                    </div>
+                  )}
+
+                  <form className="auth-form" onSubmit={handleVacSubmit}>
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Vaccine / Service Name</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Influenza (Flu) Vaccine"
+                          minLength={2}
+                          value={vacName}
+                          onChange={(e) => setVacName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Category</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Adult Vaccination"
+                          value={vacCategory}
+                          onChange={(e) => setVacCategory(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Vaccine Fee (₹)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="850"
+                          value={vacPrice}
+                          onChange={(e) => setVacPrice(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">MRP (₹, Optional)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.01"
+                          className="form-input"
+                          placeholder="1000"
+                          value={vacMrp}
+                          onChange={(e) => setVacMrp(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Dose Info</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Single Dose / Booster"
+                          value={vacDoseInfo}
+                          onChange={(e) => setVacDoseInfo(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Recommended Age Group</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Adults & Seniors (18+)"
+                          value={vacAgeGroup}
+                          onChange={(e) => setVacAgeGroup(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Supervising Doctor (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={vacDoctorId}
+                          onChange={(e) => setVacDoctorId(e.target.value)}
+                        >
+                          <option value="">No specific supervising doctor</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName} ({d.specialty})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="auth-two-col">
+                      <label className="field-group">
+                        <span className="field-label">Preparation Instructions</span>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={vacPrep}
+                          onChange={(e) => setVacPrep(e.target.value)}
+                        />
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Vaccine Photo (Optional)</span>
+                        <input
+                          key={vacFileKey}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                          className="form-input"
+                          onChange={(e) => setVacImageFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Vaccine Details / Notes (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Cold-chain stored vaccine, annual protection, etc."
+                        value={vacDesc}
+                        onChange={(e) => setVacDesc(e.target.value)}
+                      />
+                    </label>
+
+                    <label className="admin-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={vacActive}
+                        onChange={(e) => setVacActive(e.target.checked)}
+                      />
+                      <span>Visible on customer Vaccination page (Active)</span>
+                    </label>
+
+                    <div className="services-cta-group">
+                      <button type="submit" className="btn btn--primary" disabled={savingVac}>
+                        <Syringe size={17} aria-hidden="true" />
+                        <span>
+                          {savingVac
+                            ? 'Saving Vaccination...'
+                            : editingVacId
+                              ? 'Update Vaccination Service'
+                              : 'Add Vaccination Service'}
+                        </span>
+                      </button>
+                      {editingVacId && (
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
+                          onClick={resetVacForm}
+                        >
+                          <X size={16} aria-hidden="true" />
+                          <span>Cancel Edit</span>
+                        </button>
+                      )}
+                    </div>
+                  </form>
+
+                  <hr className="admin-section-divider" />
+
+                  <div className="auth-row-between">
+                    <div>
+                      <h2 className="auth-card__title">Step 2: Add Daily Vaccination Time Slots</h2>
+                      <p className="benefit-card__desc">
+                        Booked immunization slots lock automatically once reserved by a patient.
+                      </p>
+                    </div>
+                    <span className="card-pill-tag">Daily Immunization Schedule</span>
+                  </div>
+
+                  <form className="auth-form" onSubmit={handleAddVacSlots}>
+                    <div className="admin-three-col">
+                      <label className="field-group">
+                        <span className="field-label">Select Vaccine</span>
+                        <select
+                          className="form-input"
+                          value={vacSlotServiceId}
+                          onChange={(e) => setVacSlotServiceId(e.target.value)}
+                          required
+                        >
+                          {vacServices.length === 0 ? (
+                            <option value="">Add a vaccination service first</option>
+                          ) : (
+                            vacServices.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} (₹{s.priceInr})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Supervising Doctor (Optional)</span>
+                        <select
+                          className="form-input"
+                          value={vacSlotDoctorId}
+                          onChange={(e) => setVacSlotDoctorId(e.target.value)}
+                        >
+                          <option value="">Default / Any</option>
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-label">Available Date</span>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={vacSlotDate}
+                          onChange={(e) => setVacSlotDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <span className="field-label" style={{ display: 'block', marginBottom: '6px' }}>
+                        Select Vaccination Time Slots for {vacSlotDate}
+                      </span>
+                      <div className="checkout-distance-pills">
+                        {VACCINATION_SLOT_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`policy-pill-link ${
+                              vacSlotSelectedTimes.includes(preset)
+                                ? 'policy-pill-link--active'
+                                : ''
+                            }`}
+                            onClick={() => toggleVacPreset(preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="field-group">
+                      <span className="field-label">Or Custom Time Slot (Optional)</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 07:00 PM - 07:30 PM"
+                        value={vacSlotCustomTime}
+                        onChange={(e) => setVacSlotCustomTime(e.target.value)}
+                      />
+                    </label>
+
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn--accent"
+                        disabled={savingVacSlots || vacServices.length === 0}
+                      >
+                        <CalendarPlus size={17} aria-hidden="true" />
+                        <span>
+                          {savingVacSlots ? 'Saving Slots...' : 'Publish Vaccination Slots'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Manage Vaccination Services ({vacServices.length})
+                    </h3>
+                    {vacServices.length === 0 ? (
+                      <p className="benefit-card__desc">No vaccination services added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {vacServices.map((item) => (
+                          <div key={item.id} className="cart-item-row">
+                            <div className="admin-row-with-thumb">
+                              <img
+                                src={item.imageUrl || '/images/products/medical-devices.svg'}
+                                alt={item.name}
+                                className="admin-item-thumb"
+                              />
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">{item.name}</span>
+                                  <span className="card-pill-tag">{item.category}</span>
+                                  <span
+                                    className={item.isActive !== false ? 'card-pill-tag' : 'admin-badge-dummy'}
+                                  >
+                                    {item.isActive !== false ? 'Active' : 'Paused'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">
+                                  <strong>₹{item.priceInr}</strong> &bull; {item.ageGroup} &bull;{' '}
+                                  {item.doseInfo}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="services-cta-group">
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                onClick={() => startEditVacService(item)}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                disabled={togglingVacId === item.id}
+                                onClick={() => handleToggleVacActive(item)}
+                              >
+                                {item.isActive !== false ? (
+                                  <>
+                                    <Pause size={14} aria-hidden="true" />
+                                    <span>Pause</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play size={14} aria-hidden="true" />
+                                    <span>Activate</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                aria-label={`Delete ${item.name}`}
+                                onClick={() => handleDeleteVacService(item)}
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Daily Vaccination Slots ({vacSlots.length})
+                    </h3>
+                    {vacSlots.length === 0 ? (
+                      <p className="benefit-card__desc">No vaccination slots added yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {vacSlots.map((slot) => {
+                          const s = vacServices.find((item) => item.id === slot.vaccinationServiceId);
+                          return (
+                            <div key={slot.id} className="cart-item-row">
+                              <div>
+                                <div className="admin-item-row__title">
+                                  <span className="tip-row-card__title">
+                                    {s?.name || 'Vaccination'} &bull; {slot.slotDate}
+                                  </span>
+                                  <span className={slot.isBooked ? 'admin-badge-dummy' : 'card-pill-tag'}>
+                                    {slot.isBooked ? 'Booked (Blocked)' : 'Available'}
+                                  </span>
+                                </div>
+                                <div className="tip-row-card__desc">{slot.slotTime}</div>
+                              </div>
+                              {!slot.isBooked && (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Delete vaccination slot ${slot.slotTime}`}
+                                  onClick={() => handleDeleteVacSlot(slot.id)}
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-list-section">
+                    <h3 className="tip-row-card__title">
+                      Vaccination Bookings ({vacBookings.length})
+                    </h3>
+                    {vacBookings.length === 0 ? (
+                      <p className="benefit-card__desc">No vaccination bookings yet.</p>
+                    ) : (
+                      <div className="admin-item-list">
+                        {vacBookings.map((b) => (
+                          <div key={b.id} className="cart-item-row">
+                            <div>
+                              <div className="admin-item-row__title">
+                                <span className="tip-row-card__title">{b.bookingNumber}</span>
+                                <span className="card-pill-tag">{b.bookingStatus}</span>
+                                <span className="card-pill-tag">{b.paymentStatus}</span>
+                                <span className="card-pill-tag">
+                                  {b.visitMode === 'home_visit'
+                                    ? `Home Visit (${b.distanceKm} km)`
+                                    : 'In-Clinic'}
+                                </span>
+                              </div>
+                              <div className="tip-row-card__desc">
+                                {b.patientName} ({b.patientPhone}) &bull; {b.serviceName} &bull;{' '}
+                                {b.slotDate} {b.slotTime} &bull; <strong>₹{b.totalInr}</strong>
+                                {b.visitMode === 'home_visit' && b.addressLine ? ` • ${b.addressLine}` : ''}
+                              </div>
+                            </div>
+                            <div className="services-cta-group">
+                              <select
+                                className="form-input"
+                                aria-label={`Update booking status for ${b.bookingNumber}`}
+                                disabled={savingVacBookingId === b.id}
+                                value={b.bookingStatus}
+                                onChange={(e) => handleVacBookingStatusChange(b, e.target.value)}
+                              >
+                                <option value="confirmed">Confirmed</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                              <AppLink
+                                to={`/scan-qr?type=vaccination&id=${encodeURIComponent(
                                   b.bookingNumber
                                 )}&name=${encodeURIComponent(b.patientName)}`}
                                 className="btn btn--secondary btn--sm"

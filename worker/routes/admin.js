@@ -51,6 +51,9 @@ import {
   serializePhysioSlotRow,
   serializePrescriptionRow,
   serializeProductRow,
+  serializeVaccinationBookingRow,
+  serializeVaccinationServiceRow,
+  serializeVaccinationSlotRow,
   SUPABASE_CATALOG_BUCKET,
   SUPABASE_PRESCRIPTIONS_BUCKET,
   supabaseRestRequest,
@@ -404,12 +407,16 @@ async function handleAdminOverview(env, session, db, request = null) {
   let physiotherapyServices = [];
   let physiotherapySlots = [];
   let physiotherapyBookings = [];
+  let vaccinationServices = [];
+  let vaccinationSlots = [];
+  let vaccinationBookings = [];
   let prescriptions = [];
   let deliveryStaff = [];
   let registeredUsers = [];
   let tablesReady = false;
   let servicesTablesReady = false;
   let physiotherapyTablesReady = false;
+  let vaccinationTablesReady = false;
   let prescriptionsTablesReady = false;
   let deliveryStaffTablesReady = false;
   let supabaseError = '';
@@ -579,6 +586,43 @@ async function handleAdminOverview(env, session, db, request = null) {
         physiotherapyTablesReady = false;
       }
 
+      // Fetch Vaccination tables independently so earlier admin features stay online if 12_vaccination.sql is pending
+      try {
+        const [vacRows, vacSlotRows] = await Promise.all([
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+          }),
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: 'vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+          }),
+        ]);
+        vaccinationTablesReady = true;
+        const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+        vaccinationServices = (Array.isArray(vacRows) ? vacRows : []).map((row) =>
+          serializeVaccinationServiceRow(row, doctorMap)
+        );
+        const vacServiceMap = new Map(vaccinationServices.map((s) => [s.id, s]));
+        vaccinationSlots = (Array.isArray(vacSlotRows) ? vacSlotRows : []).map(serializeVaccinationSlotRow);
+        const vacSlotMap = new Map(vaccinationSlots.map((s) => [s.id, s]));
+
+        if (cfg.hasWriteAccess) {
+          const vacBookRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.secretKey,
+            path: 'vaccination_bookings?select=id,booking_number,vaccination_service_id,slot_id,doctor_id,patient_name,patient_phone,patient_email,patient_age,visit_mode,village_name,address_line,distance_km,vaccine_fee_inr,visit_fee_inr,total_inr,notes,payment_method,payment_status,payment_reference,booking_status,verified_at,verified_by,created_at&order=created_at.desc&limit=50',
+          }).catch(() => []);
+          vaccinationBookings = (Array.isArray(vacBookRows) ? vacBookRows : []).map((row) =>
+            serializeVaccinationBookingRow(row, vacServiceMap, vacSlotMap, doctorMap)
+          );
+        }
+      } catch {
+        vaccinationTablesReady = false;
+      }
+
       if (cfg.hasWriteAccess) {
         try {
           const rxRows = await supabaseRestRequest({
@@ -625,6 +669,7 @@ async function handleAdminOverview(env, session, db, request = null) {
       tablesReady,
       servicesTablesReady,
       physiotherapyTablesReady,
+      vaccinationTablesReady,
       prescriptionsTablesReady,
       deliveryStaffTablesReady,
       bucketName: SUPABASE_CATALOG_BUCKET,
@@ -642,6 +687,9 @@ async function handleAdminOverview(env, session, db, request = null) {
     physiotherapyServices,
     physiotherapySlots,
     physiotherapyBookings,
+    vaccinationServices,
+    vaccinationSlots,
+    vaccinationBookings,
     prescriptions,
     deliveryStaff,
     registeredUsers,
@@ -1887,6 +1935,413 @@ async function handleAdminUpdatePhysioBooking(bookingId, request, env, session) 
   }
 }
 
+function buildVaccinationFieldsPatch(fields, { partial = false } = {}) {
+  const patch = {};
+  if (!partial || fields.name !== undefined) {
+    const name = typeof fields.name === 'string' ? fields.name.trim().replace(/\s+/g, ' ') : '';
+    if (name.length < 2 || name.length > 120) {
+      return { ok: false, error: 'Vaccination service name must be between 2 and 120 characters.' };
+    }
+    patch.name = name;
+  }
+
+  let priceInr = null;
+  if (!partial || fields.priceInr !== undefined || fields.price !== undefined) {
+    priceInr = Number(fields.priceInr ?? fields.price);
+    if (!Number.isFinite(priceInr) || priceInr <= 0) {
+      return { ok: false, error: 'Vaccine fee must be a positive amount.' };
+    }
+    patch.price_inr = Number(priceInr.toFixed(2));
+  }
+
+  if (!partial || fields.mrpInr !== undefined || fields.mrp !== undefined || priceInr !== null) {
+    const rawMrp = fields.mrpInr ?? fields.mrp;
+    const basePrice = priceInr ?? Number(fields.existingPriceInr ?? 0);
+    const mrpInr =
+      rawMrp !== undefined && rawMrp !== '' && rawMrp !== null
+        ? Number(rawMrp)
+        : basePrice;
+    if (!Number.isFinite(mrpInr) || (basePrice > 0 && mrpInr < basePrice)) {
+      return { ok: false, error: 'Vaccine MRP must be greater than or equal to the selling fee.' };
+    }
+    if (!partial || rawMrp !== undefined) {
+      patch.mrp_inr = Number(mrpInr.toFixed(2));
+    }
+  }
+
+  if (!partial || fields.category !== undefined) {
+    patch.category =
+      typeof fields.category === 'string' && fields.category.trim()
+        ? fields.category.trim().slice(0, 60)
+        : 'Adult Vaccination';
+  }
+  if (!partial || fields.ageGroup !== undefined) {
+    patch.age_group =
+      typeof fields.ageGroup === 'string' && fields.ageGroup.trim()
+        ? fields.ageGroup.trim().slice(0, 80)
+        : 'All Ages';
+  }
+  if (!partial || fields.doseInfo !== undefined) {
+    patch.dose_info =
+      typeof fields.doseInfo === 'string' && fields.doseInfo.trim()
+        ? fields.doseInfo.trim().slice(0, 60)
+        : 'Single Dose';
+  }
+  if (!partial || fields.preparation !== undefined) {
+    patch.preparation =
+      typeof fields.preparation === 'string' && fields.preparation.trim()
+        ? fields.preparation.trim().slice(0, 160)
+        : 'Carry previous immunization card if available';
+  }
+  if (!partial || fields.description !== undefined) {
+    patch.description =
+      typeof fields.description === 'string' ? fields.description.trim().slice(0, 400) : '';
+  }
+  if (!partial || fields.doctorId !== undefined) {
+    patch.doctor_id =
+      typeof fields.doctorId === 'string' && UUID_REGEX.test(fields.doctorId.trim())
+        ? fields.doctorId.trim()
+        : null;
+  }
+  if (!partial || fields.isActive !== undefined) {
+    patch.is_active = parseBooleanInput(fields.isActive, true);
+  }
+
+  return { ok: true, patch };
+}
+
+async function handleAdminCreateVaccinationService(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const validated = buildVaccinationFieldsPatch(fields, { partial: false });
+  if (!validated.ok) return adminErrorResponse(validated.error, 400);
+
+  const baseSlug = slugify(fields.slug || validated.patch.name) || 'vaccination';
+  const cleanSlug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+
+  let imageUrl = isSafeImageUrl(fields.imageUrl)
+    ? fields.imageUrl.trim()
+    : '/images/products/medical-devices.svg';
+  let imagePath = '';
+
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'vaccination',
+        slugHint: baseSlug,
+        file: imageFile,
+      });
+      imageUrl = uploaded.publicUrl;
+      imagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'vaccination_services',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        ...validated.patch,
+        slug: cleanSlug,
+        image_url: imageUrl,
+        image_path: imagePath,
+      },
+    });
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    return adminJsonResponse({ ok: true, vaccinationService: serializeVaccinationServiceRow(row) }, 201);
+  } catch (err) {
+    if (imagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: imagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminUpdateVaccinationService(serviceId, request, env) {
+  if (!UUID_REGEX.test(serviceId)) {
+    return adminErrorResponse('Invalid vaccination service ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `vaccination_services?id=eq.${encodeURIComponent(serviceId)}&select=id,price_inr,mrp_inr,image_url,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+  if (!existing) return adminErrorResponse('Vaccination service not found.', 404);
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+  const { fields, imageFile } = parsed;
+
+  const validated = buildVaccinationFieldsPatch(
+    { ...fields, existingPriceInr: fields.priceInr ?? fields.price ?? existing.price_inr },
+    { partial: true }
+  );
+  if (!validated.ok) return adminErrorResponse(validated.error, 400);
+
+  if (
+    validated.patch.price_inr !== undefined &&
+    validated.patch.mrp_inr === undefined &&
+    Number(existing.mrp_inr) < validated.patch.price_inr
+  ) {
+    validated.patch.mrp_inr = validated.patch.price_inr;
+  }
+
+  let newImagePath = '';
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'vaccination',
+        slugHint: slugify(validated.patch.name || 'vaccination') || 'vaccination',
+        file: imageFile,
+      });
+      validated.patch.image_url = uploaded.publicUrl;
+      validated.patch.image_path = uploaded.objectPath;
+      newImagePath = uploaded.objectPath;
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  } else if (fields.imageUrl !== undefined && isSafeImageUrl(fields.imageUrl)) {
+    validated.patch.image_url = fields.imageUrl.trim();
+  }
+
+  if (Object.keys(validated.patch).length === 0) {
+    return adminErrorResponse('No updates provided.', 400);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `vaccination_services?id=eq.${encodeURIComponent(serviceId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: validated.patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Vaccination service not found.', 404);
+    if (newImagePath && existing.image_path) {
+      await deleteImageFromSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        objectPath: existing.image_path,
+      });
+    }
+    return adminJsonResponse({ ok: true, vaccinationService: serializeVaccinationServiceRow(row) });
+  } catch (err) {
+    if (newImagePath) {
+      await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: newImagePath });
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+}
+
+async function handleAdminDeleteVaccinationService(serviceId, env) {
+  if (!UUID_REGEX.test(serviceId)) return adminErrorResponse('Invalid vaccination service ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `vaccination_services?id=eq.${encodeURIComponent(serviceId)}&select=id,image_path&limit=1`,
+  }).catch(() => []);
+  const existing = Array.isArray(rows) ? rows[0] : null;
+  if (!existing) return adminErrorResponse('Vaccination service not found.', 404);
+
+  try {
+    await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `vaccination_services?id=eq.${encodeURIComponent(serviceId)}`,
+      method: 'DELETE',
+    });
+  } catch (err) {
+    if (err.code === '23503') {
+      return adminErrorResponse(
+        'Cannot delete a vaccination service that already has patient bookings. Pause it instead.',
+        409
+      );
+    }
+    return adminErrorResponse(err.message, err.status || 502);
+  }
+
+  if (existing.image_path) {
+    await deleteImageFromSupabaseBucket({ url: cfg.url, secretKey: cfg.secretKey, objectPath: existing.image_path });
+  }
+  return adminJsonResponse({ ok: true, deletedId: serviceId });
+}
+
+async function handleAdminAddVaccinationSlots(request, env) {
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 32 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const vaccinationServiceId =
+    typeof parsed.data.vaccinationServiceId === 'string' ? parsed.data.vaccinationServiceId.trim() : '';
+  if (!UUID_REGEX.test(vaccinationServiceId)) {
+    return adminErrorResponse('Please select a valid vaccination service.', 400);
+  }
+  const doctorId =
+    typeof parsed.data.doctorId === 'string' && UUID_REGEX.test(parsed.data.doctorId.trim())
+      ? parsed.data.doctorId.trim()
+      : null;
+
+  let dateTimes;
+  try {
+    dateTimes = normalizeSlotDatesAndTimes(parsed.data);
+  } catch {
+    return adminErrorResponse('Invalid vaccination slot times payload.', 400);
+  }
+  if (!dateTimes.ok) return adminErrorResponse(dateTimes.error, 400);
+
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `vaccination_slots?vaccination_service_id=eq.${encodeURIComponent(
+      vaccinationServiceId
+    )}&slot_date=eq.${encodeURIComponent(dateTimes.slotDate)}&select=slot_time`,
+  }).catch(() => []);
+  const existingSet = new Set(
+    (Array.isArray(existingRows) ? existingRows : []).map((r) => String(r.slot_time).toLowerCase())
+  );
+  const newTimes = dateTimes.cleanTimes.filter((t) => !existingSet.has(t.toLowerCase()));
+  if (newTimes.length === 0) {
+    return adminErrorResponse('All selected time slots already exist for this vaccine on that date.', 409);
+  }
+
+  try {
+    const inserted = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: 'vaccination_slots',
+      method: 'POST',
+      prefer: 'return=representation',
+      body: newTimes.map((slotTime) => ({
+        vaccination_service_id: vaccinationServiceId,
+        doctor_id: doctorId,
+        slot_date: dateTimes.slotDate,
+        slot_time: slotTime,
+        is_booked: false,
+      })),
+    });
+    const rows = Array.isArray(inserted) ? inserted : [inserted];
+    return adminJsonResponse(
+      {
+        ok: true,
+        slots: rows.map(serializeVaccinationSlotRow),
+        skippedCount: dateTimes.cleanTimes.length - newTimes.length,
+      },
+      201
+    );
+  } catch (err) {
+    return adminErrorResponse(err.message, err.status === 409 || err.code === '23505' ? 409 : err.status || 502);
+  }
+}
+
+async function handleAdminDeleteVaccinationSlot(slotId, env) {
+  if (!UUID_REGEX.test(slotId)) return adminErrorResponse('Invalid vaccination slot ID.', 400);
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const rows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `vaccination_slots?id=eq.${encodeURIComponent(slotId)}&select=id,is_booked&limit=1`,
+  }).catch(() => []);
+  const slot = Array.isArray(rows) ? rows[0] : null;
+  if (!slot) return adminErrorResponse('Vaccination slot not found.', 404);
+  if (slot.is_booked) {
+    return adminErrorResponse('Cannot delete a vaccination slot that is already booked by a patient.', 409);
+  }
+
+  await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `vaccination_slots?id=eq.${encodeURIComponent(slotId)}`,
+    method: 'DELETE',
+  });
+  return adminJsonResponse({ ok: true, deletedId: slotId });
+}
+
+async function handleAdminUpdateVaccinationBooking(bookingId, request, env, session) {
+  if (!UUID_REGEX.test(bookingId)) {
+    return adminErrorResponse('Invalid vaccination booking ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  const parsed = await parseJsonBody(request, 16 * 1024);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const patch = {};
+  if (parsed.data.bookingStatus !== undefined) {
+    const cleanStatus = String(parsed.data.bookingStatus || '').trim();
+    if (!['confirmed', 'completed', 'cancelled'].includes(cleanStatus)) {
+      return adminErrorResponse('Invalid booking status.', 400);
+    }
+    patch.booking_status = cleanStatus;
+    if (cleanStatus === 'completed') {
+      patch.verified_at = new Date().toISOString();
+      patch.verified_by = session.admin.email;
+    }
+  }
+  if (parsed.data.paymentStatus !== undefined) {
+    const cleanPay = String(parsed.data.paymentStatus || '').trim();
+    if (!['pending', 'paid', 'failed'].includes(cleanPay)) {
+      return adminErrorResponse('Invalid payment status.', 400);
+    }
+    patch.payment_status = cleanPay;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return adminErrorResponse('Please provide a valid vaccination booking update.', 400);
+  }
+
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `vaccination_bookings?id=eq.${encodeURIComponent(bookingId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    });
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) return adminErrorResponse('Vaccination booking not found.', 404);
+    return adminJsonResponse({ ok: true, booking: serializeVaccinationBookingRow(row) });
+  } catch (err) {
+    return adminErrorResponse(err.message || 'Unable to update vaccination booking.', err.status || 502);
+  }
+}
+
 /**
  * Dispatch `/api/admin/*` API requests with strict session, Turnstile, and CSRF protections.
  */
@@ -2042,6 +2497,34 @@ export async function handleAdminApiRequest(request, env) {
   if (pathname.startsWith('/api/admin/physiotherapy/') && method === 'DELETE') {
     const serviceId = pathname.slice('/api/admin/physiotherapy/'.length);
     return handleAdminDeletePhysioService(serviceId, env);
+  }
+
+  if (pathname === '/api/admin/vaccination' && method === 'POST') {
+    return handleAdminCreateVaccinationService(request, env);
+  }
+
+  if (pathname === '/api/admin/vaccination/slots' && method === 'POST') {
+    return handleAdminAddVaccinationSlots(request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/vaccination/slots/') && method === 'DELETE') {
+    const slotId = pathname.slice('/api/admin/vaccination/slots/'.length);
+    return handleAdminDeleteVaccinationSlot(slotId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/vaccination/bookings/') && method === 'PATCH') {
+    const bookingId = pathname.slice('/api/admin/vaccination/bookings/'.length);
+    return handleAdminUpdateVaccinationBooking(bookingId, request, env, session);
+  }
+
+  if (pathname.startsWith('/api/admin/vaccination/') && method === 'PATCH') {
+    const serviceId = pathname.slice('/api/admin/vaccination/'.length);
+    return handleAdminUpdateVaccinationService(serviceId, request, env);
+  }
+
+  if (pathname.startsWith('/api/admin/vaccination/') && method === 'DELETE') {
+    const serviceId = pathname.slice('/api/admin/vaccination/'.length);
+    return handleAdminDeleteVaccinationService(serviceId, env);
   }
 
   if (pathname.startsWith('/api/admin/prescriptions/') && pathname.endsWith('/image') && method === 'GET') {

@@ -9,9 +9,9 @@ Run a single idempotent SQL file inside your Supabase Dashboard (**SQL Editor ->
 
 This single script creates and configures everything at once:
 - `pgcrypto` extension and `public.set_updated_at()` trigger function
-- All 15 tables (`categories`, `products`, `orders`, `order_items`, `doctors`, `doctor_slots`, `doctor_bookings`, `lab_tests`, `lab_test_slots`, `lab_test_bookings`, `physiotherapy_services`, `physiotherapy_slots`, `physiotherapy_bookings`, `prescriptions`, `delivery_staff`)
+- All 18 tables (`categories`, `products`, `orders`, `order_items`, `doctors`, `doctor_slots`, `doctor_bookings`, `lab_tests`, `lab_test_slots`, `lab_test_bookings`, `physiotherapy_services`, `physiotherapy_slots`, `physiotherapy_bookings`, `vaccination_services`, `vaccination_slots`, `vaccination_bookings`, `prescriptions`, `delivery_staff`)
 - Both Storage buckets (`medicsys-catalog` public 5 MB, `medicsys-prescriptions` private 5 MB)
-- Safe upgrade columns and constraints on older `orders`, `doctor_bookings`, `lab_test_bookings`, and `physiotherapy_bookings` tables
+- Safe upgrade columns and constraints on older `orders`, `doctor_bookings`, `lab_test_bookings`, `physiotherapy_bookings`, and `vaccination_bookings` tables
 - Row Level Security (RLS) policies and `anon` / `authenticated` / `service_role` grants
 
 ---
@@ -27,10 +27,11 @@ If you prefer running tables step by step instead of `00_complete_setup.sql`, ru
 5. `6_doctors_and_consultations.sql` — `public.doctors`, `doctor_slots`, `doctor_bookings`
 6. `7_lab_tests.sql` — `public.lab_tests`, `lab_test_slots`, `lab_test_bookings`
 7. `10_prescriptions_and_delivery_staff.sql` — Private `medicsys-prescriptions` bucket, `prescriptions`, `delivery_staff`, and staff audit columns
-8. `11_physiotherapy.sql` — `public.physiotherapy_services`, `physiotherapy_slots`, `physiotherapy_bookings` (run ONLY this file in SQL Editor if all earlier tables already exist)
+8. `11_physiotherapy.sql` — `public.physiotherapy_services`, `physiotherapy_slots`, `physiotherapy_bookings`
+9. `12_vaccination.sql` — `public.vaccination_services`, `vaccination_slots`, `vaccination_bookings` (run ONLY this file in SQL Editor if all earlier tables already exist)
 
 Other utility scripts in `supabase/sql/`:
-- `fix_permissions.sql` — Idempotent permission/RLS/bucket repair script covering all 15 tables and both buckets
+- `fix_permissions.sql` — Idempotent permission/RLS/bucket repair script covering all 18 tables and both buckets
 - `8_orders_qr_verification.sql` — Legacy column upgrade helper (already included in `00_complete_setup.sql` and `4_orders.sql`)
 - `9_clear_seeded_catalog.sql` — Optional cleanup removing old starter seed rows so only Admin-added catalog entries remain
 - `5_seed_categories_and_products.sql` — Reference starter seed script (not required for live Admin-managed storefronts)

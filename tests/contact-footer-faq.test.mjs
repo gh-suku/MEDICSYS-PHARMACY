@@ -254,6 +254,13 @@ test('UI Regression 05: Footer social links point to profiles (never /contact), 
 
   try {
     const { Footer } = await vite.ssrLoadModule('/src/components/Footer.jsx');
+    const {
+      StoreMapEmbed,
+      buildGoogleMapsEmbedUrl,
+      DEFAULT_MAP_ZOOM,
+      MIN_MAP_ZOOM,
+      MAX_MAP_ZOOM,
+    } = await vite.ssrLoadModule('/src/components/StoreMapEmbed.jsx');
     const { FAQ } = await vite.ssrLoadModule('/src/components/FAQ.jsx');
     const { WhyChooseUs } = await vite.ssrLoadModule('/src/components/WhyChooseUs.jsx');
     const { ContactPage } = await vite.ssrLoadModule('/src/pages/ContactPage.jsx');
@@ -261,14 +268,44 @@ test('UI Regression 05: Footer social links point to profiles (never /contact), 
 
     const wrapRouter = (el) => React.createElement(RouterProvider, { initialPath: '/' }, el);
 
-    // 1. Footer: Instagram links directly to profile, never /contact; includes mini Google Maps iframe
+    // 1. StoreMapEmbed zoom +/- & satellite URL generation
+    assert.equal(buildGoogleMapsEmbedUrl({ zoom: DEFAULT_MAP_ZOOM, satellite: false }), companyInfo.googleMapsEmbedUrl);
+    const zoomedInUrl = buildGoogleMapsEmbedUrl({ zoom: DEFAULT_MAP_ZOOM + 1 });
+    const zoomedOutUrl = buildGoogleMapsEmbedUrl({ zoom: DEFAULT_MAP_ZOOM - 1 });
+    const satUrl = buildGoogleMapsEmbedUrl({ zoom: DEFAULT_MAP_ZOOM, satellite: true });
+    const baseDist = Number(companyInfo.googleMapsEmbedUrl.match(/!1m3!1d([\d.]+)/)[1]);
+    const inDist = Number(zoomedInUrl.match(/!1m3!1d([\d.]+)/)[1]);
+    const outDist = Number(zoomedOutUrl.match(/!1m3!1d([\d.]+)/)[1]);
+    assert.ok(inDist < baseDist, 'Zooming in must reduce !1d distance');
+    assert.ok(outDist > baseDist, 'Zooming out must increase !1d distance');
+    assert.match(satUrl, /!5e1/);
+    assert.equal(
+      buildGoogleMapsEmbedUrl({ zoom: 99 }),
+      buildGoogleMapsEmbedUrl({ zoom: MAX_MAP_ZOOM }),
+      'Zoom must clamp at MAX_MAP_ZOOM'
+    );
+    assert.equal(
+      buildGoogleMapsEmbedUrl({ zoom: 1 }),
+      buildGoogleMapsEmbedUrl({ zoom: MIN_MAP_ZOOM }),
+      'Zoom must clamp at MIN_MAP_ZOOM'
+    );
+
+    const mapWidgetHtml = renderToStaticMarkup(React.createElement(StoreMapEmbed, { variant: 'footer' }));
+    assert.match(mapWidgetHtml, /aria-label="Zoom in map"/);
+    assert.match(mapWidgetHtml, /aria-label="Zoom out map"/);
+    assert.match(mapWidgetHtml, /aria-label="Recenter map on Medicsys Pharmacy"/);
+
+    // 2. Footer: Instagram links directly to profile, never /contact; mini map placed in right column with +/- controls
     const footerHtml = renderToStaticMarkup(wrapRouter(React.createElement(Footer, { onOpenCookiePrefs: () => {} })));
     assert.ok(footerHtml.includes('href="https://www.instagram.com/medicsys7254063005/"'));
     assert.doesNotMatch(footerHtml, /link pending/i);
     assert.doesNotMatch(footerHtml, /class="footer-social-btn"[^>]*href="\/contact"/);
-    assert.match(footerHtml, /class="footer-map-card"/);
+    assert.match(footerHtml, /class="footer-col--right"[\s\S]*class="footer-map-card"/);
+    assert.doesNotMatch(footerHtml, /class="footer-brand"[\s\S]*class="footer-map-card"[\s\S]*Shop &amp; Bookings/);
     assert.match(footerHtml, /<iframe[^>]+google\.com\/maps\/embed/i);
     assert.match(footerHtml, /loading="lazy"/i);
+    assert.match(footerHtml, /aria-label="Zoom in map"/);
+    assert.match(footerHtml, /aria-label="Zoom out map"/);
 
     // 2. FAQ & WhyChooseUs redirect directly to /contact via links
     const faqHtml = renderToStaticMarkup(wrapRouter(React.createElement(FAQ, {})));

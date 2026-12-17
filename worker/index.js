@@ -151,6 +151,8 @@ async function routeApiRequest(request, env) {
     path.startsWith('/api/lab-tests/') ||
     path === '/api/physiotherapy' ||
     path.startsWith('/api/physiotherapy/') ||
+    path === '/api/vaccination' ||
+    path.startsWith('/api/vaccination/') ||
     path === '/api/prescriptions' ||
     path.startsWith('/api/prescriptions/') ||
     path.startsWith('/api/qr/')
@@ -405,10 +407,10 @@ async function handleSitemapRequest(request, env, url) {
 async function fetchPublicMarkdownCatalog(env) {
   const cfg = resolveSupabaseConfig(env);
   if (!cfg.hasReadAccess) {
-    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [] };
+    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [], vaccinationServices: [] };
   }
   try {
-    const [catRows, prodRows, docRows, labRows, physioRows] = await Promise.all([
+    const [catRows, prodRows, docRows, labRows, physioRows, vacRows] = await Promise.all([
       safeSupabaseQuery(
         supabaseRestRequest({
           url: cfg.url,
@@ -444,6 +446,13 @@ async function fetchPublicMarkdownCatalog(env) {
           path: 'physiotherapy_services?select=id,name,category,therapist_name,session_duration,price_inr,is_active&is_active=eq.true&limit=40',
         })
       ).catch(() => []),
+      safeSupabaseQuery(
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'vaccination_services?select=id,name,category,age_group,dose_info,price_inr,is_active&is_active=eq.true&limit=40',
+        })
+      ).catch(() => []),
     ]);
     const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
     const catMap = new Map(categories.map((c) => [c.id, c]));
@@ -472,9 +481,18 @@ async function fetchPublicMarkdownCatalog(env) {
       priceInr: Number(p.price_inr ?? 0),
       isActive: p.is_active !== false,
     }));
-    return { categories, products, doctors, labTests, physiotherapyServices };
+    const vaccinationServices = (Array.isArray(vacRows) ? vacRows : []).map((v) => ({
+      id: v.id,
+      name: v.name,
+      category: v.category,
+      ageGroup: v.age_group,
+      doseInfo: v.dose_info,
+      priceInr: Number(v.price_inr ?? 0),
+      isActive: v.is_active !== false,
+    }));
+    return { categories, products, doctors, labTests, physiotherapyServices, vaccinationServices };
   } catch {
-    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [] };
+    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [], vaccinationServices: [] };
   }
 }
 
@@ -580,7 +598,8 @@ async function handlePublicHtmlRequest(request, env) {
           targetNorm === '/products' ||
           targetNorm === '/doctor-consultancy' ||
           targetNorm === '/lab-tests' ||
-          targetNorm === '/physiotherapy'
+          targetNorm === '/physiotherapy' ||
+          targetNorm === '/vaccination'
             ? await fetchPublicMarkdownCatalog(env)
             : {};
         const md = buildPageMarkdown({ pathname: targetNorm, ...mdCatalog });

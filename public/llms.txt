@@ -15,6 +15,7 @@ Last updated: 2026-12-14
 - [Doctor Consultancy](https://medicsyspharmacy.in/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.
 - [Diagnostic Lab Tests](https://medicsyspharmacy.in/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= 15 km, first 5 km FREE, then INR 20/km).
 - [Physiotherapy & Rehab](https://medicsyspharmacy.in/physiotherapy): Book in-clinic physiotherapy sessions (free clinic visit) or Satanpur home therapy visits (<= 15 km, first 5 km FREE, then INR 20/km).
+- [Vaccination & Immunization](https://medicsyspharmacy.in/vaccination): Book in-clinic vaccination appointments (free clinic visit) or Satanpur home immunization visits (<= 15 km, first 5 km FREE, then INR 20/km).
 
 ## Consumer Healthcare & Safety Guides
 - [OTC Health Products & Guidelines](https://medicsyspharmacy.in/otc-health-products): Over-the-counter remedies help manage everyday fever, acidity, mild pain, and allergies when used responsibly with proper dosing and pharmacist guidance.

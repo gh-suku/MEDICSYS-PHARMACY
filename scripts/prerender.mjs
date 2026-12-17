@@ -23,6 +23,8 @@ import {
   serializePhysioServiceRow,
   serializePhysioSlotRow,
   serializeProductRow,
+  serializeVaccinationServiceRow,
+  serializeVaccinationSlotRow,
   supabaseRestRequest,
 } from '../worker/lib/supabase.js';
 import {
@@ -99,6 +101,8 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
     labSlots: [],
     physiotherapyServices: [],
     physiotherapySlots: [],
+    vaccinationServices: [],
+    vaccinationSlots: [],
   };
 
   if (process.env.MEDICSYS_PRERENDER_OFFLINE === '1') {
@@ -112,7 +116,7 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
 
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const [catRows, prodRows, doctorRows, docSlotRows, labRows, labSlotRows, physioRows, physioSlotRows] = await withTimeout(
+    const [catRows, prodRows, doctorRows, docSlotRows, labRows, labSlotRows, physioRows, physioSlotRows, vacRows, vacSlotRows] = await withTimeout(
       Promise.all([
         supabaseRestRequest({
           url: cfg.url,
@@ -153,6 +157,16 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
           url: cfg.url,
           apiKey: cfg.publicKey,
           path: `physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${today}&is_booked=eq.false&order=slot_date.asc,slot_time.asc`,
+        }).catch(() => []),
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.publicKey,
+          path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.asc',
+        }).catch(() => []),
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.publicKey,
+          path: `vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${today}&is_booked=eq.false&order=slot_date.asc,slot_time.asc`,
         }).catch(() => []),
       ]),
       timeoutMs,
@@ -197,6 +211,12 @@ async function fetchPublicBuildCatalog(publicEnv, timeoutMs = 4500) {
       ),
       physiotherapySlots: (Array.isArray(physioSlotRows) ? physioSlotRows : []).map(
         serializePhysioSlotRow
+      ),
+      vaccinationServices: (Array.isArray(vacRows) ? vacRows : []).map((r) =>
+        serializeVaccinationServiceRow(r, doctorMap)
+      ),
+      vaccinationSlots: (Array.isArray(vacSlotRows) ? vacSlotRows : []).map(
+        serializeVaccinationSlotRow
       ),
     };
   } catch (err) {
@@ -297,6 +317,7 @@ export async function runPrerender({
       doctors: catalog.doctors,
       labTests: catalog.labTests,
       physiotherapyServices: catalog.physiotherapyServices,
+      vaccinationServices: catalog.vaccinationServices,
     }),
     'utf8'
   );

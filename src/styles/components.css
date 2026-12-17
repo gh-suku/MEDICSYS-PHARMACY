@@ -2577,7 +2577,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 1.45fr repeat(4, 1fr);
+  grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)) 1.45fr;
   gap: var(--space-xl);
   padding-bottom: var(--space-2xl);
   border-bottom: 1px solid var(--color-footer-border);
@@ -2590,8 +2590,18 @@
   min-width: 0;
 }
 
+.footer-col--right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.footer-col__links-block {
+  min-width: 0;
+}
+
 .footer-map-card {
-  margin-top: var(--space-xs);
   width: 100%;
   max-width: 100%;
   border-radius: var(--radius-md);
@@ -2605,10 +2615,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-xs);
   padding: 7px 10px;
   background-color: var(--color-primary-soft);
   border-bottom: 1px solid var(--color-border);
+}
+
+.footer-map-card__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .footer-map-card__label {
@@ -2638,8 +2656,9 @@
 }
 
 .footer-map-card__frame {
+  position: relative;
   width: 100%;
-  height: 150px;
+  height: 165px;
   background-color: var(--color-background-soft);
 }
 
@@ -2649,6 +2668,67 @@
   max-width: 100%;
   height: 100%;
   border: 0;
+}
+
+.store-map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.store-map-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-glass);
+  color: var(--color-primary-dark);
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.store-map-ctrl-btn:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-white);
+}
+
+.store-map-ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.store-map-layer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-primary-alpha-18);
+  background-color: var(--color-surface);
+  color: var(--color-primary-dark);
+  font-size: 0.72rem;
+  font-weight: var(--font-weight-subheading);
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.store-map-layer-btn:hover,
+.store-map-layer-btn[aria-pressed='true'] {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .footer-meta-list {
@@ -2786,9 +2866,24 @@
   text-decoration: underline;
 }
 
+@media (min-width: 961px) and (max-width: 1180px) {
+  .footer-grid {
+    gap: var(--space-lg);
+    grid-template-columns: 1.35fr repeat(3, minmax(0, 1fr)) 1.45fr;
+  }
+}
+
 @media (max-width: 960px) {
   .footer-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .footer-col--right {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-xl);
+    align-items: start;
   }
 }
 
@@ -2808,12 +2903,17 @@
     grid-column: 1 / -1;
   }
 
+  .footer-col--right {
+    display: contents;
+  }
+
   .footer-map-card {
-    margin-top: 4px;
+    grid-column: 1 / -1;
+    margin-top: 2px;
   }
 
   .footer-map-card__frame {
-    height: 148px;
+    height: 165px;
   }
 
   .footer-col__title {
@@ -5053,7 +5153,7 @@
   }
 
   .footer-map-card__frame {
-    height: 136px;
+    height: 152px;
   }
 }
 
@@ -5737,8 +5837,22 @@
   align-items: start;
 }
 
+.contact-map-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.contact-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
 .contact-map-frame {
-  margin-top: var(--space-md);
+  position: relative;
   width: 100%;
   border-radius: var(--radius-lg);
   overflow: hidden;

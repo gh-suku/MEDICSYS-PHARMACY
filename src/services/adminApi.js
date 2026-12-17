@@ -177,6 +177,46 @@ export function updatePhysioBookingInSupabase(bookingId, payload) {
   });
 }
 
+export function createVaccinationServiceInSupabase(formDataOrPayload) {
+  return adminApiRequest('/api/admin/vaccination', {
+    method: 'POST',
+    body: formDataOrPayload,
+  });
+}
+
+export function updateVaccinationServiceInSupabase(serviceId, formDataOrPayload) {
+  return adminApiRequest(`/api/admin/vaccination/${encodeURIComponent(serviceId)}`, {
+    method: 'PATCH',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteVaccinationServiceInSupabase(serviceId) {
+  return adminApiRequest(`/api/admin/vaccination/${encodeURIComponent(serviceId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addVaccinationSlotsInSupabase(payload) {
+  return adminApiRequest('/api/admin/vaccination/slots', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function deleteVaccinationSlotInSupabase(slotId) {
+  return adminApiRequest(`/api/admin/vaccination/slots/${encodeURIComponent(slotId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function updateVaccinationBookingInSupabase(bookingId, payload) {
+  return adminApiRequest(`/api/admin/vaccination/bookings/${encodeURIComponent(bookingId)}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
 export function updatePrescriptionInSupabase(prescriptionId, payload) {
   return adminApiRequest(`/api/admin/prescriptions/${encodeURIComponent(prescriptionId)}`, {
     method: 'PATCH',

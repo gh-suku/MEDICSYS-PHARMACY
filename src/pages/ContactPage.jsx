@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { LocalNapBlock } from '../components/LocalNapBlock';
+import { StoreMapEmbed } from '../components/StoreMapEmbed';
 import { TurnstileWidget } from '../components/TurnstileWidget';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
@@ -230,17 +231,7 @@ export function ContactPage() {
               <h2 className="footer-col__title">Find Medicsys Pharmacy on Google Maps</h2>
               <p className="benefit-card__desc">{companyInfo.address}</p>
 
-              <div className="contact-map-frame">
-                <iframe
-                  title="Medicsys Pharmacy Satanpur Google Maps Location"
-                  src={companyInfo.googleMapsEmbedUrl}
-                  width="600"
-                  height="340"
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                />
-              </div>
+              <StoreMapEmbed variant="contact" />
 
               <div className="nap-actions">
                 <a
