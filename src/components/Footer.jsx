@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, Globe, Mail, MapPin, Phone, UserCheck } from 'lucide-react';
 import { companyInfo, footerColumns } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
 import { BrandLogo } from './BrandLogo';
@@ -30,24 +31,70 @@ const SOCIAL_LINKS = [
   },
 ];
 
+const FOOTER_COL_KEY_BY_TITLE = {
+  'Shop & Bookings': 'footer.col.shopBookings',
+  'Company & Help': 'footer.col.companyHelp',
+  'Policies & Consent': 'footer.col.policiesConsent',
+  'Crawl & Trust Files': 'footer.col.crawlFiles',
+};
+
+const FOOTER_LINK_KEY_BY_HREF = {
+  '/products': 'footer.link.medicinesCategories',
+  '/prescription-medicines': 'nav.uploadRx',
+  '/doctor-consultancy': 'nav.doctorConsultancy',
+  '/lab-tests': 'nav.labTests',
+  '/physiotherapy': 'nav.physiotherapy',
+  '/vaccination': 'nav.vaccination',
+  '/otc-health-products': 'footer.link.otcGuidelines',
+  '/wellness-nutrition': 'service.wellness-nutrition.title',
+  '/baby-care-products': 'footer.link.babyCareGuidelines',
+  '/personal-care': 'footer.link.personalCareHygiene',
+  '/health-devices': 'footer.link.homeDevices',
+  '/login': 'header.login',
+  '/signup': 'header.signup',
+  '/account': 'footer.link.profileSettings',
+  '/about': 'footer.link.aboutMedicsys',
+  '/contact': 'footer.link.contactDirections',
+  '/satanpur-delivery': 'nav.satanpurDelivery',
+  '/editorial-policy': 'footer.link.editorialPolicy',
+  '/#services': 'footer.link.ourServices',
+  '/health-tips': 'footer.link.healthTipsGuides',
+  '/#faq': 'footer.link.faqs',
+  '/error': 'footer.link.errorPage',
+  '/privacy-policy': 'cookie.privacyPolicy',
+  '/terms-and-conditions': 'footer.link.terms',
+  '/cookie-policy': 'cookie.cookiePolicy',
+  '#cookie-consent': 'footer.link.cookieSettings',
+  '/refund-policy': 'footer.link.refundPolicy',
+  '/shipping-policy': 'footer.link.shippingPolicy',
+};
+
 /**
  * Section 8 — Light White-to-Green Gradient Footer
- * Links all policies, cookie consent preferences, auth/account routes, crawl files,
- * 24 x 7 support email, Satanpur Ward Number 01 location, Pharmacist, Grievance Officer,
- * and Developer info.
  */
 export function Footer({ onOpenCookiePrefs }) {
+  const { t } = useLanguage();
+
+  const translateColTitle = (title) =>
+    FOOTER_COL_KEY_BY_TITLE[title] ? t(FOOTER_COL_KEY_BY_TITLE[title]) : title;
+
+  const translateLinkLabel = (link) => {
+    const key = FOOTER_LINK_KEY_BY_HREF[link.href];
+    return key ? t(key) : link.label;
+  };
+
   const rightColumn = footerColumns[footerColumns.length - 1];
   const primaryColumns = footerColumns.slice(0, -1);
 
-  const renderFooterLink = (link) =>
-    link.action === 'cookie-consent' ? (
+  const renderFooterLink = (link) => {
+    const label = translateLinkLabel(link);
+    return link.action === 'cookie-consent' ? (
       <button
         type="button"
         className="footer-col__link footer-col__btn"
         onClick={onOpenCookiePrefs}
       >
-        {link.label}
+        {label}
       </button>
     ) : link.external ? (
       <a
@@ -56,7 +103,7 @@ export function Footer({ onOpenCookiePrefs }) {
         target="_blank"
         rel="noopener noreferrer"
       >
-        {link.label}
+        {label}
       </a>
     ) : (
       <AppLink
@@ -64,9 +111,10 @@ export function Footer({ onOpenCookiePrefs }) {
         className="footer-col__link"
         rel={link.rel || undefined}
       >
-        {link.label}
+        {label}
       </AppLink>
     );
+  };
 
   return (
     <footer className="site-footer">
@@ -87,13 +135,10 @@ export function Footer({ onOpenCookiePrefs }) {
         <div className="footer-grid">
           <div className="footer-brand">
             <BrandLogo variant="light" />
-            <p className="footer-tagline">{companyInfo.tagline}</p>
-            <p className="footer-desc">
-              Quality medicines, trusted guidance, and everyday wellness essentials for
-              families across India.
-            </p>
+            <p className="footer-tagline">{t('footer.tagline')}</p>
+            <p className="footer-desc">{t('footer.desc')}</p>
 
-            <ul className="footer-meta-list" aria-label="Address, Phone, Hours, and Grievance Officer">
+            <ul className="footer-meta-list" aria-label={t('footer.metaAria')}>
               <li className="footer-meta-item">
                 <MapPin size={15} className="text-primary-brand" aria-hidden="true" />
                 <span>{companyInfo.address}</span>
@@ -121,7 +166,8 @@ export function Footer({ onOpenCookiePrefs }) {
               <li className="footer-meta-item">
                 <Clock size={15} className="text-primary-brand" aria-hidden="true" />
                 <span>
-                  Store: {companyInfo.openingHours} &bull; Support: {companyInfo.supportHours}
+                  {t('footer.storeLabel')} {t('common.openingHours')} &bull; {t('footer.supportLabel')}{' '}
+                  {companyInfo.supportHours}
                 </span>
               </li>
               <li className="footer-meta-item">
@@ -133,7 +179,7 @@ export function Footer({ onOpenCookiePrefs }) {
               <li className="footer-meta-item">
                 <UserCheck size={15} className="text-primary-brand" aria-hidden="true" />
                 <span>
-                  Grievance Officer: <strong>{companyInfo.grievanceOfficer.name}</strong> (
+                  {t('footer.grievanceOfficer')} <strong>{companyInfo.grievanceOfficer.name}</strong> (
                   <a href={`mailto:${companyInfo.grievanceOfficer.email}`}>
                     {companyInfo.grievanceOfficer.email}
                   </a>
@@ -143,9 +189,11 @@ export function Footer({ onOpenCookiePrefs }) {
               <li className="footer-meta-item">
                 <span>
                   {!/^\[.*\]$/.test(String(companyInfo.regulatory.drugLicenceNumber || '').trim()) && (
-                    <>Licence: {companyInfo.regulatory.drugLicenceNumber} &bull; </>
+                    <>
+                      {t('footer.licenceLabel')} {companyInfo.regulatory.drugLicenceNumber} &bull;{' '}
+                    </>
                   )}
-                  Pharmacist: <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>
+                  {t('footer.pharmacistLabel')} <strong>{companyInfo.regulatory.pharmacistNameAndReg}</strong>
                 </span>
               </li>
             </ul>
@@ -153,7 +201,7 @@ export function Footer({ onOpenCookiePrefs }) {
 
           {primaryColumns.map((col) => (
             <div key={col.title}>
-              <h2 className="footer-col__title">{col.title}</h2>
+              <h2 className="footer-col__title">{translateColTitle(col.title)}</h2>
               <ul className="footer-col__list">
                 {col.links.map((link) => (
                   <li key={link.label}>{renderFooterLink(link)}</li>
@@ -165,7 +213,7 @@ export function Footer({ onOpenCookiePrefs }) {
           {rightColumn && (
             <div className="footer-col--right">
               <div className="footer-col__links-block">
-                <h2 className="footer-col__title">{rightColumn.title}</h2>
+                <h2 className="footer-col__title">{translateColTitle(rightColumn.title)}</h2>
                 <ul className="footer-col__list">
                   {rightColumn.links.map((link) => (
                     <li key={link.label}>{renderFooterLink(link)}</li>
@@ -180,19 +228,19 @@ export function Footer({ onOpenCookiePrefs }) {
 
         <div className="footer-bottom">
           <p className="footer-bottom__copy">
-            Copyright &copy; 2026 {companyInfo.brandName}. &bull; {companyInfo.address} &bull;{' '}
-            {companyInfo.supportHours} &bull;{' '}
+            {t('footer.copyright', { brand: companyInfo.brandName })} &bull; {companyInfo.address}{' '}
+            &bull; {companyInfo.supportHours} &bull;{' '}
             <a
               href={companyInfo.developer.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="footer-dev-link"
             >
-              Developed by Sudhanshu
+              {t('footer.developedBy')}
             </a>
           </p>
 
-          <div className="footer-socials" aria-label="Social media channels">
+          <div className="footer-socials" aria-label={t('footer.socialAria')}>
             {SOCIAL_LINKS.map((social) => {
               const handleKey = social.name.toLowerCase();
               const siteProfileUrl = String(companyInfo.socialProfiles?.[handleKey] || '').trim();
@@ -223,38 +271,7 @@ export function Footer({ onOpenCookiePrefs }) {
                 </svg>
               );
 
-              const rightColumn = footerColumns[footerColumns.length - 1];
-  const primaryColumns = footerColumns.slice(0, -1);
-
-  const renderFooterLink = (link) =>
-    link.action === 'cookie-consent' ? (
-      <button
-        type="button"
-        className="footer-col__link footer-col__btn"
-        onClick={onOpenCookiePrefs}
-      >
-        {link.label}
-      </button>
-    ) : link.external ? (
-      <a
-        href={link.href}
-        className="footer-col__link"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {link.label}
-      </a>
-    ) : (
-      <AppLink
-        to={link.href}
-        className="footer-col__link"
-        rel={link.rel || undefined}
-      >
-        {link.label}
-      </AppLink>
-    );
-
-  return (
+              return (
                 <a
                   key={social.name}
                   href={configuredUrl}

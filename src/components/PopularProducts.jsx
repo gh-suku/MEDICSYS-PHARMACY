@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { ProductCard } from './ProductCard';
 
 /**
  * 1mg-inspired Trending / Popular Products shelf on the Homepage.
- * Displays 8 products on desktop and 4 compact 2-column cards on mobile,
- * with inline ADD / qty steppers and direct links to Product Detail pages.
  */
 export function PopularProducts({
   products = [],
@@ -14,6 +13,7 @@ export function PopularProducts({
   onAddToCart,
   onUpdateQty,
 }) {
+  const { t } = useLanguage();
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
   );
@@ -44,18 +44,16 @@ export function PopularProducts({
       <div className="container">
         <div className="products-top-row">
           <div className="section-header">
-            <span className="eyebrow-badge">Trending Healthcare</span>
+            <span className="eyebrow-badge">{t('popular.badge')}</span>
             <h2 className="section-title">
-              Popular <span className="text-accent">Products</span>
+              {t('popular.titleLead')}{' '}
+              <span className="text-accent">{t('popular.titleAccent')}</span>
             </h2>
-            <p className="section-subtitle">
-              Everyday medicines, vitamins, and wellness devices ready for Satanpur delivery or
-              store pickup.
-            </p>
+            <p className="section-subtitle">{t('popular.subtitle')}</p>
           </div>
 
           <AppLink to="/products" className="btn btn--primary">
-            <span>View All ({products.length})</span>
+            <span>{t('popular.viewAll', { count: products.length })}</span>
             <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
         </div>

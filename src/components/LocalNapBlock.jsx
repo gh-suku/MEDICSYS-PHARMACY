@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { trackEvent } from '../utils/analytics';
 
 function isUnsetPlaceholder(value) {
@@ -12,21 +13,22 @@ function isUnsetPlaceholder(value) {
  * ContactPage, AboutPage, and Footer so local details match schema 1:1.
  */
 export function LocalNapBlock({ showRegulatory = false, compact = false, hidePlaceholders = false }) {
+  const { t } = useLanguage();
   const regulatoryItems = [];
   if (!hidePlaceholders || !isUnsetPlaceholder(companyInfo.regulatory.drugLicenceNumber)) {
     regulatoryItems.push({
-      label: 'Drug Licence No.',
+      label: t('nap.drugLicence'),
       value: companyInfo.regulatory.drugLicenceNumber,
     });
   }
   if (!hidePlaceholders || !isUnsetPlaceholder(companyInfo.regulatory.gstin)) {
     regulatoryItems.push({
-      label: 'GSTIN',
+      label: t('nap.gstin'),
       value: companyInfo.regulatory.gstin,
     });
   }
   regulatoryItems.push({
-    label: 'Pharmacist In-Charge',
+    label: t('nap.pharmacistInCharge'),
     value: companyInfo.regulatory.pharmacistNameAndReg,
   });
 
@@ -42,7 +44,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
         <li className="footer-meta-item">
           <Phone size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
-            Phone:{' '}
+            {t('nap.phone')}{' '}
             <a
               href={companyInfo.telHref}
               className="nap-link"
@@ -55,7 +57,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
         <li className="footer-meta-item">
           <MessageCircle size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
-            WhatsApp:{' '}
+            {t('nap.whatsapp')}{' '}
             <a
               href={companyInfo.whatsappHref}
               target="_blank"
@@ -70,13 +72,14 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
         <li className="footer-meta-item">
           <Clock size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
-            Store Hours: <strong>{companyInfo.openingHours}</strong> (Digital Desk: {companyInfo.supportHours})
+            {t('nap.storeHours')} <strong>{t('common.openingHours')}</strong> ({t('nap.digitalDesk')}{' '}
+            {companyInfo.supportHours})
           </span>
         </li>
         <li className="footer-meta-item">
           <Mail size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
-            Email:{' '}
+            {t('nap.email')}{' '}
             <a href={`mailto:${companyInfo.supportEmail}`} className="nap-link">
               {companyInfo.supportEmail}
             </a>
@@ -85,7 +88,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
         <li className="footer-meta-item">
           <UserCheck size={15} className="text-primary-brand" aria-hidden="true" />
           <span>
-            Grievance Officer: <strong>{companyInfo.grievanceOfficer.name}</strong> (
+            {t('footer.grievanceOfficer')} <strong>{companyInfo.grievanceOfficer.name}</strong> (
             <a href={`mailto:${companyInfo.grievanceOfficer.email}`} className="nap-link">
               {companyInfo.grievanceOfficer.email}
             </a>
@@ -102,7 +105,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
             onClick={() => trackEvent('click_call', { location: 'nap_cta' })}
           >
             <Phone size={15} aria-hidden="true" />
-            <span>Call {companyInfo.phone}</span>
+            <span>{t('nap.call', { phone: companyInfo.phone })}</span>
           </a>
           <a
             href={companyInfo.whatsappHref}
@@ -112,7 +115,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
             onClick={() => trackEvent('click_whatsapp', { location: 'nap_cta' })}
           >
             <MessageCircle size={15} aria-hidden="true" />
-            <span>WhatsApp Pharmacy</span>
+            <span>{t('nap.whatsappCta')}</span>
           </a>
           <a
             href={companyInfo.googleMapsUrl}
@@ -122,7 +125,7 @@ export function LocalNapBlock({ showRegulatory = false, compact = false, hidePla
             onClick={() => trackEvent('get_directions', { location: 'nap_cta' })}
           >
             <ExternalLink size={15} aria-hidden="true" />
-            <span>Get Directions</span>
+            <span>{t('nap.directions')}</span>
           </a>
         </div>
       )}

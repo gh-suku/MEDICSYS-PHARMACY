@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Cookie, Settings2, ShieldCheck, X } from 'lucide-react';
+import { Cookie, Globe, Settings2, ShieldCheck, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 const STORAGE_KEY = 'medicsys_cookie_consent';
 
@@ -39,11 +41,13 @@ export function saveCookiePrefs(prefs) {
 }
 
 /**
- * Interactive Cookie Consent Banner & Preference Manager Modal
- * Allows accepting all, essential-only, or customizing categories, and links
- * directly to /cookie-policy.
+ * Interactive Language + Cookie Consent Banner & Preference Manager Modal
+ * First-time visitors answer two quick questions in one clean bottom banner:
+ * 1. Choose language (English | हिन्दी | Hinglish) — live-updates the storefront immediately
+ * 2. Cookie consent (Customize / Essential Only / Accept All)
  */
 export function CookieConsent({ isOpen, onClose, onSaved }) {
+  const { t } = useLanguage();
   const [existing, setExisting] = useState(() => loadCookiePrefs());
   const [customizeMode, setCustomizeMode] = useState(false);
   const [functional, setFunctional] = useState(() => existing?.functional ?? true);
@@ -65,18 +69,18 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
         className="overlay-backdrop"
         role="dialog"
         aria-modal="true"
-        aria-label="Cookie Consent Preferences"
+        aria-label={t('cookie.modalAria')}
         onClick={(e) => {
           if (e.target === e.currentTarget && onClose) onClose();
         }}
       >
         <div className="modal-panel">
           <div className="modal-header">
-            <h3 className="modal-title">Cookie Consent &amp; Preferences</h3>
+            <h3 className="modal-title">{t('cookie.modalTitle')}</h3>
             <button
               type="button"
               className="icon-btn"
-              aria-label="Close Cookie Preferences"
+              aria-label={t('cookie.closeAria')}
               onClick={onClose}
             >
               <X size={18} />
@@ -84,37 +88,39 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
           </div>
 
           <p className="benefit-card__desc">
-            Medicsys Pharmacy uses essential local browser storage for cart state and
-            optional preferences to improve your storefront experience. Review full
-            details in our{' '}
+            {t('cookie.modalDescLead')}{' '}
             <AppLink
               to="/cookie-policy"
               className="text-primary-brand"
               style={{ fontWeight: 600 }}
               onClick={onClose}
             >
-              Cookie Policy
+              {t('cookie.cookiePolicy')}
             </AppLink>
             .
           </p>
 
           <div className="tips-list">
+            <div className="cart-item-row cookie-lang-modal-row">
+              <div>
+                <div className="tip-row-card__title">{t('account.langRowTitle')}</div>
+                <div className="tip-row-card__desc">{t('account.langRowDesc')}</div>
+              </div>
+              <LanguageSwitcher variant="panel" showIcon={false} />
+            </div>
+
             <div className="cart-item-row">
               <div>
-                <div className="tip-row-card__title">Strictly Essential Cookies</div>
-                <div className="tip-row-card__desc">
-                  Required for navigation, security, and local cart/consent state.
-                </div>
+                <div className="tip-row-card__title">{t('cookie.essentialTitle')}</div>
+                <div className="tip-row-card__desc">{t('cookie.essentialDesc')}</div>
               </div>
-              <span className="eyebrow-badge">Always Active</span>
+              <span className="eyebrow-badge">{t('cookie.alwaysActive')}</span>
             </div>
 
             <label className="cart-item-row" style={{ cursor: 'pointer' }}>
               <div>
-                <div className="tip-row-card__title">Functional Preferences</div>
-                <div className="tip-row-card__desc">
-                  Remembers your profile preview and UI convenience settings locally.
-                </div>
+                <div className="tip-row-card__title">{t('cookie.functionalTitle')}</div>
+                <div className="tip-row-card__desc">{t('cookie.functionalDesc')}</div>
               </div>
               <input
                 type="checkbox"
@@ -126,10 +132,8 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
 
             <label className="cart-item-row" style={{ cursor: 'pointer' }}>
               <div>
-                <div className="tip-row-card__title">Analytics &amp; Insights</div>
-                <div className="tip-row-card__desc">
-                  Helps understand storefront navigation flow (inactive in preview).
-                </div>
+                <div className="tip-row-card__title">{t('cookie.analyticsTitle')}</div>
+                <div className="tip-row-card__desc">{t('cookie.analyticsDesc')}</div>
               </div>
               <input
                 type="checkbox"
@@ -148,7 +152,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 commitPreferences({ essential: true, functional: false, analytics: false })
               }
             >
-              Essential Only
+              {t('cookie.essentialOnly')}
             </button>
             <button
               type="button"
@@ -157,7 +161,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 commitPreferences({ essential: true, functional, analytics })
               }
             >
-              Save Preferences
+              {t('cookie.savePrefs')}
             </button>
           </div>
         </div>
@@ -171,26 +175,32 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
     <aside
       className="cookie-banner"
       role="region"
-      aria-label="Cookie Consent Notice"
+      aria-label={t('cookie.bannerAria')}
     >
+      <div className="cookie-banner__lang-row">
+        <div className="cookie-banner__lang-label">
+          <Globe size={15} className="text-primary-brand" aria-hidden="true" />
+          <span>{t('lang.choosePrompt')}</span>
+          <span className="cookie-banner__lang-hint">{t('lang.helperHint')}</span>
+        </div>
+        <LanguageSwitcher variant="banner" showIcon={false} />
+      </div>
+
       <div className="cookie-banner__inner">
         <div className="cookie-banner__info">
           <span className="icon-circle">
             <Cookie size={22} aria-hidden="true" />
           </span>
           <div>
-            <h3 className="cookie-banner__title">
-              Your Privacy Matters at Medicsys Pharmacy
-            </h3>
+            <h3 className="cookie-banner__title">{t('cookie.bannerTitle')}</h3>
             <p className="cookie-banner__desc">
-              We use essential browser storage for cart &amp; interface continuity and
-              optional cookies with your consent. Read our{' '}
+              {t('cookie.bannerDescLead')}{' '}
               <AppLink to="/cookie-policy" className="text-primary-brand" style={{ fontWeight: 600 }}>
-                Cookie Policy
+                {t('cookie.cookiePolicy')}
               </AppLink>{' '}
-              and{' '}
+              {t('cookie.andWord')}{' '}
               <AppLink to="/privacy-policy" className="text-primary-brand" style={{ fontWeight: 600 }}>
-                Privacy Policy
+                {t('cookie.privacyPolicy')}
               </AppLink>
               .
             </p>
@@ -201,7 +211,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
           <div className="cookie-banner__custom">
             <label className="cookie-inline-toggle">
               <ShieldCheck size={15} className="text-primary-brand" />
-              <span>Essential (On)</span>
+              <span>{t('cookie.essentialShort')}</span>
             </label>
             <label className="cookie-inline-toggle">
               <input
@@ -209,7 +219,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 checked={functional}
                 onChange={(e) => setFunctional(e.target.checked)}
               />
-              <span>Functional</span>
+              <span>{t('cookie.functionalShort')}</span>
             </label>
             <label className="cookie-inline-toggle">
               <input
@@ -217,7 +227,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 checked={analytics}
                 onChange={(e) => setAnalytics(e.target.checked)}
               />
-              <span>Analytics</span>
+              <span>{t('cookie.analyticsShort')}</span>
             </label>
             <button
               type="button"
@@ -226,7 +236,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 commitPreferences({ essential: true, functional, analytics })
               }
             >
-              Save Choices
+              {t('cookie.saveChoices')}
             </button>
           </div>
         ) : (
@@ -237,7 +247,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
               onClick={() => setCustomizeMode(true)}
             >
               <Settings2 size={15} aria-hidden="true" />
-              Customize
+              {t('cookie.customize')}
             </button>
             <button
               type="button"
@@ -246,7 +256,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 commitPreferences({ ...DEFAULT_PREFS, functional: false, analytics: false })
               }
             >
-              Essential Only
+              {t('cookie.essentialOnly')}
             </button>
             <button
               type="button"
@@ -255,7 +265,7 @@ export function CookieConsent({ isOpen, onClose, onSaved }) {
                 commitPreferences({ essential: true, functional: true, analytics: true })
               }
             >
-              Accept All
+              {t('cookie.acceptAll')}
             </button>
           </div>
         )}

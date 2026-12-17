@@ -3,12 +3,11 @@ import { Filter, RefreshCw, Search, ShieldCheck, ShoppingBag, Truck } from 'luci
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
 
 /**
  * 1mg-inspired Category & Full Catalog Page (`/products` and `/category/:slug`).
- * Features horizontal scrollable category pills, search/Rx/sort controls,
- * and a 4-col desktop / 2-col mobile responsive product grid.
  */
 export function CategoryPage({
   categorySlug = '',
@@ -22,6 +21,7 @@ export function CategoryPage({
   onUpdateQty,
 }) {
   const { search } = useRouter();
+  const { t } = useLanguage();
   const initialQ = useMemo(() => new URLSearchParams(search || '').get('q') || '', [search]);
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [rxFilter, setRxFilter] = useState('all'); // 'all' | 'otc' | 'rx'
@@ -89,18 +89,20 @@ export function CategoryPage({
     return sorted;
   }, [products, activeCategory, searchQuery, rxFilter, sortBy]);
 
-  const pageTitle = activeCategory ? activeCategory.name || activeCategory.title : 'All Pharmacy Products';
+  const pageTitle = activeCategory
+    ? activeCategory.name || activeCategory.title
+    : t('catPage.allTitle');
   const pageSubtitle = activeCategory
     ? activeCategory.description || activeCategory.subtitle
-    : `Browse all ${categories.length} Medicsys categories & medicines available for Satanpur delivery or store pickup.`;
+    : t('catPage.allSubtitle', { count: categories.length });
 
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
-            { label: 'Categories', to: '/products' },
+            { label: t('common.home'), to: '/' },
+            { label: t('common.categories'), to: '/products' },
             ...(activeCategory ? [{ label: pageTitle }] : []),
           ]}
         />
@@ -111,19 +113,30 @@ export function CategoryPage({
               <ShieldCheck size={14} aria-hidden="true" />
               {activeCategory
                 ? activeCategory.badge
-                : `${categories.length} ${categories.length === 1 ? 'Category' : 'Categories'}`}
+                : `${categories.length} ${
+                    categories.length === 1
+                      ? t('common.categorySingular')
+                      : t('common.categoryPlural')
+                  }`}
             </span>
             <h1 className="page-title catalog-banner-card__title">{pageTitle}</h1>
             <p className="section-subtitle">{pageSubtitle}</p>
             <div className="auth-trust-row">
               <span className="card-pill-tag">
                 <Truck size={13} aria-hidden="true" style={{ marginRight: '5px' }} />
-                {DELIVERY_CONFIG.allowedVillage} Delivery: First {DELIVERY_CONFIG.freeDistanceKm} km
-                FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km (Max {DELIVERY_CONFIG.maxDistanceKm} km)
+                {DELIVERY_CONFIG.allowedVillage} {t('common.homeDelivery')}:{' '}
+                {t('common.kmFreeNote', {
+                  freeKm: DELIVERY_CONFIG.freeDistanceKm,
+                  rate: DELIVERY_CONFIG.ratePerKmInr,
+                  maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                })}
               </span>
-              <span className="card-pill-tag">Store Pickup: ₹0</span>
+              <span className="card-pill-tag">{t('catPage.pickupFee')}</span>
               <span className="card-pill-tag">
-                {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
+                {filteredProducts.length}{' '}
+                {filteredProducts.length === 1
+                  ? t('common.productSingular')
+                  : t('common.productPlural')}
               </span>
             </div>
           </div>
@@ -135,14 +148,14 @@ export function CategoryPage({
           )}
         </div>
 
-        <div className="catalog-category-strip" role="navigation" aria-label="Pharmacy Categories">
+        <div className="catalog-category-strip" role="navigation" aria-label={t('common.categories')}>
           <AppLink
             to="/products"
             className={`policy-pill-link catalog-strip-pill ${
               !activeCategory ? 'policy-pill-link--active' : ''
             }`}
           >
-            All Products
+            {t('catPage.allTitle')}
           </AppLink>
           {categories.map((cat) => {
             const isCurrent = activeCategory?.slug === cat.slug || activeCategory?.id === cat.id;
@@ -166,35 +179,35 @@ export function CategoryPage({
             <input
               type="search"
               className="form-input form-input--with-icon"
-              aria-label="Search medicines, brands, or healthcare essentials"
-              placeholder="Search medicines, brands, or essentials..."
+              aria-label={t('catPage.searchAria')}
+              placeholder={t('catPage.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
           <div className="catalog-toolbar__controls">
-            <div className="catalog-filter-pills" role="group" aria-label="Medicine type filter">
+            <div className="catalog-filter-pills" role="group" aria-label={t('catPage.filterAria')}>
               <button
                 type="button"
                 className={`policy-pill-link ${rxFilter === 'all' ? 'policy-pill-link--active' : ''}`}
                 onClick={() => setRxFilter('all')}
               >
-                All
+                {t('common.all')}
               </button>
               <button
                 type="button"
                 className={`policy-pill-link ${rxFilter === 'otc' ? 'policy-pill-link--active' : ''}`}
                 onClick={() => setRxFilter('otc')}
               >
-                OTC
+                {t('catPage.otc')}
               </button>
               <button
                 type="button"
                 className={`policy-pill-link ${rxFilter === 'rx' ? 'policy-pill-link--active' : ''}`}
                 onClick={() => setRxFilter('rx')}
               >
-                Rx Only
+                {t('catPage.rxOnly')}
               </button>
             </div>
 
@@ -202,14 +215,14 @@ export function CategoryPage({
               <Filter size={14} className="text-primary-brand" aria-hidden="true" />
               <select
                 className="form-input catalog-sort-select"
-                aria-label="Sort products"
+                aria-label={t('catPage.sortAria')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
-                <option value="featured">Sort: Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="discount">Highest Discount</option>
+                <option value="featured">{t('catPage.sortFeatured')}</option>
+                <option value="price_asc">{t('catPage.sortPriceAsc')}</option>
+                <option value="price_desc">{t('catPage.sortPriceDesc')}</option>
+                <option value="discount">{t('catPage.sortDiscount')}</option>
               </select>
             </label>
           </div>
@@ -220,27 +233,24 @@ export function CategoryPage({
             <span className="icon-circle">
               <ShoppingBag size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">Loading Pharmacy Catalog...</h2>
-            <p className="benefit-card__desc">
-              Fetching available medicines and healthcare essentials for Satanpur delivery or store
-              pickup.
-            </p>
+            <h2 className="auth-card__title">{t('catPage.loadingTitle')}</h2>
+            <p className="benefit-card__desc">{t('catPage.loadingDesc')}</p>
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="card catalog-empty-card">
             <h2 className="auth-card__title">
               {products.length === 0
                 ? catalogError
-                  ? 'Unable to Load Catalog Right Now'
-                  : 'Catalog Updating Soon'
-                : 'No Matching Products Found'}
+                  ? t('catPage.errorTitle')
+                  : t('catPage.emptyCatalogTitle')
+                : t('catPage.noMatchTitle')}
             </h2>
             <p className="benefit-card__desc">
               {products.length === 0
                 ? catalogError
-                  ? 'We could not load our product catalog right now. Please try again or upload your prescription directly.'
-                  : 'Our pharmacy inventory is currently being refreshed. Meanwhile, you can upload your doctor prescription or explore our care services.'
-                : 'Try clearing your filter or browsing another category.'}
+                  ? t('catPage.errorDesc')
+                  : t('catPage.emptyCatalogDesc')
+                : t('catPage.noMatchDesc')}
             </p>
             <div className="hero-cta-group">
               {catalogError && products.length === 0 && onRetryCatalog && (
@@ -250,7 +260,7 @@ export function CategoryPage({
                   onClick={onRetryCatalog}
                 >
                   <RefreshCw size={15} aria-hidden="true" />
-                  <span>Retry Loading Catalog</span>
+                  <span>{t('catPage.retryBtn')}</span>
                 </button>
               )}
               {(searchQuery || rxFilter !== 'all') && (
@@ -262,21 +272,21 @@ export function CategoryPage({
                     setRxFilter('all');
                   }}
                 >
-                  Reset Filters
+                  {t('catPage.resetFilters')}
                 </button>
               )}
               {products.length === 0 ? (
                 <>
                   <AppLink to="/prescription-medicines" className="btn btn--accent btn--sm">
-                    Upload Prescription (Rx)
+                    {t('common.uploadRx')}
                   </AppLink>
                   <AppLink to="/" className="btn btn--primary btn--sm">
-                    Back to Homepage
+                    {t('common.backToHomepage')}
                   </AppLink>
                 </>
               ) : (
                 <AppLink to="/products" className="btn btn--primary btn--sm">
-                  View All Products
+                  {t('catPage.viewAllProducts')}
                 </AppLink>
               )}
             </div>

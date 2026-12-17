@@ -1,17 +1,14 @@
 import React, { useId, useState } from 'react';
 import { CheckCircle2, ChevronDown, ClipboardList, HelpCircle } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 
 /**
- * Reusable Answer Engine Optimization (AEO) Summary Block:
- * Renders a concise question-led H2, a compact summary preview with an optional
- * "See more" toggle so forms & cards stay compact on desktop and mobile while
- * keeping the full answer, structured HTML key-facts table (`<table>`), and
- * ordered `<ol>` steps intact in server HTML for search & AI crawlers.
+ * Reusable Answer Engine Optimization (AEO) Summary Block
  */
 export function AeoKeyFacts({
   id,
-  eyebrow = 'Quick Answers & Facts',
+  eyebrow,
   question,
   directAnswer,
   facts = [],
@@ -20,10 +17,12 @@ export function AeoKeyFacts({
   lastUpdated = 'December 14, 2026',
   collapsible = true,
 }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(!collapsible);
   const autoId = useId();
   const detailsId = `${id || autoId}-details`;
   const hasExtraDetails = facts.length > 0 || steps.length > 0;
+  const resolvedEyebrow = eyebrow || t('aeo.defaultEyebrow');
 
   return (
     <section
@@ -34,9 +33,11 @@ export function AeoKeyFacts({
       <div className="aeo-brief-card__top">
         <span className="eyebrow-badge">
           <HelpCircle size={14} aria-hidden="true" />
-          {eyebrow}
+          {resolvedEyebrow}
         </span>
-        {lastUpdated && <span className="aeo-updated-tag">Last updated: {lastUpdated}</span>}
+        {lastUpdated && (
+          <span className="aeo-updated-tag">{t('common.lastUpdated', { date: lastUpdated })}</span>
+        )}
       </div>
 
       {question && (
@@ -64,7 +65,7 @@ export function AeoKeyFacts({
             aria-controls={detailsId}
             onClick={() => setExpanded((prev) => !prev)}
           >
-            <span>{expanded ? 'Show less' : 'See more'}</span>
+            <span>{expanded ? t('common.showLess') : t('common.seeMore')}</span>
             <ChevronDown
               size={15}
               aria-hidden="true"
@@ -121,7 +122,7 @@ export function AeoKeyFacts({
       <div className="aeo-brief-card__verify">
         <CheckCircle2 size={15} className="text-primary-brand" aria-hidden="true" />
         <span>
-          {companyInfo.address} &bull; {companyInfo.openingHours}
+          {companyInfo.address} &bull; {t('common.openingHours')}
         </span>
       </div>
     </section>

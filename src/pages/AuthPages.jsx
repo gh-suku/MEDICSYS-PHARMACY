@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { assets } from '../assets/images';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { TurnstileWidget } from '../components/TurnstileWidget';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../services/authApi';
 
 function AuthSplitShell({ badge, titleLead, titleAccent, subtitle, children }) {
+  const { t } = useLanguage();
   return (
     <section className="section page-hero-surface">
       <div className="container">
@@ -49,15 +51,17 @@ function AuthSplitShell({ badge, titleLead, titleAccent, subtitle, children }) {
             <div className="auth-showcase__media">
               <img
                 src={assets.heroDoctor}
-                alt="Medicsys Pharmacy healthcare specialist"
+                alt={t('hero.imgAlt')}
                 className="auth-showcase__img"
               />
             </div>
 
             <div className="auth-trust-row">
-              <span className="card-pill-tag">Secure Account</span>
-              <span className="card-pill-tag">Email OTP Verified</span>
-              <span className="card-pill-tag">{companyInfo.supportHours} Support</span>
+              <span className="card-pill-tag">{t('auth.secureBadge')}</span>
+              <span className="card-pill-tag">{t('auth.emailOtpBadge')}</span>
+              <span className="card-pill-tag">
+                {t('auth.supportBadge', { hours: companyInfo.supportHours })}
+              </span>
             </div>
           </div>
 
@@ -90,7 +94,7 @@ function AuthStatusAlerts({ error, success }) {
 }
 
 /**
- * Shared 6-digit Mailjet OTP verification step used by Sign Up, Email OTP Login,
+ * Shared 6-digit OTP verification step used by Sign Up, Email OTP Login,
  * and Password Reset flows.
  */
 function OtpVerificationStep({
@@ -104,11 +108,12 @@ function OtpVerificationStep({
   submitting,
   resending,
   resendAction,
-  backLabel = 'Change details',
+  backLabel,
   extraFields = null,
   rememberMe,
   onRememberMeChange,
 }) {
+  const { t } = useLanguage();
   const [cooldown, setCooldown] = useState(challenge?.resendCooldownSeconds ?? 45);
   const [resendToken, setResendToken] = useState('');
   const [resendResetSignal, setResendResetSignal] = useState(0);
@@ -139,15 +144,17 @@ function OtpVerificationStep({
     <form className="auth-form" onSubmit={onSubmit}>
       <div className="auth-otp-box">
         <div>
-          <div className="tip-row-card__title">Enter 6-Digit Verification Code</div>
+          <div className="tip-row-card__title">{t('auth.otpTitle')}</div>
           <p className="benefit-card__desc" style={{ marginTop: '4px' }}>
-            We sent a verification code to <strong>{challenge?.maskedEmail}</strong>. The code
-            expires in {Math.round((challenge?.expiresInSeconds || 600) / 60)} minutes.
+            {t('auth.otpDesc', {
+              email: challenge?.maskedEmail || '',
+              minutes: Math.round((challenge?.expiresInSeconds || 600) / 60),
+            })}
           </p>
         </div>
 
         <label className="field-group">
-          <span className="field-label">One-Time Password (OTP)</span>
+          <span className="field-label">{t('auth.otpLabel')}</span>
           <input
             type="text"
             inputMode="numeric"
@@ -170,7 +177,7 @@ function OtpVerificationStep({
               checked={rememberMe}
               onChange={(e) => onRememberMeChange(e.target.checked)}
             />
-            <span>Keep me signed in for 30 days</span>
+            <span>{t('auth.remember30')}</span>
           </label>
         )}
 
@@ -180,7 +187,7 @@ function OtpVerificationStep({
           style={{ width: '100%' }}
           disabled={submitting || otp.length !== 6}
         >
-          {submitting ? 'Verifying OTP...' : submitLabel}
+          {submitting ? t('auth.verifyingOtp') : submitLabel}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </div>
@@ -193,7 +200,7 @@ function OtpVerificationStep({
               {backLabel}
             </span>
           </button>
-          <span className="benefit-card__desc">Resend OTP in {cooldown}s</span>
+          <span className="benefit-card__desc">{t('auth.resendIn', { seconds: cooldown })}</span>
         </div>
       ) : (
         <div className="auth-form" style={{ gap: 'var(--space-sm)' }}>
@@ -219,7 +226,7 @@ function OtpVerificationStep({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <RefreshCw size={14} aria-hidden="true" />
-                {resending ? 'Sending...' : 'Resend OTP'}
+                {resending ? t('auth.sending') : t('auth.resendOtp')}
               </span>
             </button>
           </div>
@@ -231,10 +238,10 @@ function OtpVerificationStep({
 
 /**
  * Dedicated Login Page (/login)
- * Supports Password Sign In, Passwordless Email OTP Sign In, and OTP Password Reset.
  */
 export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
   const { navigate } = useRouter();
+  const { t } = useLanguage();
   const [mode, setMode] = useState('password'); // 'password' | 'otp' | 'reset'
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -280,7 +287,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the security verification check.');
+      setError(t('common.securityCheckRequired'));
       return;
     }
 
@@ -298,7 +305,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
         setChallengePurpose('login');
         setOtpEmail(identifier.includes('@') ? identifier : '');
         setOtp('');
-        setSuccess(`Verification code sent to ${res.maskedEmail}.`);
+        setSuccess(t('auth.otpSentTo', { email: res.maskedEmail }));
         return;
       }
 
@@ -317,7 +324,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the security verification check.');
+      setError(t('common.securityCheckRequired'));
       return;
     }
 
@@ -327,7 +334,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       setChallenge(res);
       setChallengePurpose('login');
       setOtp('');
-      setSuccess(`Login OTP sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.loginOtpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetSecurityToken();
@@ -363,7 +370,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       const res = await requestLoginOtp({ email: targetEmail, turnstileToken: freshToken });
       setChallenge(res);
       setOtp('');
-      setSuccess(`A new OTP code was sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.newOtpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetResendWidget();
@@ -378,7 +385,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the security verification check.');
+      setError(t('common.securityCheckRequired'));
       return;
     }
 
@@ -389,7 +396,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       setChallengePurpose('reset');
       setOtp('');
       setNewPassword('');
-      setSuccess(`Password reset OTP sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.resetOtpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetSecurityToken();
@@ -427,7 +434,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       });
       setChallenge(res);
       setOtp('');
-      setSuccess(`A new reset code was sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.newOtpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetResendWidget();
@@ -446,17 +453,17 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
 
   return (
     <AuthSplitShell
-      badge="Welcome Back"
-      titleLead="Sign In to"
-      titleAccent="Medicsys"
-      subtitle="Access your verified Medicsys Pharmacy profile, saved delivery addresses, and notification preferences."
+      badge={t('auth.loginBadge')}
+      titleLead={t('auth.loginTitleLead')}
+      titleAccent={t('auth.loginTitleAccent')}
+      subtitle={t('auth.loginSubtitle')}
     >
       <div className="auth-card__header">
-        <h2 className="auth-card__title">Account Login</h2>
+        <h2 className="auth-card__title">{t('auth.accountLogin')}</h2>
         <p className="benefit-card__desc">
-          New to Medicsys Pharmacy?{' '}
+          {t('auth.newToMedicsys')}{' '}
           <AppLink to="/signup" className="text-primary-brand" style={{ fontWeight: 600 }}>
-            Create an account
+            {t('auth.createAccountLink')}
           </AppLink>
         </p>
       </div>
@@ -464,7 +471,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       {currentUser && (
         <div className="auth-success-box">
           <span>
-            Signed in as <strong>{currentUser.fullName}</strong> ({currentUser.email})
+            {t('auth.signedInAs', { name: currentUser.fullName, email: currentUser.email })}
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-sm)' }}>
             <button
@@ -472,21 +479,21 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
               className="btn btn--primary btn--sm"
               onClick={() => navigate('/account')}
             >
-              My Account
+              {t('auth.myAccount')}
             </button>
             <button
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={handleSignOutCurrent}
             >
-              Sign Out
+              {t('auth.signOut')}
             </button>
           </div>
         </div>
       )}
 
       {mode !== 'reset' && !challenge && (
-        <div className="auth-mode-tabs" role="tablist" aria-label="Sign in method">
+        <div className="auth-mode-tabs" role="tablist" aria-label={t('auth.methodAria')}>
           <button
             type="button"
             role="tab"
@@ -495,7 +502,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             onClick={() => switchMode('password')}
           >
             <Lock size={15} aria-hidden="true" />
-            <span>Password</span>
+            <span>{t('auth.tabPassword')}</span>
           </button>
           <button
             type="button"
@@ -505,7 +512,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             onClick={() => switchMode('otp')}
           >
             <KeyRound size={15} aria-hidden="true" />
-            <span>Email OTP</span>
+            <span>{t('auth.tabEmailOtp')}</span>
           </button>
         </div>
       )}
@@ -526,11 +533,11 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             setSuccess('');
             resetSecurityToken();
           }}
-          submitLabel="Verify & Sign In"
+          submitLabel={t('auth.verifySignIn')}
           submitting={loading}
           resending={resending}
           resendAction="login_otp"
-          backLabel="Back to sign in"
+          backLabel={t('auth.backSignIn')}
           rememberMe={rememberMe}
           onRememberMeChange={setRememberMe}
         />
@@ -550,20 +557,20 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             setSuccess('');
             resetSecurityToken();
           }}
-          submitLabel="Reset Password & Sign In"
+          submitLabel={t('auth.resetSignIn')}
           submitting={loading}
           resending={resending}
           resendAction="reset_password"
-          backLabel="Change email"
+          backLabel={t('auth.changeEmail')}
           extraFields={
             <label className="field-group">
-              <span className="field-label">New Password</span>
+              <span className="field-label">{t('auth.newPasswordLabel')}</span>
               <div className="input-with-icon">
                 <Lock size={17} className="input-icon" aria-hidden="true" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   className="form-input form-input--with-icon form-input--with-end"
-                  placeholder="Minimum 8 characters"
+                  placeholder={t('auth.minPassword')}
                   minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -572,7 +579,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
                 <button
                   type="button"
                   className="input-end-btn"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -586,7 +593,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       {!challenge && mode === 'password' && (
         <form className="auth-form" onSubmit={handlePasswordLogin}>
           <label className="field-group">
-            <span className="field-label">Email or Mobile Number</span>
+            <span className="field-label">{t('auth.identifierLabel')}</span>
             <div className="input-with-icon">
               <Mail size={17} className="input-icon" aria-hidden="true" />
               <input
@@ -601,13 +608,13 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
           </label>
 
           <label className="field-group">
-            <span className="field-label">Password</span>
+            <span className="field-label">{t('auth.passwordLabel')}</span>
             <div className="input-with-icon">
               <Lock size={17} className="input-icon" aria-hidden="true" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 className="form-input form-input--with-icon form-input--with-end"
-                placeholder="Enter your password"
+                placeholder={t('auth.passwordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -615,7 +622,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
               <button
                 type="button"
                 className="input-end-btn"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                 onClick={() => setShowPassword((prev) => !prev)}
               >
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -630,7 +637,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
               />
-              <span>Keep me signed in</span>
+              <span>{t('auth.remember')}</span>
             </label>
             <button
               type="button"
@@ -640,7 +647,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
                 switchMode('reset');
               }}
             >
-              Forgot password?
+              {t('auth.forgotPassword')}
             </button>
           </div>
 
@@ -661,7 +668,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             style={{ width: '100%' }}
             disabled={loading || !turnstileToken}
           >
-            {loading ? 'Signing In...' : 'Sign In'}
+            {loading ? t('auth.signingIn') : t('auth.signIn')}
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </form>
@@ -670,7 +677,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       {!challenge && mode === 'otp' && (
         <form className="auth-form" onSubmit={handleRequestLoginOtp}>
           <label className="field-group">
-            <span className="field-label">Registered Email Address</span>
+            <span className="field-label">{t('auth.registeredEmail')}</span>
             <div className="input-with-icon">
               <Mail size={17} className="input-icon" aria-hidden="true" />
               <input
@@ -701,7 +708,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             style={{ width: '100%' }}
             disabled={loading || !turnstileToken}
           >
-            {loading ? 'Sending OTP...' : 'Send Login OTP'}
+            {loading ? t('auth.sendingOtp') : t('auth.sendLoginOtp')}
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </form>
@@ -709,13 +716,10 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
 
       {!challenge && mode === 'reset' && (
         <form className="auth-form" onSubmit={handleRequestResetOtp}>
-          <div className="demo-notice">
-            Enter your registered email address and we will send a 6-digit password reset code to
-            your inbox.
-          </div>
+          <div className="demo-notice">{t('auth.resetHint')}</div>
 
           <label className="field-group">
-            <span className="field-label">Registered Email Address</span>
+            <span className="field-label">{t('auth.registeredEmail')}</span>
             <div className="input-with-icon">
               <Mail size={17} className="input-icon" aria-hidden="true" />
               <input
@@ -746,7 +750,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             style={{ width: '100%' }}
             disabled={loading || !turnstileToken}
           >
-            {loading ? 'Sending Reset OTP...' : 'Send Password Reset OTP'}
+            {loading ? t('auth.sendingResetOtp') : t('auth.sendResetOtp')}
             <ArrowRight size={17} aria-hidden="true" />
           </button>
 
@@ -758,7 +762,7 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <ArrowLeft size={14} aria-hidden="true" />
-                Back to password login
+                {t('auth.backPasswordLogin')}
               </span>
             </button>
           </div>
@@ -766,13 +770,13 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
       )}
 
       <p className="auth-legal-note">
-        Protected with encrypted verification. By signing in, you acknowledge our{' '}
+        {t('auth.legalLead')}{' '}
         <AppLink to="/terms-and-conditions" className="text-primary-brand">
-          Terms &amp; Conditions
+          {t('footer.link.terms')}
         </AppLink>{' '}
-        and{' '}
+        {t('cookie.andWord')}{' '}
         <AppLink to="/privacy-policy" className="text-primary-brand">
-          Privacy Policy
+          {t('cookie.privacyPolicy')}
         </AppLink>
         .
       </p>
@@ -782,10 +786,10 @@ export function LoginPage({ currentUser, onAuthSuccess, onLogout }) {
 
 /**
  * Dedicated Sign Up Page (/signup)
- * Verifies Cloudflare Turnstile, sends a 6-digit Mailjet OTP, and persists verified users to Cloudflare D1.
  */
 export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
   const { navigate } = useRouter();
+  const { t } = useLanguage();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -815,7 +819,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
     setSuccess('');
 
     if (!turnstileToken) {
-      setError('Please complete the security verification check.');
+      setError(t('common.securityCheckRequired'));
       return;
     }
 
@@ -831,7 +835,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
       });
       setChallenge(res);
       setOtp('');
-      setSuccess(`Verification code sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.otpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetSecurityToken();
@@ -874,7 +878,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
       });
       setChallenge(res);
       setOtp('');
-      setSuccess(`A new verification code was sent to ${res.maskedEmail}.`);
+      setSuccess(t('auth.newOtpSentTo', { email: res.maskedEmail }));
     } catch (err) {
       setError(err.message);
       resetResendWidget();
@@ -893,17 +897,17 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
 
   return (
     <AuthSplitShell
-      badge="Create Your Account"
-      titleLead="Join Medicsys"
-      titleAccent="Pharmacy"
-      subtitle="Verify your email via OTP and set up your Medicsys Pharmacy profile for faster ordering, address management, and 24 x 7 support."
+      badge={t('auth.signupBadge')}
+      titleLead={t('auth.signupTitleLead')}
+      titleAccent={t('auth.signupTitleAccent')}
+      subtitle={t('auth.signupSubtitle')}
     >
       <div className="auth-card__header">
-        <h2 className="auth-card__title">Create Account</h2>
+        <h2 className="auth-card__title">{t('auth.createAccountTitle')}</h2>
         <p className="benefit-card__desc">
-          Already registered?{' '}
+          {t('auth.alreadyRegistered')}{' '}
           <AppLink to="/login" className="text-primary-brand" style={{ fontWeight: 600 }}>
-            Sign in here
+            {t('auth.signInHere')}
           </AppLink>
         </p>
       </div>
@@ -911,7 +915,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
       {currentUser && (
         <div className="auth-success-box">
           <span>
-            Signed in as <strong>{currentUser.fullName}</strong> ({currentUser.email})
+            {t('auth.signedInAs', { name: currentUser.fullName, email: currentUser.email })}
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-sm)' }}>
             <button
@@ -919,14 +923,14 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
               className="btn btn--primary btn--sm"
               onClick={() => navigate('/account')}
             >
-              My Account
+              {t('auth.myAccount')}
             </button>
             <button
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={handleSignOutCurrent}
             >
-              Sign Out
+              {t('auth.signOut')}
             </button>
           </div>
         </div>
@@ -948,24 +952,24 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
             setSuccess('');
             resetSecurityToken();
           }}
-          submitLabel="Verify OTP & Create Account"
+          submitLabel={t('auth.verifyCreate')}
           submitting={loading}
           resending={resending}
           resendAction="signup"
-          backLabel="Edit registration details"
+          backLabel={t('auth.editRegDetails')}
           rememberMe={rememberMe}
           onRememberMeChange={setRememberMe}
         />
       ) : (
         <form className="auth-form" onSubmit={handleRequestOtp}>
           <label className="field-group">
-            <span className="field-label">Full Name</span>
+            <span className="field-label">{t('common.fullName')}</span>
             <div className="input-with-icon">
               <User size={17} className="input-icon" aria-hidden="true" />
               <input
                 type="text"
                 className="form-input form-input--with-icon"
-                placeholder="Enter your full name"
+                placeholder={t('common.enterFullName')}
                 minLength={2}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
@@ -976,7 +980,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
 
           <div className="auth-two-col">
             <label className="field-group">
-              <span className="field-label">Email Address</span>
+              <span className="field-label">{t('auth.emailLabel')}</span>
               <div className="input-with-icon">
                 <Mail size={17} className="input-icon" aria-hidden="true" />
                 <input
@@ -991,7 +995,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
             </label>
 
             <label className="field-group">
-              <span className="field-label">Mobile Number</span>
+              <span className="field-label">{t('common.mobileNumber')}</span>
               <div className="input-with-icon">
                 <Phone size={17} className="input-icon" aria-hidden="true" />
                 <input
@@ -1007,13 +1011,13 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
           </div>
 
           <label className="field-group">
-            <span className="field-label">Create Password</span>
+            <span className="field-label">{t('auth.createPassword')}</span>
             <div className="input-with-icon">
               <Lock size={17} className="input-icon" aria-hidden="true" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 className="form-input form-input--with-icon form-input--with-end"
-                placeholder="Minimum 8 characters"
+                placeholder={t('auth.minPassword')}
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -1022,7 +1026,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
               <button
                 type="button"
                 className="input-end-btn"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                 onClick={() => setShowPassword((prev) => !prev)}
               >
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -1038,17 +1042,17 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
               required
             />
             <span>
-              I accept the{' '}
+              {t('auth.acceptLead')}{' '}
               <AppLink to="/terms-and-conditions" className="text-primary-brand">
-                Terms &amp; Conditions
+                {t('footer.link.terms')}
               </AppLink>
               ,{' '}
               <AppLink to="/privacy-policy" className="text-primary-brand">
-                Privacy Policy
+                {t('cookie.privacyPolicy')}
               </AppLink>
-              , and{' '}
+              , {t('cookie.andWord')}{' '}
               <AppLink to="/refund-policy" className="text-primary-brand">
-                Refund Policy
+                {t('about.refundPolicy')}
               </AppLink>
               .
             </span>
@@ -1071,7 +1075,7 @@ export function SignupPage({ currentUser, onAuthSuccess, onLogout }) {
             style={{ width: '100%' }}
             disabled={loading || !turnstileToken}
           >
-            {loading ? 'Sending Verification OTP...' : 'Send Verification OTP'}
+            {loading ? t('auth.sendingVerifyOtp') : t('auth.sendVerifyOtp')}
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </form>

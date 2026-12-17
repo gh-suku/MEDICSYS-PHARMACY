@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import qrcode from 'qrcode-generator';
 import { Download, ExternalLink, QrCode } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 /**
@@ -37,10 +38,14 @@ export function QrPassCard({
   qrToken = '',
   qrVerifyUrl = '',
   stage = '',
-  title = 'Verification QR Pass',
-  subtitle = 'Show or save this QR pass for Medicsys delivery or clinic verification.',
+  title,
+  subtitle,
   showScanLink = false,
 }) {
+  const { t } = useLanguage();
+  const resolvedTitle = title || t('qr.defaultTitle');
+  const resolvedSubtitle = subtitle || t('qr.defaultSubtitle');
+
   const scanPath = useMemo(() => {
     const params = new URLSearchParams();
     if (kind) params.set('type', kind);
@@ -98,33 +103,33 @@ export function QrPassCard({
       <div className="qr-pass-card__body">
         <span className="eyebrow-badge">
           <QrCode size={14} aria-hidden="true" />
-          {title}
+          {resolvedTitle}
         </span>
         <div className="tip-row-card__title">
-          ID: <code>{refNumber}</code>
+          {t('qr.id')} <code>{refNumber}</code>
         </div>
         {customerName && (
           <div className="tip-row-card__desc">
-            Name: <strong>{customerName}</strong>
+            {t('qr.name')} <strong>{customerName}</strong>
             {qrToken ? (
               <>
                 {' '}
-                &bull; Code: <code>{qrToken}</code>
+                &bull; {t('qr.code')} <code>{qrToken}</code>
               </>
             ) : null}
           </div>
         )}
-        <p className="benefit-card__desc">{subtitle}</p>
+        <p className="benefit-card__desc">{resolvedSubtitle}</p>
         <div className="hero-cta-group" style={{ marginTop: 'var(--space-xs)' }}>
           {showScanLink && (
             <AppLink to={scanPath} className="btn btn--accent btn--sm">
               <ExternalLink size={14} aria-hidden="true" />
-              <span>Open in Scan QR</span>
+              <span>{t('qr.openScan')}</span>
             </AppLink>
           )}
           <button type="button" className="btn btn--secondary btn--sm" onClick={handleDownloadSvg}>
             <Download size={14} aria-hidden="true" />
-            <span>Save QR</span>
+            <span>{t('qr.save')}</span>
           </button>
         </div>
       </div>

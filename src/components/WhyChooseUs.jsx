@@ -2,24 +2,25 @@ import React from 'react';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import { assets } from '../assets/images';
 import { whyChooseBenefits } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 2 — Why Choose Medicsys Pharmacy?
- * Four detailed benefit cards followed by the light-green customer support
- * banner showcasing the medicine bottle & capsules visual.
  */
 export function WhyChooseUs() {
+  const { t } = useLanguage();
+
   return (
     <section id="why-choose-us" className="section">
       <div className="container">
         <div className="section-header section-header--center">
-          <span className="eyebrow-badge">Why Choose Us</span>
+          <span className="eyebrow-badge">{t('why.badge')}</span>
           <h2 className="section-title">
-            Care You Can <span className="text-accent">Count On</span>
+            {t('why.titleLead')} <span className="text-accent">{t('why.titleAccent')}</span>
           </h2>
-          <p className="section-subtitle">Because your health deserves the best.</p>
+          <p className="section-subtitle">{t('why.subtitle')}</p>
         </div>
 
         <div className="benefits-grid">
@@ -29,10 +30,10 @@ export function WhyChooseUs() {
                 <div className="icon-circle">
                   <IconGlyph name={benefit.icon} size={24} />
                 </div>
-                <span className="card-pill-tag">{benefit.tag}</span>
+                <span className="card-pill-tag">{t(`why.${benefit.id}.tag`)}</span>
               </div>
-              <h3 className="benefit-card__title">{benefit.title}</h3>
-              <p className="benefit-card__desc">{benefit.description}</p>
+              <h3 className="benefit-card__title">{t(`why.${benefit.id}.title`)}</h3>
+              <p className="benefit-card__desc">{t(`why.${benefit.id}.desc`)}</p>
             </article>
           ))}
         </div>
@@ -41,22 +42,17 @@ export function WhyChooseUs() {
           <div className="support-banner__content">
             <span className="eyebrow-badge">
               <MessageCircle size={15} aria-hidden="true" />
-              Customer Care Desk
+              {t('why.support.badge')}
             </span>
-            <h3 className="support-banner__title">
-              Need Help? Our support team is here for you.
-            </h3>
-            <p className="support-banner__text">
-              Have a question about medicines, wellness categories, or pharmacy care? Reach
-              out to our dedicated healthcare support team for friendly guidance.
-            </p>
+            <h3 className="support-banner__title">{t('why.support.title')}</h3>
+            <p className="support-banner__text">{t('why.support.desc')}</p>
             <div className="support-banner__actions">
               <AppLink to="/contact" className="btn btn--accent">
-                Contact Us
+                {t('why.support.contactUs')}
                 <ArrowRight size={17} aria-hidden="true" />
               </AppLink>
               <a href="#faq" className="btn btn--secondary">
-                View FAQs
+                {t('why.support.viewFaqs')}
               </a>
             </div>
           </div>
@@ -70,7 +66,7 @@ export function WhyChooseUs() {
                   src={assets.supportMedicine}
                   width={512}
                   height={252}
-                  alt="Medicine bottle spilling red and white healthcare capsules with fresh green leaves"
+                  alt={t('why.support.imgAlt')}
                   className="support-banner__img"
                   loading="lazy"
                   decoding="async"

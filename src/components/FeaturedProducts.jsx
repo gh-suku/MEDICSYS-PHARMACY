@@ -4,12 +4,11 @@ import {
   DESKTOP_INITIAL_CATEGORY_COUNT,
   MOBILE_INITIAL_CATEGORY_COUNT,
 } from '../data/catalogDefaults';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 /**
  * Section 4 — Featured Products & Categories
- * Displays active pharmacy categories from the live catalog with clean
- * customer-facing loading, retry, and empty states.
  */
 export function FeaturedProducts({
   categories = [],
@@ -19,6 +18,7 @@ export function FeaturedProducts({
   onRetry,
   onSelectCategory,
 }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
@@ -53,21 +53,26 @@ export function FeaturedProducts({
       <div className="container">
         <div className="products-top-row">
           <div className="section-header">
-            <span className="eyebrow-badge">Featured Categories</span>
+            <span className="eyebrow-badge">{t('featured.badge')}</span>
             <h2 className="section-title">
-              Trusted by <span className="text-accent">Families</span>
+              {t('featured.titleLead')}{' '}
+              <span className="text-accent">{t('featured.titleAccent')}</span>
             </h2>
             <p className="section-subtitle">
               {categories.length > 0
-                ? `Browse ${categories.length} pharmacy ${
-                    categories.length === 1 ? 'category' : 'categories'
-                  } — available for Store Pickup or Satanpur Home Delivery.`
-                : 'Browse trusted medicines and healthcare essentials available for Store Pickup or Satanpur Home Delivery.'}
+                ? t('featured.subtitleCount', {
+                    count: categories.length,
+                    noun:
+                      categories.length === 1
+                        ? t('common.categorySingular').toLowerCase()
+                        : t('common.categoryPlural').toLowerCase(),
+                  })
+                : t('featured.subtitleDefault')}
             </p>
           </div>
 
           <AppLink to="/products" className="btn btn--primary">
-            <span>Shop All Products</span>
+            <span>{t('featured.shopAll')}</span>
             <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
         </div>
@@ -78,11 +83,8 @@ export function FeaturedProducts({
               <span className="icon-circle">
                 <ShoppingBag size={22} aria-hidden="true" />
               </span>
-              <h3 className="auth-card__title">Loading Pharmacy Categories...</h3>
-              <p className="benefit-card__desc">
-                Fetching available medicines and healthcare essentials for Store Pickup or Satanpur
-                Home Delivery.
-              </p>
+              <h3 className="auth-card__title">{t('featured.loadingTitle')}</h3>
+              <p className="benefit-card__desc">{t('featured.loadingDesc')}</p>
             </div>
           ) : (
             <div className="card catalog-empty-card">
@@ -90,37 +92,35 @@ export function FeaturedProducts({
                 <ShoppingBag size={22} aria-hidden="true" />
               </span>
               <h3 className="auth-card__title">
-                {loadError ? 'Catalog Temporarily Unavailable' : 'Medicines Catalog Refreshing'}
+                {loadError ? t('featured.errorTitle') : t('featured.refreshingTitle')}
               </h3>
               <p className="benefit-card__desc">
-                {loadError
-                  ? 'We could not load our pharmacy categories right now. You can retry below, upload a prescription, or book Doctor Consultancies and Lab Tests online.'
-                  : 'Our online medicine categories are currently being refreshed. Meanwhile, you can upload your doctor prescription, book Doctor Consultancies, or schedule Lab Tests online.'}
+                {loadError ? t('featured.errorDesc') : t('featured.refreshingDesc')}
               </p>
               <div className="hero-cta-group">
                 {loadError && onRetry && (
                   <button type="button" className="btn btn--secondary btn--sm" onClick={onRetry}>
                     <RefreshCw size={15} aria-hidden="true" />
-                    <span>Refresh Catalog</span>
+                    <span>{t('featured.refreshBtn')}</span>
                   </button>
                 )}
                 <AppLink to="/prescription-medicines" className="btn btn--accent btn--sm">
-                  Upload Prescription (Rx)
+                  {t('common.uploadRx')}
                 </AppLink>
                 <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                  Book Doctor Consultancy
+                  {t('common.bookDoctor')}
                 </AppLink>
                 <AppLink to="/lab-tests" className="btn btn--secondary btn--sm">
-                  Book Lab Tests
+                  {t('common.bookLabTests')}
                 </AppLink>
               </div>
             </div>
           )
         ) : (
           <>
-            <div className="catalog-category-strip" role="navigation" aria-label="Quick Pharmacy Categories">
+            <div className="catalog-category-strip" role="navigation" aria-label={t('common.categories')}>
               <AppLink to="/products" className="policy-pill-link catalog-strip-pill policy-pill-link--active">
-                All Categories ({categories.length})
+                {t('featured.allCats', { count: categories.length })}
               </AppLink>
               {categories.map((cat) => (
                 <AppLink
@@ -177,10 +177,10 @@ export function FeaturedProducts({
 
                     <div className="product-card__footer">
                       <span className="card-pill-tag">
-                        {count} {count === 1 ? 'Product' : 'Products'}
+                        {count} {count === 1 ? t('common.productSingular') : t('common.productPlural')}
                       </span>
                       <span className="product-card__cta">
-                        Browse
+                        {t('featured.browse')}
                         <ArrowRight size={15} aria-hidden="true" />
                       </span>
                     </div>
@@ -198,12 +198,12 @@ export function FeaturedProducts({
                 >
                   {expanded ? (
                     <>
-                      <span>Show Fewer Categories</span>
+                      <span>{t('featured.showFewer')}</span>
                       <ChevronUp size={17} aria-hidden="true" />
                     </>
                   ) : (
                     <>
-                      <span>View More Categories ({hiddenCount} more)</span>
+                      <span>{t('featured.viewMore', { count: hiddenCount })}</span>
                       <ChevronDown size={17} aria-hidden="true" />
                     </>
                   )}

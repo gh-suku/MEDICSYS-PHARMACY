@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, HelpCircle } from 'lucide-react';
 import { assets } from '../assets/images';
 import { expandedFaqItems, faqTopics } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 const TOP_FAQ_COUNT = 5;
@@ -17,10 +18,9 @@ const REMAINING_FAQ_COUNT = expandedFaqItems.length - INITIAL_FAQ_ITEMS.length;
 
 /**
  * Section 7 — Frequently Asked Questions (Two-Column Split Layout)
- * Displays the top 5 questions prominently by default with a "See more" toggle
- * revealing the remaining topic-grouped Q&As while keeping all answers in HTML for crawlers.
  */
 export function FAQ() {
+  const { t } = useLanguage();
   const [openId, setOpenId] = useState(INITIAL_FAQ_ITEMS[0]?.id || null);
   const [showAll, setShowAll] = useState(false);
 
@@ -45,14 +45,14 @@ export function FAQ() {
             toggleItem(item.id);
           }}
         >
-          <span>{item.question}</span>
+          <span>{t(`faq.${item.id}.q`)}</span>
           <span className="faq-chevron" aria-hidden="true">
             <ChevronDown size={18} />
           </span>
         </summary>
 
         <div id={`faq-panel-${item.id}`} className="faq-panel">
-          {item.answer}
+          {t(`faq.${item.id}.a`)}
         </div>
       </details>
     );
@@ -66,15 +66,12 @@ export function FAQ() {
             <div className="section-header">
               <span className="eyebrow-badge">
                 <HelpCircle size={15} aria-hidden="true" />
-                Got Questions?
+                {t('faq.badge')}
               </span>
               <h2 className="section-title">
-                Frequently Asked <span className="text-accent">Questions</span>
+                {t('faq.titleLead')} <span className="text-accent">{t('faq.titleAccent')}</span>
               </h2>
-              <p className="section-subtitle">
-                Direct answers on Satanpur delivery, prescriptions (Rx), Razorpay refunds, doctor
-                consultations, and home lab sample pickup.
-              </p>
+              <p className="section-subtitle">{t('faq.subtitle')}</p>
             </div>
 
             <div className="faq-list">
@@ -93,8 +90,8 @@ export function FAQ() {
                   >
                     <span>
                       {showAll
-                        ? 'Show Fewer Questions'
-                        : `See More FAQs (${REMAINING_FAQ_COUNT} more topics)`}
+                        ? t('faq.showFewer')
+                        : t('faq.seeMore', { count: REMAINING_FAQ_COUNT })}
                     </span>
                     <ChevronDown
                       size={16}
@@ -111,7 +108,7 @@ export function FAQ() {
                 >
                   {REMAINING_FAQ_GROUPS.map((group) => (
                     <div key={group.id} className="faq-topic-group">
-                      <h3 className="faq-topic-heading">{group.title}</h3>
+                      <h3 className="faq-topic-heading">{t(`faq.topic.${group.id}`)}</h3>
                       <div className="faq-list">
                         {group.items.map((item) => renderFaqCard(item))}
                       </div>
@@ -128,7 +125,7 @@ export function FAQ() {
                 src={assets.faqIllustration}
                 width={420}
                 height={380}
-                alt="Pharmacy care guide checklist, shield badge, and consultation support illustration"
+                alt={t('faq.imgAlt')}
                 className="faq-visual-card__img"
                 loading="lazy"
                 decoding="async"
@@ -136,13 +133,11 @@ export function FAQ() {
 
               <div className="faq-help-box">
                 <div>
-                  <h3 className="faq-help-box__title">Still need assistance?</h3>
-                  <p className="faq-help-box__desc">
-                    Call or WhatsApp our Satanpur pharmacy desk from 8 AM to 10 PM daily.
-                  </p>
+                  <h3 className="faq-help-box__title">{t('faq.helpTitle')}</h3>
+                  <p className="faq-help-box__desc">{t('faq.helpDesc')}</p>
                 </div>
                 <AppLink to="/contact" className="btn btn--primary btn--sm">
-                  Contact Support
+                  {t('faq.contactSupport')}
                   <ArrowRight size={15} aria-hidden="true" />
                 </AppLink>
               </div>

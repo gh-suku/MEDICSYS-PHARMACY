@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { QrPassCard } from '../components/QrPassCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/catalogApi';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
@@ -31,10 +32,6 @@ const DEFAULT_PRODUCT_THUMB = '/images/products/tablets-capsules.svg';
 
 /**
  * 1mg-inspired Storefront Checkout Page (/checkout).
- * 1. Delivery mode: Store Pickup (₹0) vs Satanpur Home Delivery (first 5 km FREE, ₹20/km after 5 km, max 15 km)
- * 2. Contact details (auto-collapsed summary when logged in) + optional extras toggle
- * 3. Payment method: Razorpay Online Payment (UPI, Cards, Netbanking) or Offline
- * Right sticky Bill Summary card with MRP savings & single Pay / Place Order CTA.
  */
 export function CheckoutPage({
   cartItems,
@@ -43,6 +40,7 @@ export function CheckoutPage({
   onUpdateQty,
   onClearCart,
 }) {
+  const { t } = useLanguage();
   const [customerName, setCustomerName] = useState(currentUser?.fullName || '');
   const [customerPhone, setCustomerPhone] = useState(currentUser?.phone || '');
   const [customerEmail, setCustomerEmail] = useState(currentUser?.email || '');
@@ -112,6 +110,7 @@ export function CheckoutPage({
       })),
     });
   }, [cartItems, subtotal]);
+
   const totalMrp = cartItems.reduce(
     (sum, item) => sum + Number(item.mrp ?? item.price ?? 0) * item.quantity,
     0
@@ -137,11 +136,14 @@ export function CheckoutPage({
 
   const deliveryValidationError = isDelivery
     ? !isVillageSatanpur
-      ? `Home delivery is available exclusively for ${DELIVERY_CONFIG.allowedVillage} village. Choose Pickup from Store for other locations.`
+      ? t('checkout.errVillage', { village: DELIVERY_CONFIG.allowedVillage })
       : !distanceValidPositive
-        ? `Enter a valid distance between 0.1 km and ${DELIVERY_CONFIG.maxDistanceKm} km from our Satanpur store.`
+        ? t('checkout.errDistInvalid', { maxKm: DELIVERY_CONFIG.maxDistanceKm })
         : distanceExceedsMax
-          ? `Delivery is limited to ${DELIVERY_CONFIG.maxDistanceKm} km from our ${DELIVERY_CONFIG.allowedVillage} store. Select Pickup from Store instead.`
+          ? t('checkout.errDistMax', {
+              maxKm: DELIVERY_CONFIG.maxDistanceKm,
+              village: DELIVERY_CONFIG.allowedVillage,
+            })
           : ''
     : '';
 
@@ -166,8 +168,12 @@ export function CheckoutPage({
 
   const enrichOrderForCache = (orderObj) => {
     if (!orderObj) return orderObj;
-    const thumbById = new Map(cartItems.map((c) => [String(c.id), c.imageUrl || DEFAULT_PRODUCT_THUMB]));
-    const thumbByName = new Map(cartItems.map((c) => [String(c.name || '').toLowerCase(), c.imageUrl || DEFAULT_PRODUCT_THUMB]));
+    const thumbById = new Map(
+      cartItems.map((c) => [String(c.id), c.imageUrl || DEFAULT_PRODUCT_THUMB])
+    );
+    const thumbByName = new Map(
+      cartItems.map((c) => [String(c.name || '').toLowerCase(), c.imageUrl || DEFAULT_PRODUCT_THUMB])
+    );
     const items = Array.isArray(orderObj.items)
       ? orderObj.items.map((it) => ({
           ...it,
@@ -192,7 +198,7 @@ export function CheckoutPage({
 
     if (!customerName.trim() || !customerPhone.trim()) {
       setEditingContact(true);
-      setErrorMsg('Please enter your name and 10-digit mobile number.');
+      setErrorMsg(t('checkout.errContact'));
       return;
     }
 
@@ -224,7 +230,7 @@ export function CheckoutPage({
         if (!customerName.trim() || !customerPhone.trim()) {
           setEditingContact(true);
         }
-        setErrorMsg(err.message || 'Unable to place your order. Please verify your details.');
+        setErrorMsg(err.message || t('checkout.errGenericOrder'));
       } finally {
         setSubmitting(false);
         setSubmittingStep('');
@@ -250,9 +256,7 @@ export function CheckoutPage({
       });
 
       if (checkoutResult.status !== 'paid') {
-        setErrorMsg(
-          'Payment was cancelled before completion. Your cart is still saved — you can retry or switch to Offline Payment.'
-        );
+        setErrorMsg(t('checkout.errCancelled'));
         return;
       }
 
@@ -287,7 +291,7 @@ export function CheckoutPage({
       if (!customerName.trim() || !customerPhone.trim()) {
         setEditingContact(true);
       }
-      const baseErr = err?.message || 'Unable to complete Razorpay payment. Please try again.';
+      const baseErr = err?.message || t('checkout.errGenericPay');
       setErrorMsg(paidPaymentId ? `${baseErr} (Payment Ref: ${paidPaymentId})` : baseErr);
     } finally {
       setSubmitting(false);
@@ -305,21 +309,21 @@ export function CheckoutPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Order Confirmed
+              {t('checkout.confirmedBadge')}
             </span>
 
             <h1 className="page-title">
-              Thank You, <span className="text-accent">{order.customerName}</span>
+              {t('checkout.thankYou')} <span className="text-accent">{order.customerName}</span>
             </h1>
 
             <p className="section-subtitle">
-              Order <strong>{order.orderNumber}</strong> is confirmed for{' '}
+              {t('checkout.confirmedMsgPrefix')} <strong>{order.orderNumber}</strong>{' '}
               <strong>
                 {order.fulfillmentType === 'pickup'
-                  ? 'Pickup from Store (Satanpur)'
-                  : `Satanpur Home Delivery (${order.distanceKm} km)`}
-              </strong>
-              .
+                  ? t('checkout.confirmedMsgPickup')
+                  : t('checkout.confirmedMsgDelivery', { km: order.distanceKm })}
+              </strong>{' '}
+              {t('checkout.confirmedMsgSuffix')}
             </p>
 
             {completedOrder.notice && (
@@ -331,9 +335,10 @@ export function CheckoutPage({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                   <Mail size={16} aria-hidden="true" />
                   <span>
-                    Payment invoice PDF emailed from{' '}
-                    <strong>{completedOrder.emailNotification.fromEmail}</strong> to{' '}
-                    <strong>{order.customerEmail}</strong>.
+                    {t('common.invoiceEmailed', {
+                      fromEmail: completedOrder.emailNotification.fromEmail,
+                      toEmail: order.customerEmail,
+                    })}
                   </span>
                 </span>
               </div>
@@ -342,28 +347,32 @@ export function CheckoutPage({
             <div className="checkout-receipt-grid">
               <div className="cart-item-row">
                 <div>
-                  <div className="tip-row-card__title">Fulfillment</div>
+                  <div className="tip-row-card__title">{t('checkout.fulfillment')}</div>
                   <div className="tip-row-card__desc">{order.addressLine}</div>
                   {order.landmark && (
-                    <div className="tip-row-card__desc">Landmark: {order.landmark}</div>
+                    <div className="tip-row-card__desc">
+                      {t('checkout.landmarkPrefix')} {order.landmark}
+                    </div>
                   )}
                 </div>
                 <span className="card-pill-tag">
-                  {order.fulfillmentType === 'pickup' ? 'Store Pickup' : 'Home Delivery'}
+                  {order.fulfillmentType === 'pickup'
+                    ? t('common.storePickup')
+                    : t('common.homeDelivery')}
                 </span>
               </div>
 
               <div className="cart-item-row">
                 <div>
-                  <div className="tip-row-card__title">Payment</div>
+                  <div className="tip-row-card__title">{t('checkout.payment')}</div>
                   <div className="tip-row-card__desc">
                     {isOnlineOrder
                       ? `Razorpay Online • Ref: ${order.paymentReference}${
                           order.razorpayOrderId ? ` (${order.razorpayOrderId})` : ''
                         }`
                       : order.fulfillmentType === 'pickup'
-                        ? 'Offline — Pay at Store Counter'
-                        : 'Offline — Pay on Delivery'}
+                        ? t('checkout.payCounter')
+                        : t('checkout.payDelivery')}
                   </div>
                 </div>
                 <span className="card-pill-tag">{order.paymentStatus}</span>
@@ -372,24 +381,28 @@ export function CheckoutPage({
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Items Total</span>
+                <span className="benefit-card__desc">{t('checkout.itemsTotal')}</span>
                 <span>₹{Number(order.subtotalInr).toFixed(2)}</span>
               </div>
               <div className="auth-row-between">
                 <span className="benefit-card__desc">
-                  Delivery Fee{' '}
+                  {t('checkout.deliveryFee')}{' '}
                   {order.fulfillmentType === 'delivery'
-                    ? `(${order.distanceKm} km${Number(order.distanceKm) <= DELIVERY_CONFIG.freeDistanceKm ? ' — First 5 km Free' : ` • ₹${DELIVERY_CONFIG.ratePerKmInr}/km after 5 km`})`
-                    : '(Store Pickup)'}
+                    ? `(${order.distanceKm} km${
+                        Number(order.distanceKm) <= DELIVERY_CONFIG.freeDistanceKm
+                          ? ` — ${t('checkout.freeFirst5')}`
+                          : ` • ₹${DELIVERY_CONFIG.ratePerKmInr}/km`
+                      })`
+                    : `(${t('common.storePickup')})`}
                 </span>
                 <span>
                   {Number(order.deliveryFeeInr) === 0
-                    ? 'FREE'
+                    ? t('common.free')
                     : `₹${Number(order.deliveryFeeInr).toFixed(2)}`}
                 </span>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>To Pay / Paid</strong>
+                <strong>{t('checkout.toPayPaid')}</strong>
                 <strong>₹{Number(order.totalInr).toFixed(2)}</strong>
               </div>
             </div>
@@ -413,7 +426,7 @@ export function CheckoutPage({
                         <div className="checkout-item-compact__text">
                           <div className="tip-row-card__title">{itemName}</div>
                           <div className="tip-row-card__desc">
-                            Qty: {itemQty} &bull; <strong>₹{itemLineTotal.toFixed(2)}</strong>
+                            {t('common.qty')}: {itemQty} &bull; <strong>₹{itemLineTotal.toFixed(2)}</strong>
                           </div>
                         </div>
                       </div>
@@ -430,18 +443,18 @@ export function CheckoutPage({
                 customerName={order.customerName}
                 qrToken={order.qrToken || ''}
                 qrVerifyUrl={order.qrVerifyUrl || ''}
-                title="Customer Delivery Confirmation QR Pass"
-                subtitle="Show this QR pass to your delivery partner upon Satanpur doorstep handover to mark the order Completed."
+                title={t('checkout.qrTitle')}
+                subtitle={t('checkout.qrSubtitle')}
               />
             )}
 
             <div className="hero-cta-group">
               <AppLink to="/" className="btn btn--primary">
                 <Home size={16} aria-hidden="true" />
-                <span>Back to Homepage</span>
+                <span>{t('common.backToHomepage')}</span>
               </AppLink>
               <AppLink to="/products" className="btn btn--secondary">
-                <span>Browse More Products</span>
+                <span>{t('checkout.browseMore')}</span>
               </AppLink>
             </div>
           </div>
@@ -457,18 +470,17 @@ export function CheckoutPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <ShoppingBag size={15} aria-hidden="true" />
-              Cart &amp; Checkout
+              {t('checkout.emptyBadge')}
             </span>
             <h1 className="page-title">
-              Your Cart is <span className="text-accent">Empty</span>
+              {t('checkout.emptyLead')}{' '}
+              <span className="text-accent">{t('checkout.emptyAccent')}</span>
             </h1>
-            <p className="section-subtitle">
-              Add medicines or health essentials from our catalog to complete your order.
-            </p>
+            <p className="section-subtitle">{t('checkout.emptyDesc')}</p>
             <div>
               <AppLink to="/products" className="btn btn--primary">
                 <ArrowLeft size={16} aria-hidden="true" />
-                <span>Browse Medicines &amp; Products</span>
+                <span>{t('checkout.browseMeds')}</span>
               </AppLink>
             </div>
 
@@ -476,8 +488,10 @@ export function CheckoutPage({
               <>
                 <hr className="admin-section-divider" />
                 <div className="auth-row-between">
-                  <h2 className="auth-card__title">Recent Placed Orders</h2>
-                  <span className="card-pill-tag">{cachedOrders.length} Saved</span>
+                  <h2 className="auth-card__title">{t('checkout.recentOrders')}</h2>
+                  <span className="card-pill-tag">
+                    {t('checkout.savedCount', { count: cachedOrders.length })}
+                  </span>
                 </div>
                 <div className="checkout-items-list">
                   {cachedOrders.slice(0, 6).map((ord) => (
@@ -486,8 +500,8 @@ export function CheckoutPage({
                         <div className="tip-row-card__title">{ord.orderNumber}</div>
                         <div className="tip-row-card__desc">
                           {ord.fulfillmentType === 'delivery'
-                            ? `Satanpur Delivery (${ord.distanceKm} km)`
-                            : 'Store Pickup'}{' '}
+                            ? t('checkout.confirmedMsgDelivery', { km: ord.distanceKm })
+                            : t('common.storePickup')}{' '}
                           &bull; <strong>₹{Number(ord.totalInr).toFixed(2)}</strong> ({ord.paymentStatus})
                         </div>
                       </div>
@@ -496,7 +510,7 @@ export function CheckoutPage({
                         className="btn btn--secondary btn--sm"
                         onClick={() => setCompletedOrder({ ok: true, order: ord })}
                       >
-                        View Receipt
+                        {t('checkout.viewReceipt')}
                       </button>
                     </div>
                   ))}
@@ -511,14 +525,14 @@ export function CheckoutPage({
 
   const submitButtonLabel =
     submittingStep === 'initiating'
-      ? 'Opening Razorpay...'
+      ? t('checkout.openingRzp')
       : submittingStep === 'verifying'
-        ? 'Verifying Payment...'
+        ? t('checkout.verifyingPay')
         : submitting
-          ? 'Placing Order...'
+          ? t('checkout.placingOrder')
           : paymentMethod === 'razorpay'
-            ? `Proceed to Pay ₹${grandTotal.toFixed(2)}`
-            : `Place Order (₹${grandTotal.toFixed(2)})`;
+            ? t('checkout.proceedPay', { total: grandTotal.toFixed(2) })
+            : t('checkout.placeOrder', { total: grandTotal.toFixed(2) });
 
   return (
     <section className="section page-hero-surface checkout-page-section">
@@ -527,19 +541,19 @@ export function CheckoutPage({
           <div className="checkout-topbar__left">
             <AppLink to="/products" className="btn btn--secondary btn--sm">
               <ArrowLeft size={15} aria-hidden="true" />
-              <span>Continue Shopping</span>
+              <span>{t('checkout.continueShopping')}</span>
             </AppLink>
             <div className="checkout-topbar__title-wrap">
-              <h1 className="checkout-page-title">Checkout</h1>
+              <h1 className="checkout-page-title">{t('checkout.title')}</h1>
               <span className="card-pill-tag">
-                {totalUnits} {totalUnits === 1 ? 'item' : 'items'}
+                {totalUnits} {totalUnits === 1 ? t('common.itemSingular') : t('common.itemPlural')}
               </span>
             </div>
           </div>
 
           <div className="checkout-topbar__trust">
             <ShieldCheck size={16} className="text-primary-brand" aria-hidden="true" />
-            <span>100% Genuine &bull; Satanpur Pharmacy</span>
+            <span>{t('checkout.trustBadge')}</span>
           </div>
 
           <button
@@ -547,7 +561,7 @@ export function CheckoutPage({
             className="btn btn--accent btn--sm checkout-mobile-jump"
             onClick={() => summaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           >
-            <span>Bill &amp; Pay (₹{grandTotal.toFixed(0)})</span>
+            <span>{t('checkout.billAndPay', { total: grandTotal.toFixed(0) })}</span>
             <ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
@@ -566,9 +580,9 @@ export function CheckoutPage({
               <div className="checkout-step-head">
                 <span className="checkout-step-num">1</span>
                 <div>
-                  <h2 className="auth-card__title">Delivery or Store Pickup</h2>
+                  <h2 className="auth-card__title">{t('checkout.step1Title')}</h2>
                   <p className="benefit-card__desc">
-                    Free pickup at {DELIVERY_CONFIG.storeAddress}, or Satanpur home delivery.
+                    {t('checkout.step1Desc', { address: DELIVERY_CONFIG.storeAddress })}
                   </p>
                 </div>
               </div>
@@ -589,10 +603,10 @@ export function CheckoutPage({
                     <span className="icon-circle">
                       <Store size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">FREE</span>
+                    <span className="card-pill-tag">{t('common.free')}</span>
                   </div>
-                  <div className="tip-row-card__title">Pickup from Store</div>
-                  <p className="benefit-card__desc">Satanpur Pharmacy counter</p>
+                  <div className="tip-row-card__title">{t('checkout.pickupTitle')}</div>
+                  <p className="benefit-card__desc">{t('checkout.pickupDesc')}</p>
                 </button>
 
                 <button
@@ -610,11 +624,15 @@ export function CheckoutPage({
                     <span className="icon-circle">
                       <Home size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
+                    <span className="card-pill-tag">{t('checkout.freeFirst5')}</span>
                   </div>
-                  <div className="tip-row-card__title">Delivery at Home</div>
+                  <div className="tip-row-card__title">{t('checkout.deliveryTitle')}</div>
                   <p className="benefit-card__desc">
-                    {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
+                    {t('checkout.deliveryDesc', {
+                      village: DELIVERY_CONFIG.allowedVillage,
+                      maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                      rate: DELIVERY_CONFIG.ratePerKmInr,
+                    })}
                   </p>
                 </button>
               </div>
@@ -623,12 +641,15 @@ export function CheckoutPage({
                 <div className="checkout-delivery-box">
                   <div className="checkout-distance-header">
                     <span className="field-label">
-                      Distance from Store ({DELIVERY_CONFIG.allowedVillage} &bull; First{' '}
-                      {DELIVERY_CONFIG.freeDistanceKm} km FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km)
+                      {t('checkout.distanceHeader', {
+                        village: DELIVERY_CONFIG.allowedVillage,
+                        freeKm: DELIVERY_CONFIG.freeDistanceKm,
+                        rate: DELIVERY_CONFIG.ratePerKmInr,
+                      })}
                     </span>
                   </div>
 
-                  <div className="checkout-distance-pills" role="group" aria-label="Quick distance">
+                  <div className="checkout-distance-pills" role="group" aria-label={t('checkout.quickDistAria')}>
                     {DISTANCE_PRESETS.map((km) => {
                       const presetFee = calculateDeliveryFeeInr(km);
                       return (
@@ -641,7 +662,7 @@ export function CheckoutPage({
                           }`}
                           onClick={() => setDistanceInput(String(km))}
                         >
-                          {km} km ({presetFee === 0 ? 'FREE' : `₹${presetFee}`})
+                          {km} km ({presetFee === 0 ? t('common.free') : `₹${presetFee}`})
                         </button>
                       );
                     })}
@@ -649,7 +670,7 @@ export function CheckoutPage({
 
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Village (Satanpur Only)</span>
+                      <span className="field-label">{t('common.villageLabel')}</span>
                       <input
                         type="text"
                         className="form-input"
@@ -663,7 +684,7 @@ export function CheckoutPage({
 
                     <label className="field-group">
                       <span className="field-label">
-                        Exact Distance (km, max {DELIVERY_CONFIG.maxDistanceKm})
+                        {t('common.exactDistanceLabel', { maxKm: DELIVERY_CONFIG.maxDistanceKm })}
                       </span>
                       <input
                         type="number"
@@ -673,7 +694,7 @@ export function CheckoutPage({
                         className="form-input"
                         value={distanceInput}
                         onChange={(e) => setDistanceInput(e.target.value)}
-                        placeholder="e.g. 2"
+                        placeholder="2"
                         disabled={submitting}
                         required
                       />
@@ -688,11 +709,11 @@ export function CheckoutPage({
                   )}
 
                   <label className="field-group">
-                    <span className="field-label">House / Ward Address in Satanpur</span>
+                    <span className="field-label">{t('common.addressSatanpurLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="House No., Ward / Tola, Satanpur, Samastipur"
+                      placeholder={t('common.addressSatanpurPlaceholder')}
                       minLength={5}
                       value={addressLine}
                       onChange={(e) => setAddressLine(e.target.value)}
@@ -710,7 +731,7 @@ export function CheckoutPage({
                 <div className="checkout-step-head">
                   <span className="checkout-step-num">2</span>
                   <div>
-                    <h2 className="auth-card__title">Contact Details</h2>
+                    <h2 className="auth-card__title">{t('checkout.step2Title')}</h2>
                     {!editingContact && customerName && customerPhone && (
                       <p className="benefit-card__desc">
                         {customerName} &bull; {customerPhone}
@@ -726,7 +747,7 @@ export function CheckoutPage({
                     disabled={submitting}
                     onClick={() => setEditingContact((v) => !v)}
                   >
-                    {editingContact ? 'Done' : 'Edit'}
+                    {editingContact ? t('common.done') : t('common.edit')}
                   </button>
                 )}
               </div>
@@ -735,11 +756,11 @@ export function CheckoutPage({
                 <>
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Full Name</span>
+                      <span className="field-label">{t('common.fullName')}</span>
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Enter your name"
+                        placeholder={t('checkout.namePlaceholder')}
                         minLength={2}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
@@ -749,7 +770,7 @@ export function CheckoutPage({
                     </label>
 
                     <label className="field-group">
-                      <span className="field-label">Mobile Number</span>
+                      <span className="field-label">{t('common.mobileNumber')}</span>
                       <input
                         type="tel"
                         className="form-input"
@@ -764,7 +785,7 @@ export function CheckoutPage({
 
                   <label className="field-group">
                     <span className="field-label">
-                      Email (for Razorpay Invoice PDF from account@medicsyspharmacy.in)
+                      {t('checkout.emailInvoiceLong', { email: 'account@medicsyspharmacy.in' })}
                     </span>
                     <input
                       type="email"
@@ -785,9 +806,7 @@ export function CheckoutPage({
                 aria-expanded={showOptionalExtras}
               >
                 <span>
-                  {showOptionalExtras
-                    ? 'Hide optional landmark & delivery note'
-                    : '+ Add landmark or delivery note (optional)'}
+                  {showOptionalExtras ? t('checkout.hideOptional') : t('checkout.addOptional')}
                 </span>
                 {showOptionalExtras ? (
                   <ChevronUp size={15} aria-hidden="true" />
@@ -801,7 +820,7 @@ export function CheckoutPage({
                   <div className="auth-two-col">
                     {!editingContact && (
                       <label className="field-group">
-                        <span className="field-label">Email (Invoice Receipt)</span>
+                        <span className="field-label">{t('checkout.emailInvoiceShort')}</span>
                         <input
                           type="email"
                           className="form-input"
@@ -815,11 +834,11 @@ export function CheckoutPage({
 
                     {isDelivery && (
                       <label className="field-group">
-                        <span className="field-label">Landmark (Optional)</span>
+                        <span className="field-label">{t('checkout.landmarkOpt')}</span>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="Near Temple / School / Chowk"
+                          placeholder={t('checkout.landmarkPlaceholder')}
                           value={landmark}
                           onChange={(e) => setLandmark(e.target.value)}
                           disabled={submitting}
@@ -829,11 +848,11 @@ export function CheckoutPage({
                   </div>
 
                   <label className="field-group">
-                    <span className="field-label">Pharmacist / Delivery Note (Optional)</span>
+                    <span className="field-label">{t('checkout.notesOpt')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Any timing or pharmacist instruction"
+                      placeholder={t('checkout.notesPlaceholder')}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       disabled={submitting}
@@ -848,14 +867,12 @@ export function CheckoutPage({
               <div className="checkout-step-head">
                 <span className="checkout-step-num">3</span>
                 <div>
-                  <h2 className="auth-card__title">Payment Method</h2>
+                  <h2 className="auth-card__title">{t('checkout.step3Title')}</h2>
                 </div>
               </div>
 
               {!razorpayConfigured && (
-                <div className="demo-notice">
-                  Online Razorpay payment is currently unconfigured; choose Offline Payment below.
-                </div>
+                <div className="demo-notice">{t('checkout.rzpUnconfigured')}</div>
               )}
 
               <div className="checkout-pay-list">
@@ -875,14 +892,12 @@ export function CheckoutPage({
                       <Smartphone size={17} aria-hidden="true" />
                     </span>
                     <div>
-                      <div className="tip-row-card__title">Razorpay Online Payment</div>
-                      <div className="tip-row-card__desc">
-                        UPI (GPay, PhonePe, Paytm), Cards, Netbanking &amp; Wallets
-                      </div>
+                      <div className="tip-row-card__title">{t('common.razorpayTitle')}</div>
+                      <div className="tip-row-card__desc">{t('common.razorpayCheckoutDesc')}</div>
                     </div>
                   </div>
                   <span className="card-pill-tag">
-                    {isRazorpayTestMode ? 'Test Mode' : 'UPI / Cards'}
+                    {isRazorpayTestMode ? t('common.testMode') : t('common.upiCards')}
                   </span>
                 </button>
 
@@ -903,31 +918,29 @@ export function CheckoutPage({
                     </span>
                     <div>
                       <div className="tip-row-card__title">
-                        {isDelivery ? 'Pay on Delivery' : 'Pay at Store'}
+                        {isDelivery ? t('checkout.payOnDelivery') : t('checkout.payAtStore')}
                       </div>
                       <div className="tip-row-card__desc">
-                        {isDelivery
-                          ? 'Cash or UPI at your doorstep'
-                          : 'Cash or UPI at Satanpur store counter'}
+                        {isDelivery ? t('checkout.payOnDeliveryDesc') : t('checkout.payAtStoreDesc')}
                       </div>
                     </div>
                   </div>
-                  <span className="card-pill-tag">Offline</span>
+                  <span className="card-pill-tag">{t('common.offline')}</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Right Column: 1mg-style Sticky Order & Bill Summary */}
+          {/* Right Column: Sticky Order & Bill Summary */}
           <aside
             id="checkout-bill-summary"
             ref={summaryRef}
             className="card account-sidebar checkout-summary-sidebar"
           >
             <div className="auth-row-between">
-              <h2 className="auth-card__title">Bill Summary</h2>
+              <h2 className="auth-card__title">{t('checkout.billSummary')}</h2>
               <span className="benefit-card__desc">
-                {totalUnits} {totalUnits === 1 ? 'item' : 'items'}
+                {totalUnits} {totalUnits === 1 ? t('common.itemSingular') : t('common.itemPlural')}
               </span>
             </div>
 
@@ -956,13 +969,13 @@ export function CheckoutPage({
                         </div>
                       </div>
                     </div>
-                    <div className="sku-card__stepper" aria-label={`Quantity of ${item.name}`}>
+                    <div className="sku-card__stepper" aria-label={t('card.qtyAria', { name: item.name })}>
                       <button
                         type="button"
                         className="sku-card__step-btn"
                         disabled={submitting}
                         onClick={() => onUpdateQty(item.id, -1)}
-                        aria-label={`Decrease ${item.name}`}
+                        aria-label={t('card.decQty', { name: item.name })}
                       >
                         <Minus size={12} aria-hidden="true" />
                       </button>
@@ -972,7 +985,7 @@ export function CheckoutPage({
                         className="sku-card__step-btn"
                         disabled={submitting}
                         onClick={() => onUpdateQty(item.id, 1)}
-                        aria-label={`Increase ${item.name}`}
+                        aria-label={t('card.incQty', { name: item.name })}
                       >
                         <Plus size={12} aria-hidden="true" />
                       </button>
@@ -985,20 +998,18 @@ export function CheckoutPage({
             {totalSavings > 0 && (
               <div className="checkout-savings-banner">
                 <Tag size={15} className="text-primary-brand" aria-hidden="true" />
-                <span>
-                  You save <strong>₹{totalSavings.toFixed(0)}</strong> on this order
-                </span>
+                <span>{t('checkout.savingsBanner', { savings: totalSavings.toFixed(0) })}</span>
               </div>
             )}
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Item Total</span>
+                <span className="benefit-card__desc">{t('checkout.itemTotal')}</span>
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="auth-row-between">
                 <span className="benefit-card__desc">
-                  Delivery Fee
+                  {t('checkout.deliveryFee')}
                   {isDelivery && distanceValidPositive && !distanceExceedsMax
                     ? ` (${parsedDistance} km)`
                     : ''}
@@ -1006,13 +1017,13 @@ export function CheckoutPage({
                 <span className={deliveryFee === 0 ? 'checkout-free-text' : ''}>
                   {deliveryFee === 0
                     ? isDelivery
-                      ? 'FREE (First 5 km free)'
-                      : 'FREE (₹0.00)'
+                      ? t('checkout.freeFirst5')
+                      : `${t('common.free')} (₹0.00)`
                     : `₹${deliveryFee.toFixed(2)}`}
                 </span>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>To Pay</strong>
+                <strong>{t('checkout.toPay')}</strong>
                 <strong>₹{grandTotal.toFixed(2)}</strong>
               </div>
             </div>
