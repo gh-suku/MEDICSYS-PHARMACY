@@ -207,7 +207,7 @@ export async function uploadImageToSupabaseBucket({
     throw err;
   }
 
-  const allowedFolders = new Set(['categories', 'products', 'doctors', 'lab-tests', 'physiotherapy', 'prescriptions']);
+  const allowedFolders = new Set(['categories', 'products', 'doctors', 'lab-tests', 'physiotherapy', 'vaccination', 'prescriptions']);
   const cleanFolder = allowedFolders.has(folder) ? folder : 'products';
   const safeSlug = String(slugHint || 'item')
     .toLowerCase()
@@ -572,6 +572,81 @@ export function serializePhysioBookingRow(row, serviceMap = null, slotMap = null
     addressLine: row.address_line || '',
     distanceKm: Number(row.distance_km ?? 0),
     sessionFeeInr: Number(row.session_fee_inr ?? 0),
+    visitFeeInr: Number(row.visit_fee_inr ?? 0),
+    totalInr: Number(row.total_inr ?? 0),
+    notes: row.notes || '',
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    paymentReference: row.payment_reference || '',
+    razorpayOrderId: row.razorpay_order_id || '',
+    qrToken: row.qr_token || '',
+    bookingStatus: row.booking_status || 'confirmed',
+    verifiedAt: row.verified_at || null,
+    verifiedBy: row.verified_by || '',
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeVaccinationServiceRow(row, doctorMap = null) {
+  const doctor = row.doctor_id ? doctorMap?.get(row.doctor_id) : null;
+  return {
+    id: row.id,
+    doctorId: row.doctor_id || null,
+    doctorName: doctor?.fullName || '',
+    name: row.name,
+    slug: row.slug,
+    category: row.category || 'Adult Vaccination',
+    ageGroup: row.age_group || 'All Ages',
+    doseInfo: row.dose_info || 'Single Dose',
+    priceInr: Number(row.price_inr ?? 0),
+    mrpInr: Number(row.mrp_inr ?? row.price_inr ?? 0),
+    preparation: row.preparation || 'Carry previous immunization card if available',
+    description: row.description || '',
+    imageUrl: row.image_url || '/images/products/medical-devices.svg',
+    imagePath: row.image_path || '',
+    isActive: row.is_active !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeVaccinationSlotRow(row) {
+  return {
+    id: row.id,
+    vaccinationServiceId: row.vaccination_service_id,
+    doctorId: row.doctor_id || null,
+    slotDate: row.slot_date,
+    slotTime: row.slot_time,
+    isBooked: Boolean(row.is_booked),
+    bookedAt: row.booked_at || null,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeVaccinationBookingRow(row, serviceMap = null, slotMap = null, doctorMap = null) {
+  const service = serviceMap?.get(row.vaccination_service_id);
+  const slot = slotMap?.get(row.slot_id);
+  const doctor = row.doctor_id ? doctorMap?.get(row.doctor_id) : null;
+  return {
+    id: row.id,
+    bookingNumber: row.booking_number,
+    vaccinationServiceId: row.vaccination_service_id,
+    serviceName: service?.name || row.service_name || '',
+    ageGroup: service?.ageGroup || '',
+    doseInfo: service?.doseInfo || '',
+    slotId: row.slot_id,
+    slotDate: slot?.slotDate || row.slot_date || '',
+    slotTime: slot?.slotTime || row.slot_time || '',
+    doctorId: row.doctor_id || null,
+    doctorName: doctor?.fullName || '',
+    patientName: row.patient_name,
+    patientPhone: row.patient_phone,
+    patientEmail: row.patient_email || '',
+    patientAge: row.patient_age ?? null,
+    visitMode: row.visit_mode || 'clinic_visit',
+    villageName: row.village_name || 'Satanpur',
+    addressLine: row.address_line || '',
+    distanceKm: Number(row.distance_km ?? 0),
+    vaccineFeeInr: Number(row.vaccine_fee_inr ?? 0),
     visitFeeInr: Number(row.visit_fee_inr ?? 0),
     totalInr: Number(row.total_inr ?? 0),
     notes: row.notes || '',

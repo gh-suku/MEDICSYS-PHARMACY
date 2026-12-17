@@ -7,6 +7,7 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { DoctorConsultancyPage } from './pages/DoctorConsultancyPage';
 import { LabTestsPage } from './pages/LabTestsPage';
 import { PhysiotherapyPage } from './pages/PhysiotherapyPage';
+import { VaccinationPage } from './pages/VaccinationPage';
 import { PrescriptionMedicinesPage } from './pages/PrescriptionMedicinesPage';
 import { ServiceGuidePage } from './pages/ServiceGuidePage';
 import { ScanQrPage } from './pages/ScanQrPage';
@@ -28,6 +29,7 @@ const SSR_PAGES = {
   DoctorConsultancyPage,
   LabTestsPage,
   PhysiotherapyPage,
+  VaccinationPage,
   PrescriptionMedicinesPage,
   ServiceGuidePage,
   ScanQrPage,
@@ -56,6 +58,8 @@ export function renderPrerenderedPage({
     labSlots: [],
     physiotherapyServices: [],
     physiotherapySlots: [],
+    vaccinationServices: [],
+    vaccinationSlots: [],
   },
   statusCode = 200,
 } = {}) {
@@ -97,6 +101,9 @@ export function renderPrerenderedPage({
     labTests: Array.isArray(initialCatalog?.labTests) ? initialCatalog.labTests : [],
     physiotherapyServices: Array.isArray(initialCatalog?.physiotherapyServices)
       ? initialCatalog.physiotherapyServices
+      : [],
+    vaccinationServices: Array.isArray(initialCatalog?.vaccinationServices)
+      ? initialCatalog.vaccinationServices
       : [],
     statusCode: effectiveStatus,
   });

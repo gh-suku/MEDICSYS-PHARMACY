@@ -134,6 +134,36 @@ const MOCK_PHYSIO_SLOTS = [
   },
 ];
 
+const MOCK_VAC_SERVICES = [
+  {
+    id: '80000000-0000-4000-8000-000000000001',
+    doctorId: MOCK_DOCTORS[0].id,
+    doctorName: MOCK_DOCTORS[0].fullName,
+    name: 'Influenza (Flu) Vaccine',
+    slug: 'influenza-flu-vaccine',
+    category: 'Adult Vaccination',
+    ageGroup: 'Adults & Seniors (18+)',
+    doseInfo: 'Single Annual Dose',
+    priceInr: 850,
+    mrpInr: 1000,
+    preparation: 'Carry previous immunization card if available',
+    description: 'Seasonal quadrivalent flu vaccine stored under cold-chain care.',
+    imageUrl: '/images/products/medical-devices.svg',
+    isActive: true,
+  },
+];
+
+const MOCK_VAC_SLOTS = [
+  {
+    id: '90000000-0000-4000-8000-000000000001',
+    vaccinationServiceId: MOCK_VAC_SERVICES[0].id,
+    doctorId: MOCK_DOCTORS[0].id,
+    slotDate: '2026-12-10',
+    slotTime: '10:00 AM - 10:30 AM',
+    isBooked: false,
+  },
+];
+
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 const MIME_TYPES = {
@@ -217,6 +247,18 @@ function startStaticAndMockApiServer(clientRootDir) {
           paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
           physiotherapyServices: MOCK_PHYSIO_SERVICES,
           slots: MOCK_PHYSIO_SLOTS,
+          doctors: MOCK_DOCTORS,
+        });
+      }
+
+      if (pathname === '/api/vaccination') {
+        return sendJson({
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
+          vaccinationServices: MOCK_VAC_SERVICES,
+          slots: MOCK_VAC_SLOTS,
           doctors: MOCK_DOCTORS,
         });
       }
@@ -342,6 +384,7 @@ function startStaticAndMockApiServer(clientRootDir) {
             tablesReady: true,
             servicesTablesReady: true,
             physiotherapyTablesReady: true,
+            vaccinationTablesReady: true,
             prescriptionsTablesReady: true,
             deliveryStaffTablesReady: true,
             bucketName: 'medicsys-catalog',
@@ -357,6 +400,9 @@ function startStaticAndMockApiServer(clientRootDir) {
           physiotherapyServices: MOCK_PHYSIO_SERVICES,
           physiotherapySlots: MOCK_PHYSIO_SLOTS,
           physiotherapyBookings: [],
+          vaccinationServices: MOCK_VAC_SERVICES,
+          vaccinationSlots: MOCK_VAC_SLOTS,
+          vaccinationBookings: [],
           prescriptions: [
             {
               id: 'rx-1',

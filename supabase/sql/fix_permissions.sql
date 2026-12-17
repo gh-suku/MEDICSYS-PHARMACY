@@ -1,7 +1,7 @@
 -- ============================================================================
 -- fix_permissions.sql — Run ONCE in Supabase SQL Editor -> New Query
 -- Repairs permissions, RLS policies, Storage buckets, and missing upgrade
--- columns across ALL 15 Medicsys Pharmacy tables and both Storage buckets.
+-- columns across ALL 18 Medicsys Pharmacy tables and both Storage buckets.
 -- (Note: `00_complete_setup.sql` already includes everything below.)
 -- ============================================================================
 
@@ -155,6 +155,30 @@ BEGIN
     ALTER TABLE public.physiotherapy_bookings ENABLE ROW LEVEL SECURITY;
     ALTER TABLE public.physiotherapy_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT NULL DEFAULT '';
     GRANT ALL PRIVILEGES ON TABLE public.physiotherapy_bookings TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vaccination_services') THEN
+    ALTER TABLE public.vaccination_services ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "Public read active vaccination services" ON public.vaccination_services;
+    CREATE POLICY "Public read active vaccination services"
+      ON public.vaccination_services FOR SELECT TO anon, authenticated USING (is_active = true);
+    GRANT SELECT ON TABLE public.vaccination_services TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.vaccination_services TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vaccination_slots') THEN
+    ALTER TABLE public.vaccination_slots ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "Public read vaccination slots" ON public.vaccination_slots;
+    CREATE POLICY "Public read vaccination slots"
+      ON public.vaccination_slots FOR SELECT TO anon, authenticated USING (true);
+    GRANT SELECT ON TABLE public.vaccination_slots TO anon, authenticated;
+    GRANT ALL PRIVILEGES ON TABLE public.vaccination_slots TO service_role;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vaccination_bookings') THEN
+    ALTER TABLE public.vaccination_bookings ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE public.vaccination_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT NULL DEFAULT '';
+    GRANT ALL PRIVILEGES ON TABLE public.vaccination_bookings TO service_role;
   END IF;
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'prescriptions') THEN

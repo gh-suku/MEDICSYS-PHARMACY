@@ -420,7 +420,7 @@ export function ScanQrPage({ currentUser = null }) {
           <p className="section-subtitle">
             {actor?.fullName ? `Signed in as ${actor.fullName} (${actor.email}). ` : ''}
             Verify customer Name and Order/Booking ID or scan the QR pass to mark Home Deliveries,
-            Doctor Consultancies, Lab Tests, and Physiotherapy sessions as Done.
+            Doctor Consultancies, Lab Tests, Physiotherapy, and Vaccination appointments as Done.
           </p>
         </div>
 
@@ -448,8 +448,8 @@ export function ScanQrPage({ currentUser = null }) {
                   <h2 className="auth-card__title">Open QR by Name &amp; ID</h2>
                   <p className="benefit-card__desc">
                     Works for Home Delivery orders (<code>MED-...</code>), Doctor Consultancy (
-                    <code>DOC-...</code>), Lab Tests (<code>LAB-...</code>), and Physiotherapy (
-                    <code>PHY-...</code>).
+                    <code>DOC-...</code>), Lab Tests (<code>LAB-...</code>), Physiotherapy (
+                    <code>PHY-...</code>), and Vaccination (<code>VAC-...</code>).
                   </p>
                 </div>
                 <span className="card-pill-tag">Verify &amp; Complete</span>
@@ -463,6 +463,7 @@ export function ScanQrPage({ currentUser = null }) {
                     { id: 'doctor', label: 'Doctor Consultancy' },
                     { id: 'lab_test', label: 'Lab Test' },
                     { id: 'physiotherapy', label: 'Physiotherapy' },
+                    { id: 'vaccination', label: 'Vaccination' },
                   ].map((opt) => (
                     <button
                       key={opt.id}
@@ -867,6 +868,15 @@ export function ScanQrPage({ currentUser = null }) {
                   <div className="tip-row-card__desc">
                     Booked physiotherapy sessions issue a <code>PHY-...</code> QR pass to confirm
                     in-clinic therapy or Satanpur home visit completion.
+                  </div>
+                </div>
+              </div>
+              <div className="cart-item-row">
+                <div>
+                  <div className="tip-row-card__title">5. Vaccination Bookings</div>
+                  <div className="tip-row-card__desc">
+                    Booked vaccination appointments issue a <code>VAC-...</code> QR pass to confirm
+                    in-clinic immunization or Satanpur home visit completion.
                   </div>
                 </div>
               </div>

@@ -20,6 +20,7 @@ PUBLIC_ROUTES = [
     "/doctor-consultancy",
     "/lab-tests",
     "/physiotherapy",
+    "/vaccination",
     "/prescription-medicines",
     "/otc-health-products",
     "/wellness-nutrition",
@@ -363,6 +364,7 @@ def assert_laptop_nav_dropdowns(page, label):
     svc_menu.wait_for(state="visible", timeout=3000)
     svc_texts = [t.strip() for t in svc_menu.locator(".nav-dropdown__link").all_inner_texts()]
     assert "Physiotherapy" in svc_texts, f"[{label}] Missing 'Physiotherapy' in Services dropdown: {svc_texts}"
+    assert "Vaccination" in svc_texts, f"[{label}] Missing 'Vaccination' in Services dropdown: {svc_texts}"
     assert "Lab Tests" in svc_texts, f"[{label}] Missing 'Lab Tests' in Services dropdown: {svc_texts}"
     assert "OTC Health Guidelines" not in svc_texts, f"[{label}] Category-named guide must NOT remain in Services dropdown: {svc_texts}"
     assert "Wellness & Nutrition" not in svc_texts, f"[{label}] Category-named guide must NOT remain in Services dropdown: {svc_texts}"
@@ -449,9 +451,33 @@ def check_homepage_layout_by_viewport(page, vp):
     assert expanded_count == 16, f"[{label}] Expected 16 expanded categories, got {expanded_count}"
     assert_no_horizontal_overflow(page, f"{label} expanded-categories")
 
-    # Footer mini-map and Instagram link stay within viewport without /contact social fallback
+    # Footer mini-map sits in right column on desktop, stays within viewport, and supports +/- zoom controls
     assert_box_within_viewport(page, ".footer-map-card", f"{label} footer-map-card")
     assert_box_within_viewport(page, ".footer-map-card__frame iframe", f"{label} footer-map-iframe")
+    if w > 960:
+        footer_pos = page.evaluate(
+            """() => {
+                const brand = document.querySelector('.footer-brand')?.getBoundingClientRect();
+                const map = document.querySelector('.footer-map-card')?.getBoundingClientRect();
+                return { brandRight: brand ? brand.right : 0, mapLeft: map ? map.left : 0 };
+            }"""
+        )
+        assert footer_pos["mapLeft"] >= footer_pos["brandRight"] - 1, (
+            f"[{label}] Footer map must be on the right side instead of left: {footer_pos}"
+        )
+
+    map_iframe = page.locator(".footer-map-card__frame iframe")
+    initial_src = map_iframe.get_attribute("src")
+    page.locator(".footer-map-card").get_by_label("Zoom in map").click()
+    zoomed_in_src = map_iframe.get_attribute("src")
+    assert zoomed_in_src != initial_src, f"[{label}] Footer map Zoom In did not update iframe src"
+    page.locator(".footer-map-card").get_by_label("Zoom out map").click()
+    assert map_iframe.get_attribute("src") == initial_src, f"[{label}] Footer map Zoom Out did not return to default src"
+    page.locator(".footer-map-card").get_by_label("Zoom out map").click()
+    assert map_iframe.get_attribute("src") != initial_src, f"[{label}] Footer map Zoom Out did not zoom out"
+    page.locator(".footer-map-card").get_by_label("Recenter map on Medicsys Pharmacy").click()
+    assert map_iframe.get_attribute("src") == initial_src, f"[{label}] Footer map Recenter did not reset iframe src"
+
     insta_href = page.locator(".footer-social-btn").first.get_attribute("href")
     assert insta_href == "https://www.instagram.com/medicsys7254063005/", (
         f"[{label}] Unexpected footer social link href: {insta_href}"
@@ -556,6 +582,7 @@ def check_interactive_flows(base_url, browser):
             "Doctors & Slots",
             "Lab Tests & Slots",
             "Physiotherapy & Slots",
+            "Vaccination & Slots",
             "Orders",
             "Delivery & QR Staff",
         ]:

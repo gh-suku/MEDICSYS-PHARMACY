@@ -197,6 +197,16 @@ export function buildServiceNodes(origin) {
       areaServed: area,
       url: `${origin}/physiotherapy`,
     },
+    {
+      '@type': 'Service',
+      '@id': `${origin}/#service-vaccination`,
+      name: 'Vaccination & Home Immunization Visits',
+      serviceType: 'Vaccination & Immunization Service',
+      description: `Book cold-chain verified adult, seasonal flu, tetanus, and child vaccinations in Satanpur, Samastipur (free in-clinic visit or home visits within ${DELIVERY_CONFIG.maxDistanceKm} km).`,
+      provider,
+      areaServed: area,
+      url: `${origin}/vaccination`,
+    },
   ];
 }
 
@@ -476,6 +486,54 @@ export function buildPhysiotherapySchemaNodes({ origin, canonical, physiotherapy
   }));
 
   return [serviceNode, ...therapyNodes];
+}
+
+export function buildVaccinationSchemaNodes({ origin, canonical, vaccinationServices = [] }) {
+  const activeServices = (Array.isArray(vaccinationServices) ? vaccinationServices : []).filter(
+    (s) => s && s.isActive !== false
+  );
+
+  const serviceNode = {
+    '@type': 'Service',
+    '@id': `${canonical}#vaccination-service`,
+    name: 'Vaccination & Home Immunization in Satanpur',
+    serviceType: 'Vaccination & Immunization',
+    description: `Book seasonal flu, tetanus, hepatitis, typhoid, and adult or pediatric vaccination in Satanpur, Samastipur. Free in-clinic visit or home visit within ${DELIVERY_CONFIG.maxDistanceKm} km (first ${DELIVERY_CONFIG.freeDistanceKm} km free, then ₹${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+    provider: { '@id': `${origin}/#pharmacy` },
+    areaServed: {
+      '@type': 'AdministrativeArea',
+      name: `${DELIVERY_CONFIG.allowedVillage}, Samastipur, Bihar`,
+    },
+    ...(activeServices.length > 0
+      ? {
+          hasOfferCatalog: {
+            '@type': 'OfferCatalog',
+            name: 'Vaccination Services',
+            itemListElement: activeServices.map((s) => ({
+              '@type': 'Offer',
+              itemOffered: {
+                '@type': 'MedicalProcedure',
+                '@id': `${canonical}#vaccine-${encodeURIComponent(s.slug || s.id)}`,
+              },
+              priceCurrency: 'INR',
+              price: Number(s.priceInr ?? s.price ?? 0).toFixed(2),
+            })),
+          },
+        }
+      : {}),
+  };
+
+  const procedureNodes = activeServices.map((s) => ({
+    '@type': 'MedicalProcedure',
+    '@id': `${canonical}#vaccine-${encodeURIComponent(s.slug || s.id)}`,
+    name: s.name,
+    procedureType: 'https://schema.org/PercutaneousProcedure',
+    description:
+      s.description ||
+      `${s.doseInfo || 'Single Dose'} vaccination for ${s.ageGroup || 'All Ages'}.`,
+  }));
+
+  return [serviceNode, ...procedureNodes];
 }
 
 export function buildMedicalWebPageNode({

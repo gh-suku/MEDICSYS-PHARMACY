@@ -51,6 +51,7 @@ export function buildLlmsTxt({ categories = [], products = [], origin = CANONICA
     `- [Doctor Consultancy](${base}/doctor-consultancy): Book in-clinic (Satanpur) or online doctor consultations.`,
     `- [Diagnostic Lab Tests](${base}/lab-tests): Schedule walk-in tests (free) or Satanpur home sample pickup (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     `- [Physiotherapy & Rehab](${base}/physiotherapy): Book in-clinic physiotherapy sessions (free clinic visit) or Satanpur home therapy visits (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+    `- [Vaccination & Immunization](${base}/vaccination): Book in-clinic vaccination appointments (free clinic visit) or Satanpur home immunization visits (<= ${DELIVERY_CONFIG.maxDistanceKm} km, first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
     '',
     '## Consumer Healthcare & Safety Guides',
     ...Object.values(SERVICE_GUIDES).map(
@@ -105,6 +106,7 @@ export function buildLlmsFullTxt({
   doctors = [],
   labTests = [],
   physiotherapyServices = [],
+  vaccinationServices = [],
   origin = CANONICAL_ORIGIN,
 } = {}) {
   const base = cleanBase(origin);
@@ -117,6 +119,9 @@ export function buildLlmsFullTxt({
   const activeDocs = (Array.isArray(doctors) ? doctors : []).filter((d) => d && d.isActive !== false);
   const activeTests = (Array.isArray(labTests) ? labTests : []).filter((t) => t && t.isActive !== false);
   const activePhysio = (Array.isArray(physiotherapyServices) ? physiotherapyServices : []).filter(
+    (s) => s && s.isActive !== false
+  );
+  const activeVaccines = (Array.isArray(vaccinationServices) ? vaccinationServices : []).filter(
     (s) => s && s.isActive !== false
   );
 
@@ -210,6 +215,16 @@ export function buildLlmsFullTxt({
     lines.push('');
   }
 
+  if (activeVaccines.length > 0) {
+    lines.push('## 8c. Available Vaccination Services');
+    for (const v of activeVaccines) {
+      lines.push(
+        `- ${v.name} (${v.ageGroup || 'All Ages'}, ${v.doseInfo || 'Single Dose'}) — INR ${v.priceInr ?? v.price ?? 0}`
+      );
+    }
+    lines.push('');
+  }
+
   if (activeCats.length > 0) {
     lines.push('## 9. Active Product Categories');
     for (const c of activeCats) {
@@ -258,6 +273,7 @@ export function buildPageMarkdown({
   doctors = [],
   labTests = [],
   physiotherapyServices = [],
+  vaccinationServices = [],
   category = null,
   product = null,
   origin = CANONICAL_ORIGIN,
@@ -272,6 +288,7 @@ export function buildPageMarkdown({
       doctors,
       labTests,
       physiotherapyServices,
+      vaccinationServices,
       origin: base,
     });
   }
@@ -389,6 +406,28 @@ export function buildPageMarkdown({
             ),
           ]
         : ['Physiotherapy sessions are updated dynamically by the clinic desk.']),
+      '',
+    ].join('\n');
+  }
+
+  if (norm === '/vaccination') {
+    const activeVaccines = (Array.isArray(vaccinationServices) ? vaccinationServices : []).filter(
+      (s) => s && s.isActive !== false
+    );
+    return [
+      `# Vaccination & Immunization — ${companyInfo.brandName}`,
+      '',
+      `Canonical URL: ${base}/vaccination`,
+      `Free in-clinic vaccination appointments at ${companyInfo.streetAddress}, or home immunization visits strictly within ${DELIVERY_CONFIG.maxDistanceKm} km of Satanpur (first ${DELIVERY_CONFIG.freeDistanceKm} km FREE, then INR ${DELIVERY_CONFIG.ratePerKmInr}/km).`,
+      '',
+      ...(activeVaccines.length > 0
+        ? [
+            '## Listed Vaccination Services',
+            ...activeVaccines.map(
+              (s) => `- ${s.name} (${s.ageGroup || 'All Ages'}, ${s.doseInfo || 'Single Dose'}) — INR ${s.priceInr ?? 0}`
+            ),
+          ]
+        : ['Vaccination schedules are updated dynamically by the clinic desk.']),
       '',
     ].join('\n');
   }

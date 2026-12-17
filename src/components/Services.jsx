@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope, Truck } from 'lucide-react';
+import { Activity, ArrowUpRight, FlaskConical, QrCode, ShieldCheck, Stethoscope, Syringe, Truck } from 'lucide-react';
 import { assets } from '../assets/images';
 import { pharmacyServices } from '../data/siteData';
 import { AppLink } from '../router/RouterContext';
@@ -22,7 +22,7 @@ export function Services({ canScanQr = false }) {
             </h2>
             <p className="section-subtitle">
               Your Complete Healthcare Partner &mdash; home delivery of medicines in Satanpur,
-              doctor consultation in Samastipur, lab test home collection, and physiotherapy care.
+              doctor consultation in Samastipur, lab tests, physiotherapy, and vaccination care.
             </p>
           </div>
 
@@ -38,6 +38,10 @@ export function Services({ canScanQr = false }) {
             <AppLink to="/physiotherapy" className="btn btn--secondary btn--sm">
               <Activity size={16} aria-hidden="true" />
               <span>Book Physiotherapy</span>
+            </AppLink>
+            <AppLink to="/vaccination" className="btn btn--secondary btn--sm">
+              <Syringe size={16} aria-hidden="true" />
+              <span>Book Vaccination</span>
             </AppLink>
             <AppLink to="/satanpur-delivery" className="btn btn--secondary btn--sm">
               <Truck size={16} aria-hidden="true" />
