@@ -17,6 +17,7 @@ import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -31,8 +32,6 @@ const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
 /**
  * Vaccination Booking Page (`/vaccination`).
- * Lists Admin-added vaccination programs, daily available slots (with single-booking lock),
- * In-Clinic Visit vs Satanpur Home Visit, Razorpay payment + invoice email, and QR Pass.
  */
 export function VaccinationPage({
   currentUser,
@@ -40,6 +39,7 @@ export function VaccinationPage({
   initialSlots = null,
   onVaccinationServicesLoaded = null,
 }) {
+  const { t } = useLanguage();
   const hasInitial = Array.isArray(initialVaccinationServices);
   const [loading, setLoading] = useState(() => !hasInitial);
   const [services, setServices] = useState(() => (hasInitial ? initialVaccinationServices : []));
@@ -97,11 +97,11 @@ export function VaccinationPage({
         );
       }
     } catch (err) {
-      if (!silent) setErrorMsg(err.message || 'Unable to load available vaccination appointments.');
+      if (!silent) setErrorMsg(err.message || t('vax.errGeneric'));
     } finally {
       setLoading(false);
     }
-  }, [onVaccinationServicesLoaded]);
+  }, [onVaccinationServicesLoaded, t]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -164,7 +164,7 @@ export function VaccinationPage({
     setErrorMsg('');
 
     if (!selectedService || !selectedSlotId) {
-      setErrorMsg('Please select a vaccine and an available time slot.');
+      setErrorMsg(t('vax.errSelectSlot'));
       return;
     }
 
@@ -215,7 +215,7 @@ export function VaccinationPage({
       });
 
       if (checkoutResult.status !== 'paid') {
-        setErrorMsg('Payment was cancelled. The selected vaccination slot was not booked.');
+        setErrorMsg(t('vax.errCancelled'));
         return;
       }
 
@@ -237,7 +237,7 @@ export function VaccinationPage({
       });
       await loadData();
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to confirm your vaccination appointment.');
+      setErrorMsg(err.message || t('vax.errGeneric'));
       await loadData();
     } finally {
       setSubmitting(false);
@@ -252,18 +252,18 @@ export function VaccinationPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Vaccination Appointment Booked
+              {t('vax.confirmedBadge')}
             </span>
             <h1 className="page-title">
-              Booking Confirmed, <span className="text-accent">{b.patientName}</span>
+              {t('vax.confirmedTitle')} <span className="text-accent">{b.patientName}</span>
             </h1>
             <p className="section-subtitle">
-              Your appointment for <strong>{b.serviceName}</strong> ({b.bookingNumber}) is scheduled
-              for{' '}
-              <strong>
-                {b.slotDate} &bull; {b.slotTime}
-              </strong>
-              .
+              {t('vax.confirmedDesc', {
+                service: b.serviceName,
+                booking: b.bookingNumber,
+                date: b.slotDate,
+                time: b.slotTime,
+              })}
             </p>
 
             {confirmedResult.emailNotification?.sent && (
@@ -271,9 +271,10 @@ export function VaccinationPage({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                   <Mail size={16} aria-hidden="true" />
                   <span>
-                    Payment invoice PDF emailed from{' '}
-                    <strong>{confirmedResult.emailNotification.fromEmail}</strong> to{' '}
-                    <strong>{b.patientEmail}</strong>.
+                    {t('common.invoiceEmailed', {
+                      fromEmail: confirmedResult.emailNotification.fromEmail,
+                      toEmail: b.patientEmail,
+                    })}
                   </span>
                 </span>
               </div>
@@ -281,23 +282,25 @@ export function VaccinationPage({
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Appointment Mode</span>
+                <span className="benefit-card__desc">{t('vax.modeLabel')}</span>
                 <strong>
                   {b.visitMode === 'home_visit'
-                    ? `Home Vaccination Visit (${b.distanceKm} km)`
-                    : 'In-Clinic Vaccination (Satanpur)'}
+                    ? t('vax.modeHome', { km: b.distanceKm })
+                    : t('vax.modeClinic')}
                 </strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Vaccine Fee</span>
+                <span className="benefit-card__desc">{t('vax.vaccineFee')}</span>
                 <span>₹{Number(b.vaccineFeeInr).toFixed(2)}</span>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Home Visit Fee</span>
-                <span>{Number(b.visitFeeInr) === 0 ? 'FREE' : `₹${Number(b.visitFeeInr).toFixed(2)}`}</span>
+                <span className="benefit-card__desc">{t('physio.homeVisitFee')}</span>
+                <span>
+                  {Number(b.visitFeeInr) === 0 ? t('common.free') : `₹${Number(b.visitFeeInr).toFixed(2)}`}
+                </span>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>Total Paid / Payable</strong>
+                <strong>{t('common.totalPaidPayable')}</strong>
                 <strong>₹{Number(b.totalInr).toFixed(2)}</strong>
               </div>
             </div>
@@ -308,8 +311,8 @@ export function VaccinationPage({
               customerName={b.patientName}
               qrToken={b.qrToken}
               qrVerifyUrl={b.qrVerifyUrl}
-              title="Vaccination QR Pass"
-              subtitle="Present this QR pass at our vaccination desk or home visit so staff can mark your immunization Done."
+              title={t('vax.qrTitle')}
+              subtitle={t('vax.qrSubtitle')}
             />
 
             <div className="hero-cta-group">
@@ -318,11 +321,11 @@ export function VaccinationPage({
                 className="btn btn--primary"
                 onClick={() => setConfirmedResult(null)}
               >
-                Book Another Vaccine
+                {t('vax.bookAnother')}
               </button>
               <AppLink to="/" className="btn btn--secondary">
                 <Home size={16} aria-hidden="true" />
-                <span>Back to Homepage</span>
+                <span>{t('common.backToHomepage')}</span>
               </AppLink>
             </div>
           </div>
@@ -334,38 +337,37 @@ export function VaccinationPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Vaccination' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('nav.vaccination') }]}
+        />
         <div className="section-header">
           <span className="eyebrow-badge">
             <Syringe size={15} aria-hidden="true" />
-            Vaccination &amp; Immunization
+            {t('vax.badge')}
           </span>
           <h1 className="page-title">
-            Book <span className="text-accent">Vaccination Appointments</span>
+            {t('vax.titleLead')} <span className="text-accent">{t('vax.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Schedule cold-chain verified adult, flu, tetanus, hepatitis, and child immunizations at
-            our Satanpur clinic or book a home visit within 15 km. Booked slots lock immediately.
-          </p>
+          <p className="section-subtitle">{t('vax.subtitle')}</p>
         </div>
 
         <AeoKeyFacts
           id="vaccination-facts"
-          eyebrow="Vaccination & Home Immunization Guide"
-          question="How do I book an in-clinic or home vaccination appointment in Satanpur?"
-          directAnswer="Select your vaccine below, choose In-Clinic Vaccination (₹0 extra fee) or Home Vaccination Visit within 15 km of Satanpur (first 5 km FREE, then ₹20/km), lock an open daily time slot, and confirm via Razorpay online or offline payment."
+          eyebrow={t('vax.aeoEyebrow')}
+          question={t('vax.aeoQ')}
+          directAnswer={t('vax.aeoA')}
           facts={[
-            { label: 'Visit Modes', value: 'In-Clinic Vaccination (Free) or Home Visit (Satanpur <= 15 km)' },
-            { label: 'Home Visit Charge', value: 'First 5 km FREE, then ₹20/km up to 15 km' },
-            { label: 'Cold-Chain Handling', value: 'Temperature-safe storage & licensed supervision' },
-            { label: 'Slot Protection', value: 'Single-patient slot lock with verified VAC QR check-in' },
+            { label: t('vax.aeoFact1L'), value: t('vax.aeoFact1V') },
+            { label: t('vax.aeoFact2L'), value: t('vax.aeoFact2V') },
+            { label: t('vax.aeoFact3L'), value: t('vax.aeoFact3V') },
+            { label: t('vax.aeoFact4L'), value: t('vax.aeoFact4V') },
           ]}
-          stepsHeading="How to Book Vaccination"
+          stepsHeading={t('vax.aeoStepsHeading')}
           steps={[
-            { title: 'Select Vaccine & Dose', detail: 'Check recommended age group, dose schedule, and preparation notes.' },
-            { title: 'Choose Clinic or Home Visit', detail: 'Visit our Ward Number 01 vaccination desk (₹0) or book Satanpur home immunization.' },
-            { title: 'Reserve Daily Time Slot', detail: 'Slots lock automatically once confirmed to prevent overcrowding.' },
-            { title: 'Check In with QR Pass', detail: 'Show your VAC booking QR pass and immunization card during the visit.' },
+            { title: t('vax.aeoS1T'), detail: t('vax.aeoS1D') },
+            { title: t('vax.aeoS2T'), detail: t('vax.aeoS2D') },
+            { title: t('vax.aeoS3T'), detail: t('vax.aeoS3D') },
+            { title: t('vax.aeoS4T'), detail: t('vax.aeoS4D') },
           ]}
         />
 
@@ -378,31 +380,28 @@ export function VaccinationPage({
 
         {loading ? (
           <div className="card catalog-empty-card">
-            <h2 className="auth-card__title">Loading Vaccines &amp; Daily Slots...</h2>
+            <h2 className="auth-card__title">{t('vax.loading')}</h2>
           </div>
         ) : services.length === 0 ? (
           <div className="card catalog-empty-card">
             <span className="icon-circle">
               <Syringe size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">Vaccination Schedule Updating</h2>
-            <p className="benefit-card__desc">
-              Vaccination programs and daily immunization slots are currently being updated. Please
-              check back shortly or book a doctor consultation or lab test.
-            </p>
+            <h2 className="auth-card__title">{t('vax.emptyTitle')}</h2>
+            <p className="benefit-card__desc">{t('vax.emptyDesc')}</p>
             <div className="hero-cta-group">
               <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                Book Doctor Consultancy
+                {t('common.bookDoctor')}
               </AppLink>
               <AppLink to="/lab-tests" className="btn btn--secondary btn--sm">
-                Book Lab Tests
+                {t('common.bookLabTests')}
               </AppLink>
             </div>
           </div>
         ) : (
           <div className="checkout-layout">
             <div className="checkout-main-col">
-              <div className="catalog-category-strip" role="group" aria-label="Filter vaccination services">
+              <div className="catalog-category-strip" role="group" aria-label={t('vax.filterAria')}>
                 {categories.map((cat) => (
                   <button
                     key={cat}
@@ -412,7 +411,7 @@ export function VaccinationPage({
                     }`}
                     onClick={() => setSelectedCategory(cat)}
                   >
-                    {cat}
+                    {cat === 'All' ? t('common.all') : cat}
                   </button>
                 ))}
               </div>
@@ -448,14 +447,15 @@ export function VaccinationPage({
                           </div>
                           {item.doctorName && (
                             <div className="benefit-card__desc">
-                              Supervised by {item.doctorName}
+                              {t('common.supervisedBy', { name: item.doctorName })}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="service-select-card__footer">
                         <span className="card-pill-tag">
-                          {openCount} {openCount === 1 ? 'Open Slot' : 'Open Slots'}
+                          {openCount}{' '}
+                          {openCount === 1 ? t('common.openSlotSingular') : t('common.openSlotPlural')}
                         </span>
                         <strong>₹{Number(item.priceInr).toFixed(0)}</strong>
                       </div>
@@ -470,17 +470,17 @@ export function VaccinationPage({
                     <span className="checkout-step-num">1</span>
                     <div>
                       <h2 className="auth-card__title">
-                        Select Date &amp; Time Slot for {selectedService.name}
+                        {t('vax.step1Title', { name: selectedService.name })}
                       </h2>
                       <p className="benefit-card__desc">
-                        Guidance: {selectedService.preparation}
+                        {t('physio.guidanceLabel', { prep: selectedService.preparation })}
                       </p>
                     </div>
                   </div>
 
                   {availableDates.length === 0 ? (
                     <div className="demo-notice">
-                      No upcoming vaccination slots have been added for {selectedService.name} yet.
+                      {t('vax.noSlots', { name: selectedService.name })}
                     </div>
                   ) : (
                     <>
@@ -490,7 +490,7 @@ export function VaccinationPage({
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
                         >
                           <Calendar size={14} aria-hidden="true" />
-                          Available Dates
+                          {t('common.availableDates')}
                         </span>
                         <div className="checkout-distance-pills">
                           {availableDates.map((d) => (
@@ -517,7 +517,7 @@ export function VaccinationPage({
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
                         >
                           <Clock size={14} aria-hidden="true" />
-                          Time Slots ({selectedDate}) &mdash; Booked slots are locked
+                          {t('common.timeSlotsLocked', { date: selectedDate })}
                         </span>
                         <div className="slot-picker-grid">
                           {slotsForDate.map((slot) => {
@@ -538,7 +538,11 @@ export function VaccinationPage({
                               >
                                 <span>{slot.slotTime}</span>
                                 <span className="slot-pill-btn__tag">
-                                  {slot.isBooked ? 'Booked' : active ? 'Selected' : 'Open'}
+                                  {slot.isBooked
+                                    ? t('common.booked')
+                                    : active
+                                      ? t('common.selected')
+                                      : t('common.open')}
                                 </span>
                               </button>
                             );
@@ -550,7 +554,7 @@ export function VaccinationPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">2</span>
-                    <h2 className="auth-card__title">Vaccination Visit Mode</h2>
+                    <h2 className="auth-card__title">{t('vax.step2Title')}</h2>
                   </div>
 
                   <div className="checkout-option-grid">
@@ -565,10 +569,10 @@ export function VaccinationPage({
                         <span className="icon-circle">
                           <Store size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">FREE</span>
+                        <span className="card-pill-tag">{t('common.free')}</span>
                       </div>
-                      <div className="tip-row-card__title">In-Clinic Vaccination</div>
-                      <p className="benefit-card__desc">Satanpur Immunization Desk</p>
+                      <div className="tip-row-card__title">{t('vax.clinicTitle')}</div>
+                      <p className="benefit-card__desc">{t('vax.clinicDesc')}</p>
                     </button>
 
                     <button
@@ -582,14 +586,15 @@ export function VaccinationPage({
                         <span className="icon-circle">
                           <Home size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">
-                          First {DELIVERY_CONFIG.freeDistanceKm} km FREE
-                        </span>
+                        <span className="card-pill-tag">{t('checkout.freeFirst5')}</span>
                       </div>
-                      <div className="tip-row-card__title">Home Vaccination Visit</div>
+                      <div className="tip-row-card__title">{t('vax.homeTitle')}</div>
                       <p className="benefit-card__desc">
-                        {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹
-                        {DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
+                        {t('checkout.deliveryDesc', {
+                          village: DELIVERY_CONFIG.allowedVillage,
+                          maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                          rate: DELIVERY_CONFIG.ratePerKmInr,
+                        })}
                       </p>
                     </button>
                   </div>
@@ -608,14 +613,14 @@ export function VaccinationPage({
                               }`}
                               onClick={() => setDistanceInput(String(km))}
                             >
-                              {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                              {km} km ({fee === 0 ? t('common.free') : `₹${fee}`})
                             </button>
                           );
                         })}
                       </div>
                       <div className="auth-two-col">
                         <label className="field-group">
-                          <span className="field-label">Village (Satanpur Only)</span>
+                          <span className="field-label">{t('common.villageLabel')}</span>
                           <input
                             type="text"
                             className="form-input"
@@ -625,7 +630,7 @@ export function VaccinationPage({
                           />
                         </label>
                         <label className="field-group">
-                          <span className="field-label">Distance (km)</span>
+                          <span className="field-label">{t('common.distanceKmLabel')}</span>
                           <input
                             type="number"
                             step="0.1"
@@ -639,11 +644,11 @@ export function VaccinationPage({
                         </label>
                       </div>
                       <label className="field-group">
-                        <span className="field-label">House / Ward Address in Satanpur</span>
+                        <span className="field-label">{t('common.addressSatanpurLabel')}</span>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="House No., Ward / Tola, Satanpur"
+                          placeholder={t('common.addressShortPlaceholder')}
                           minLength={5}
                           value={addressLine}
                           onChange={(e) => setAddressLine(e.target.value)}
@@ -655,16 +660,16 @@ export function VaccinationPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">3</span>
-                    <h2 className="auth-card__title">Patient Details</h2>
+                    <h2 className="auth-card__title">{t('lab.step3Title')}</h2>
                   </div>
 
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Patient Full Name</span>
+                      <span className="field-label">{t('common.patientFullName')}</span>
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Enter patient name"
+                        placeholder={t('common.patientNamePlaceholder')}
                         minLength={2}
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
@@ -672,7 +677,7 @@ export function VaccinationPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Mobile Number</span>
+                      <span className="field-label">{t('common.mobileNumber')}</span>
                       <input
                         type="tel"
                         className="form-input"
@@ -687,7 +692,7 @@ export function VaccinationPage({
                   <div className="auth-two-col">
                     <label className="field-group">
                       <span className="field-label">
-                        Email (for Invoice from account@medicsyspharmacy.in)
+                        {t('common.emailInvoiceLabel', { email: 'account@medicsyspharmacy.in' })}
                       </span>
                       <input
                         type="email"
@@ -699,13 +704,13 @@ export function VaccinationPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Age (Optional)</span>
+                      <span className="field-label">{t('common.ageOptional')}</span>
                       <input
                         type="number"
                         min={0}
                         max={120}
                         className="form-input"
-                        placeholder="e.g. 28"
+                        placeholder="28"
                         value={patientAge}
                         onChange={(e) => setPatientAge(e.target.value)}
                       />
@@ -713,11 +718,11 @@ export function VaccinationPage({
                   </div>
 
                   <label className="field-group">
-                    <span className="field-label">Allergies / Previous Dose Notes (Optional)</span>
+                    <span className="field-label">{t('vax.notesLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Previous dose date, known allergies, or prescription details"
+                      placeholder={t('vax.notesPlaceholder')}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                     />
@@ -725,7 +730,7 @@ export function VaccinationPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">4</span>
-                    <h2 className="auth-card__title">Payment Method</h2>
+                    <h2 className="auth-card__title">{t('common.paymentMethod')}</h2>
                   </div>
 
                   <div className="checkout-pay-list">
@@ -742,14 +747,14 @@ export function VaccinationPage({
                           <Smartphone size={17} aria-hidden="true" />
                         </span>
                         <div>
-                          <div className="tip-row-card__title">Razorpay Online Payment</div>
-                          <div className="tip-row-card__desc">
-                            Instant slot confirmation + PDF invoice emailed
-                          </div>
+                          <div className="tip-row-card__title">{t('common.razorpayTitle')}</div>
+                          <div className="tip-row-card__desc">{t('common.razorpaySlotDesc')}</div>
                         </div>
                       </div>
                       <span className="card-pill-tag">
-                        {paymentConfig?.razorpayMode === 'test' ? 'Test Mode' : 'UPI / Cards'}
+                        {paymentConfig?.razorpayMode === 'test'
+                          ? t('common.testMode')
+                          : t('common.upiCards')}
                       </span>
                     </button>
 
@@ -767,12 +772,12 @@ export function VaccinationPage({
                         </span>
                         <div>
                           <div className="tip-row-card__title">
-                            {isHomeVisit ? 'Pay on Home Visit' : 'Pay at Clinic Desk'}
+                            {isHomeVisit ? t('physio.payOnHome') : t('physio.payAtDesk')}
                           </div>
-                          <div className="tip-row-card__desc">Cash or UPI</div>
+                          <div className="tip-row-card__desc">{t('common.cashOrUpi')}</div>
                         </div>
                       </div>
-                      <span className="card-pill-tag">Offline</span>
+                      <span className="card-pill-tag">{t('common.offline')}</span>
                     </button>
                   </div>
 
@@ -784,10 +789,10 @@ export function VaccinationPage({
                     <ShieldCheck size={17} aria-hidden="true" />
                     <span>
                       {submitting
-                        ? 'Confirming Appointment...'
+                        ? t('vax.submitting')
                         : paymentMethod === 'razorpay'
-                          ? `Pay ₹${grandTotal.toFixed(2)} & Book Vaccine`
-                          : `Confirm Vaccination (₹${grandTotal.toFixed(2)})`}
+                          ? t('vax.payAndBook', { total: grandTotal.toFixed(2) })
+                          : t('vax.confirmOffline', { total: grandTotal.toFixed(2) })}
                     </span>
                   </button>
                 </form>
@@ -795,7 +800,7 @@ export function VaccinationPage({
             </div>
 
             <aside className="card account-sidebar checkout-summary-sidebar">
-              <h2 className="auth-card__title">Vaccination Summary</h2>
+              <h2 className="auth-card__title">{t('vax.summaryTitle')}</h2>
               {selectedService ? (
                 <div className="tips-list">
                   <div className="cart-item-row">
@@ -811,56 +816,43 @@ export function VaccinationPage({
                   )}
                   <div className="cart-summary-box">
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Vaccine Fee</span>
+                      <span className="benefit-card__desc">{t('vax.vaccineFee')}</span>
                       <span>₹{Number(selectedService.priceInr).toFixed(2)}</span>
                     </div>
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Home Visit Fee</span>
-                      <span>{visitFee === 0 ? 'FREE' : `₹${visitFee.toFixed(2)}`}</span>
+                      <span className="benefit-card__desc">{t('physio.homeVisitFee')}</span>
+                      <span>{visitFee === 0 ? t('common.free') : `₹${visitFee.toFixed(2)}`}</span>
                     </div>
                     <div className="auth-row-between checkout-total-row">
-                      <strong>Total Payable</strong>
+                      <strong>{t('common.totalPayable')}</strong>
                       <strong>₹{grandTotal.toFixed(2)}</strong>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="benefit-card__desc">
-                  Select a vaccine to view pricing, dose details, and slots.
-                </p>
+                <p className="benefit-card__desc">{t('vax.summaryEmpty')}</p>
               )}
             </aside>
           </div>
         )}
 
         <div className="card service-seo-overview">
-          <h2 className="auth-card__title">Vaccination &amp; Immunization Services in Satanpur</h2>
-          <p className="benefit-card__desc">
-            Book seasonal flu, tetanus, hepatitis, typhoid, and adult or pediatric immunization
-            appointments at Medicsys Pharmacy in Satanpur, Samastipur. Choose free in-clinic visits
-            or doorstep home visits within 15 km of Satanpur (first 5 km FREE, then ₹20/km).
-          </p>
+          <h2 className="auth-card__title">{t('vax.seoTitle')}</h2>
+          <p className="benefit-card__desc">{t('vax.seoDesc')}</p>
           <div className="service-seo-overview__grid">
             <div>
-              <h3 className="benefit-card__title">Cold-Chain Safety</h3>
+              <h3 className="benefit-card__title">{t('vax.seoC1T')}</h3>
               <p className="benefit-card__desc">
-                Vaccines are stored and handled carefully at our {companyInfo.streetAddress} counter
-                with single-use sterile supplies.
+                {t('vax.seoC1D', { address: companyInfo.streetAddress })}
               </p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Dedicated Daily Slots</h3>
-              <p className="benefit-card__desc">
-                Each appointment slot locks automatically after booking so patients receive prompt,
-                organized immunization care.
-              </p>
+              <h3 className="benefit-card__title">{t('vax.seoC2T')}</h3>
+              <p className="benefit-card__desc">{t('vax.seoC2D')}</p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Transparent Billing &amp; QR Check-In</h3>
-              <p className="benefit-card__desc">
-                Server-verified vaccine pricing, instant confirmation, digital PDF receipts, and a
-                verifiable QR pass checked by our staff.
-              </p>
+              <h3 className="benefit-card__title">{t('vax.seoC3T')}</h3>
+              <p className="benefit-card__desc">{t('vax.seoC3D')}</p>
             </div>
           </div>
         </div>

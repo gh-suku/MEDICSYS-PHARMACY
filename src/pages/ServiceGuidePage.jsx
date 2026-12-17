@@ -15,15 +15,13 @@ import { ProductCard } from '../components/ProductCard';
 import { IconGlyph } from '../components/IconGlyph';
 import { SERVICE_GUIDES } from '../data/serviceGuidesData';
 import { companyInfo, pharmacyServices } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 /**
  * Dedicated Service & Healthcare Guidelines Page for:
- * - `/otc-health-products`
- * - `/wellness-nutrition`
- * - `/baby-care-products`
- * - `/personal-care`
- * - `/health-devices`
+ * `/otc-health-products`, `/wellness-nutrition`, `/baby-care-products`,
+ * `/personal-care`, `/health-devices`.
  */
 export function ServiceGuidePage({
   routePath,
@@ -32,6 +30,7 @@ export function ServiceGuidePage({
   onAddToCart,
   onUpdateQty,
 }) {
+  const { t } = useLanguage();
   const guide = SERVICE_GUIDES[routePath] || SERVICE_GUIDES['/otc-health-products'];
   const [checkedMap, setCheckedMap] = useState({});
 
@@ -65,33 +64,46 @@ export function ServiceGuidePage({
     return (matched.length > 0 ? matched : products).slice(0, 4);
   }, [products, guide]);
 
+  const prefix = `guide.${guide.id}`;
+  const titleLead = t(`${prefix}.titleLead`);
+  const titleAccent = t(`${prefix}.titleAccent`);
+  const subtitle = t(`${prefix}.subtitle`);
+  const guidelines = guide.guidelines.map((item, idx) => ({
+    title: t(`${prefix}.g${idx}T`),
+    body: t(`${prefix}.g${idx}B`),
+  }));
+  const dosList = guide.dosList.map((_, idx) => t(`${prefix}.do${idx}`));
+  const dontsList = guide.dontsList.map((_, idx) => t(`${prefix}.dont${idx}`));
+  const redFlags = guide.redFlags.map((_, idx) => t(`${prefix}.rf${idx}`));
+  const checklistItems = guide.checklistItems.map((_, idx) => t(`${prefix}.ch${idx}`));
+
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
-            { label: `${guide.titleLead} ${guide.titleAccent}` },
+            { label: t('common.home'), to: '/' },
+            { label: `${titleLead} ${titleAccent}` },
           ]}
         />
         <div className="policy-header">
           <AppLink to="/#services" className="btn btn--secondary btn--sm" style={{ width: 'fit-content' }}>
             <ArrowLeft size={15} aria-hidden="true" />
-            Back to Services
+            {t('common.backToServices')}
           </AppLink>
 
           <span className="eyebrow-badge">
             <IconGlyph name={guide.icon} size={15} />
-            {guide.badge}
+            {t(`${prefix}.badge`)}
           </span>
 
           <h1 className="page-title">
-            {guide.titleLead} <span className="text-accent">{guide.titleAccent}</span>
+            {titleLead} <span className="text-accent">{titleAccent}</span>
           </h1>
 
-          <p className="section-subtitle">{guide.subtitle}</p>
+          <p className="section-subtitle">{subtitle}</p>
 
-          <div className="policy-pills" role="navigation" aria-label="Pharmacy Services Navigation">
+          <div className="policy-pills" role="navigation" aria-label={t('nav.primaryAria')}>
             {pharmacyServices.map((svc) => (
               <AppLink
                 key={svc.id}
@@ -100,7 +112,7 @@ export function ServiceGuidePage({
                   routePath === svc.href ? 'policy-pill-link--active' : ''
                 }`}
               >
-                {svc.title}
+                {t(`service.${svc.id}.title`)}
               </AppLink>
             ))}
           </div>
@@ -110,21 +122,24 @@ export function ServiceGuidePage({
           <div className="checkout-main-col">
             <AeoKeyFacts
               id={`${guide.id}-facts`}
-              eyebrow="Quick Summary & Local Availability"
-              question={`What should patients know about ${guide.titleLead} ${guide.titleAccent}?`}
-              directAnswer={guide.subtitle}
+              eyebrow={t('guidePage.aeoEyebrow')}
+              question={t('guidePage.aeoQ', { title: `${titleLead} ${titleAccent}` })}
+              directAnswer={subtitle}
               facts={[
-                { label: 'Store Counter', value: companyInfo.address },
-                { label: 'Local Delivery', value: 'Free Counter Pickup or Satanpur ≤ 15 km (first 5 km free, then ₹20/km)' },
+                { label: t('guidePage.factStore'), value: companyInfo.address },
+                { label: t('guidePage.factDelivery'), value: t('guidePage.factDeliveryV') },
                 {
-                  label: 'Pharmacist Help',
-                  value: `${companyInfo.regulatory.pharmacistNameAndReg} — Available daily 8:00 AM to 10:00 PM at ${companyInfo.phone}`,
+                  label: t('guidePage.factHelp'),
+                  value: t('guidePage.factHelpV', {
+                    pharmacist: companyInfo.regulatory.pharmacistNameAndReg,
+                    phone: companyInfo.phone,
+                  }),
                 },
               ]}
             />
 
             <div className="policy-sections">
-              {guide.guidelines.map((item) => (
+              {guidelines.map((item) => (
                 <article key={item.title} className="card policy-clause-card">
                   <h2 className="policy-clause-card__title">{item.title}</h2>
                   <p className="policy-clause-card__body">{item.body}</p>
@@ -136,10 +151,10 @@ export function ServiceGuidePage({
               <div className="card guide-compare-card">
                 <span className="eyebrow-badge">
                   <CheckCircle2 size={14} aria-hidden="true" />
-                  Recommended Practices (Do&apos;s)
+                  {t('guidePage.dosTitle')}
                 </span>
                 <ul className="guide-bullet-list">
-                  {guide.dosList.map((line) => (
+                  {dosList.map((line) => (
                     <li key={line}>
                       <CheckCircle2 size={15} className="text-primary-brand" aria-hidden="true" />
                       <span>{line}</span>
@@ -151,10 +166,10 @@ export function ServiceGuidePage({
               <div className="card guide-compare-card">
                 <span className="admin-badge-dummy">
                   <XCircle size={14} aria-hidden="true" />
-                  Avoid These Mistakes (Don&apos;ts)
+                  {t('guidePage.dontsTitle')}
                 </span>
                 <ul className="guide-bullet-list">
-                  {guide.dontsList.map((line) => (
+                  {dontsList.map((line) => (
                     <li key={line}>
                       <XCircle size={15} className="text-accent" aria-hidden="true" />
                       <span>{line}</span>
@@ -167,13 +182,13 @@ export function ServiceGuidePage({
             <div className="card policy-clause-card">
               <span className="admin-badge-dummy" style={{ width: 'fit-content' }}>
                 <AlertTriangle size={14} aria-hidden="true" />
-                Safety Notice
+                {t('guidePage.safetyNotice')}
               </span>
               <h2 className="policy-clause-card__title" style={{ marginTop: 'var(--space-xs)' }}>
-                {guide.redFlagsTitle}
+                {t(`${prefix}.rfTitle`)}
               </h2>
               <ul className="guide-bullet-list">
-                {guide.redFlags.map((flag) => (
+                {redFlags.map((flag) => (
                   <li key={flag}>
                     <AlertTriangle size={15} className="text-accent" aria-hidden="true" />
                     <span>{flag}</span>
@@ -182,11 +197,11 @@ export function ServiceGuidePage({
               </ul>
               <div className="services-cta-group" style={{ marginTop: 'var(--space-sm)' }}>
                 <AppLink to={guide.primaryAction.to} className="btn btn--accent btn--sm">
-                  <span>{guide.primaryAction.label}</span>
+                  <span>{t(`${prefix}.pAction`)}</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </AppLink>
                 <AppLink to={guide.secondaryAction.to} className="btn btn--secondary btn--sm">
-                  <span>{guide.secondaryAction.label}</span>
+                  <span>{t(`${prefix}.sAction`)}</span>
                 </AppLink>
               </div>
             </div>
@@ -196,15 +211,16 @@ export function ServiceGuidePage({
             <div className="card policy-governance-card">
               <span className="eyebrow-badge">
                 <ClipboardList size={14} aria-hidden="true" />
-                Quick Safety Self-Check ({completedCount}/{guide.checklistItems.length})
+                {t('guidePage.checkTitle', {
+                  done: completedCount,
+                  total: guide.checklistItems.length,
+                })}
               </span>
-              <h2 className="auth-card__title">Before Using Any Product</h2>
-              <p className="benefit-card__desc">
-                Tap each checkpoint below before taking or applying a new product at home.
-              </p>
+              <h2 className="auth-card__title">{t('guidePage.beforeUsing')}</h2>
+              <p className="benefit-card__desc">{t('guidePage.tapCheck')}</p>
 
               <div className="tips-list">
-                {guide.checklistItems.map((label, idx) => (
+                {checklistItems.map((label, idx) => (
                   <label key={label} className="cart-item-row" style={{ cursor: 'pointer' }}>
                     <span className="tip-row-card__desc" style={{ flex: 1 }}>
                       {label}
@@ -219,18 +235,14 @@ export function ServiceGuidePage({
                 ))}
               </div>
 
-              <div className="demo-notice">
-                Have a doctor&apos;s prescription instead? Upload it directly to our pharmacy team.
-              </div>
+              <div className="demo-notice">{t('guidePage.haveRx')}</div>
               <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
                 <Pill size={15} aria-hidden="true" />
-                <span>Upload Prescription (Rx)</span>
+                <span>{t('common.uploadRx')}</span>
               </AppLink>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <ShieldCheck size={15} className="text-primary-brand" aria-hidden="true" />
-                <span className="benefit-card__desc">
-                  General wellness guidance — consult a qualified physician for personal medical care.
-                </span>
+                <span className="benefit-card__desc">{t('guidePage.disclaimer')}</span>
               </div>
             </div>
           </aside>
@@ -240,13 +252,14 @@ export function ServiceGuidePage({
           <div style={{ marginTop: 'var(--space-2xl)' }}>
             <div className="products-top-row">
               <div className="section-header" style={{ marginBottom: 0 }}>
-                <span className="eyebrow-badge">Storefront Selection</span>
+                <span className="eyebrow-badge">{t('guidePage.relatedBadge')}</span>
                 <h2 className="section-title">
-                  Related <span className="text-accent">Pharmacy Products</span>
+                  {t('guidePage.relatedLead')}{' '}
+                  <span className="text-accent">{t('guidePage.relatedAccent')}</span>
                 </h2>
               </div>
               <AppLink to="/products" className="btn btn--primary btn--sm">
-                <span>Browse All Products</span>
+                <span>{t('common.browseAllProducts')}</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </AppLink>
             </div>

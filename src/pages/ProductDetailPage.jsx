@@ -15,13 +15,12 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { trackEvent } from '../utils/analytics';
 
 /**
  * 1mg-inspired Product Detail Page (`/product/:slug`).
- * Displays full pricing/discount breakdown, stock status, quantity selector,
- * Add to Cart + Buy Now actions, Satanpur pickup/delivery estimator, and related items.
  */
 export function ProductDetailPage({
   productSlug,
@@ -35,6 +34,7 @@ export function ProductDetailPage({
   onUpdateQty,
   onBuyNow,
 }) {
+  const { t } = useLanguage();
   const [quantity, setQuantity] = useState(1);
   const [estKm, setEstKm] = useState(2);
 
@@ -88,7 +88,15 @@ export function ProductDetailPage({
         },
       ],
     });
-  }, [product?.id, product?.slug, product?.name, product?.price, product?.requiresPrescription, product?.categoryName, category?.name]);
+  }, [
+    product?.id,
+    product?.slug,
+    product?.name,
+    product?.price,
+    product?.requiresPrescription,
+    product?.categoryName,
+    category?.name,
+  ]);
 
   if (catalogLoading && products.length === 0) {
     return (
@@ -100,11 +108,10 @@ export function ProductDetailPage({
               Medicsys Pharmacy
             </span>
             <h1 className="page-title">
-              Loading <span className="text-accent">Product Details...</span>
+              {t('pdp.loadingTitleLead')}{' '}
+              <span className="text-accent">{t('pdp.loadingTitleAccent')}</span>
             </h1>
-            <p className="section-subtitle">
-              Fetching pricing, pack details, and Satanpur delivery availability.
-            </p>
+            <p className="section-subtitle">{t('pdp.loadingDesc')}</p>
           </div>
         </div>
       </section>
@@ -117,33 +124,32 @@ export function ProductDetailPage({
         <div className="container">
           <Breadcrumbs
             items={[
-              { label: 'Home', to: '/' },
-              { label: 'Products', to: '/products' },
-              { label: 'Product Unavailable' },
+              { label: t('common.home'), to: '/' },
+              { label: t('common.products'), to: '/products' },
+              { label: t('pdp.unavailableBadge') },
             ]}
           />
           <div className="card checkout-confirmation-card">
-            <span className="eyebrow-badge">Product Unavailable</span>
+            <span className="eyebrow-badge">{t('pdp.unavailableBadge')}</span>
             <h1 className="page-title">
-              Product <span className="text-accent">Not Found</span>
+              {t('pdp.notFoundLead')}{' '}
+              <span className="text-accent">{t('pdp.notFoundAccent')}</span>
             </h1>
             <p className="section-subtitle">
-              {catalogError
-                ? 'We could not load the pharmacy catalog right now. Please try again or browse available categories.'
-                : 'We could not locate that medicine or healthcare item. Browse our categories to view available products.'}
+              {catalogError ? t('pdp.notFoundErrDesc') : t('pdp.notFoundDesc')}
             </p>
             <div className="hero-cta-group">
               {catalogError && onRetryCatalog && (
                 <button type="button" className="btn btn--secondary" onClick={onRetryCatalog}>
                   <RefreshCw size={16} aria-hidden="true" />
-                  <span>Retry</span>
+                  <span>{t('common.retry')}</span>
                 </button>
               )}
               <AppLink to="/products" className="btn btn--primary">
-                Browse All Products
+                {t('common.browseAllProducts')}
               </AppLink>
               <AppLink to="/" className="btn btn--secondary">
-                Back to Homepage
+                {t('common.backToHomepage')}
               </AppLink>
             </div>
           </div>
@@ -164,7 +170,7 @@ export function ProductDetailPage({
   const cartPayload = {
     id: product.id,
     name: product.name,
-    category: product.categoryName || category?.name || 'Pharmacy',
+    category: product.categoryName || category?.name || t('common.pharmacy'),
     price,
     mrp,
     imageUrl: imageSrc,
@@ -175,15 +181,15 @@ export function ProductDetailPage({
       <div className="container">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
+            { label: t('common.home'), to: '/' },
             ...(product.categorySlug
               ? [
                   {
-                    label: product.categoryName || category?.name || 'Products',
+                    label: product.categoryName || category?.name || t('common.products'),
                     to: `/category/${encodeURIComponent(product.categorySlug)}`,
                   },
                 ]
-              : [{ label: 'Products', to: '/products' }]),
+              : [{ label: t('common.products'), to: '/products' }]),
             { label: product.name },
           ]}
         />
@@ -192,7 +198,7 @@ export function ProductDetailPage({
           <div className="product-detail-media">
             {!product.requiresPrescription && discountPct > 0 && (
               <span className="sku-card__discount product-detail-badge">
-                {discountPct}% OFF
+                {t('card.off', { pct: discountPct })}
               </span>
             )}
             <img
@@ -207,20 +213,20 @@ export function ProductDetailPage({
           <div className="product-detail-info">
             <div className="product-detail-tags">
               <span className="eyebrow-badge">
-                {product.categoryName || category?.name || 'Pharmacy'}
+                {product.categoryName || category?.name || t('common.pharmacy')}
               </span>
               <span className={product.requiresPrescription ? 'admin-badge-dummy' : 'card-pill-tag'}>
-                {product.requiresPrescription ? 'Prescription Required (Rx)' : 'OTC Available'}
+                {product.requiresPrescription ? t('pdp.rxRequired') : t('pdp.otcAvailable')}
               </span>
               <span className="card-pill-tag">
-                {inStock ? `In Stock (${product.stockCount})` : 'Out of Stock'}
+                {inStock ? t('pdp.inStock', { count: product.stockCount }) : t('pdp.outOfStock')}
               </span>
             </div>
 
             <h1 className="product-detail-title">{product.name}</h1>
 
             <p className="benefit-card__desc">
-              {product.brand ? `Manufactured / Marketed by ${product.brand}` : 'Medicsys Care'}
+              {product.brand ? t('pdp.manufacturedBy', { brand: product.brand }) : t('pdp.medicsysCare')}
               {product.packSize ? ` • ${product.packSize}` : ''}
               {product.dosageForm ? ` • ${product.dosageForm}` : ''}
               {product.sku ? ` • SKU: ${product.sku}` : ''}
@@ -231,28 +237,26 @@ export function ProductDetailPage({
                 <strong className="product-detail-price">₹{price.toFixed(2)}</strong>
                 {hasDiscount && (
                   <>
-                    <span className="product-detail-mrp">MRP ₹{mrp.toFixed(2)}</span>
+                    <span className="product-detail-mrp">{t('pdp.mrp', { mrp: mrp.toFixed(2) })}</span>
                     {!product.requiresPrescription && (
                       <span className="card-pill-tag">
-                        Save ₹{savings.toFixed(0)} ({discountPct}% OFF)
+                        {t('pdp.saveBadge', { savings: savings.toFixed(0), pct: discountPct })}
                       </span>
                     )}
                   </>
                 )}
               </div>
               <span className="benefit-card__desc">
-                {product.requiresPrescription
-                  ? 'Inclusive of all taxes • Dispensed only against a valid doctor prescription reviewed by our pharmacist.'
-                  : 'Inclusive of all taxes'}
+                {product.requiresPrescription ? t('pdp.taxNoteRx') : t('pdp.taxNote')}
               </span>
             </div>
 
             <div className="product-detail-actions">
-              <div className="sku-card__stepper product-detail-qty" aria-label="Select quantity">
+              <div className="sku-card__stepper product-detail-qty" aria-label={t('pdp.selectQtyAria')}>
                 <button
                   type="button"
                   className="sku-card__step-btn"
-                  aria-label="Decrease quantity"
+                  aria-label={t('pdp.decQty')}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 >
                   <Minus size={15} aria-hidden="true" />
@@ -261,7 +265,7 @@ export function ProductDetailPage({
                 <button
                   type="button"
                   className="sku-card__step-btn"
-                  aria-label="Increase quantity"
+                  aria-label={t('pdp.incQty')}
                   onClick={() => setQuantity((q) => Math.min(20, q + 1))}
                 >
                   <Plus size={15} aria-hidden="true" />
@@ -275,7 +279,7 @@ export function ProductDetailPage({
                 onClick={() => onAddToCart?.(cartPayload, quantity)}
               >
                 <ShoppingCart size={17} aria-hidden="true" />
-                <span>Add to Cart</span>
+                <span>{t('pdp.addToCart')}</span>
               </button>
 
               <button
@@ -284,7 +288,7 @@ export function ProductDetailPage({
                 disabled={!inStock}
                 onClick={() => onBuyNow?.(cartPayload, quantity)}
               >
-                <span>Buy Now</span>
+                <span>{t('pdp.buyNow')}</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </button>
             </div>
@@ -292,27 +296,31 @@ export function ProductDetailPage({
             <div className="product-detail-fulfillment">
               <div className="tip-row-card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Truck size={17} className="text-primary-brand" aria-hidden="true" />
-                <span>Fulfillment in {DELIVERY_CONFIG.allowedVillage}</span>
+                <span>{t('pdp.fulfillmentTitle', { village: DELIVERY_CONFIG.allowedVillage })}</span>
               </div>
 
               <div className="product-detail-fulfillment__rows">
                 <div className="product-detail-fulfillment__row">
                   <Store size={15} className="text-primary-brand" aria-hidden="true" />
                   <span>
-                    <strong>Store Pickup:</strong> FREE at {DELIVERY_CONFIG.storeAddress}
+                    <strong>{t('common.storePickup')}:</strong>{' '}
+                    {t('pdp.pickupDetail', { address: DELIVERY_CONFIG.storeAddress })}
                   </span>
                 </div>
                 <div className="product-detail-fulfillment__row">
                   <Home size={15} className="text-primary-brand" aria-hidden="true" />
                   <span>
-                    <strong>Home Delivery ({DELIVERY_CONFIG.allowedVillage} Only):</strong> First{' '}
-                    {DELIVERY_CONFIG.freeDistanceKm} km FREE, then ₹{DELIVERY_CONFIG.ratePerKmInr}/km
-                    up to {DELIVERY_CONFIG.maxDistanceKm} km
+                    <strong>{t('pdp.homeDeliveryVillage', { village: DELIVERY_CONFIG.allowedVillage })}</strong>{' '}
+                    {t('pdp.deliveryDetail', {
+                      freeKm: DELIVERY_CONFIG.freeDistanceKm,
+                      rate: DELIVERY_CONFIG.ratePerKmInr,
+                      maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                    })}
                   </span>
                 </div>
               </div>
 
-              <div className="checkout-distance-pills" role="group" aria-label="Estimate Satanpur delivery fee">
+              <div className="checkout-distance-pills" role="group" aria-label={t('pdp.estimateAria')}>
                 {[2, 5, 8, 10, 12, 15].map((km) => {
                   const fee = calculateDeliveryFeeInr(km);
                   return (
@@ -322,7 +330,7 @@ export function ProductDetailPage({
                       className={`policy-pill-link ${estKm === km ? 'policy-pill-link--active' : ''}`}
                       onClick={() => setEstKm(km)}
                     >
-                      {km} km = {fee === 0 ? 'FREE' : `₹${fee}`}
+                      {km} km = {fee === 0 ? t('common.free') : `₹${fee}`}
                     </button>
                   );
                 })}
@@ -330,19 +338,18 @@ export function ProductDetailPage({
             </div>
 
             <div className="product-detail-highlights">
-              <h2 className="tip-row-card__title">Product Overview &amp; Quality</h2>
+              <h2 className="tip-row-card__title">{t('pdp.overviewTitle')}</h2>
               <p className="benefit-card__desc">
-                {product.description ||
-                  'Authentic healthcare formulation stored and dispensed under Medicsys Pharmacy quality standards.'}
+                {product.description || t('pdp.overviewFallback')}
               </p>
               <div className="product-detail-assurances">
                 <span>
-                  <CheckCircle2 size={14} className="text-primary-brand" aria-hidden="true" /> 100%
-                  Genuine Batch
+                  <CheckCircle2 size={14} className="text-primary-brand" aria-hidden="true" />{' '}
+                  {t('pdp.genuineBatch')}
                 </span>
                 <span>
                   <ShieldCheck size={14} className="text-primary-brand" aria-hidden="true" />{' '}
-                  Pharmacist Checked
+                  {t('pdp.pharmacistChecked')}
                 </span>
               </div>
             </div>
@@ -354,7 +361,8 @@ export function ProductDetailPage({
             <div className="products-top-row">
               <div className="section-header" style={{ marginBottom: 0 }}>
                 <h2 className="section-title">
-                  Related in <span className="text-accent">{product.categoryName || 'Category'}</span>
+                  {t('pdp.relatedLead')}{' '}
+                  <span className="text-accent">{product.categoryName || t('common.categorySingular')}</span>
                 </h2>
               </div>
               {category && (
@@ -362,7 +370,7 @@ export function ProductDetailPage({
                   to={`/category/${encodeURIComponent(category.slug)}`}
                   className="btn btn--secondary btn--sm"
                 >
-                  View Category
+                  {t('pdp.viewCategory')}
                 </AppLink>
               )}
             </div>

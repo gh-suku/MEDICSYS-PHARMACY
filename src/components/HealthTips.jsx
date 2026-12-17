@@ -2,15 +2,15 @@ import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, Sparkles } from 'lucide-react';
 import { assets } from '../assets/images';
 import { healthTipsList } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 5 — Health Tips / Wellness
- * Clean split header aligned on desktop & mobile, compact cards with a "See more"
- * caption toggle and a crisp "Read More" link to indexable `/health-tips/:slug` guides.
  */
 export function HealthTips() {
+  const { t } = useLanguage();
   const [expandedTips, setExpandedTips] = useState({});
 
   const toggleNote = (id) => {
@@ -22,17 +22,15 @@ export function HealthTips() {
       <div className="container">
         <div className="products-top-row">
           <div className="section-header">
-            <span className="eyebrow-badge">Health Tips</span>
+            <span className="eyebrow-badge">{t('tips.badge')}</span>
             <h2 className="section-title">
-              Live Healthy, <span className="text-accent">Live Better</span>
+              {t('tips.titleLead')} <span className="text-accent">{t('tips.titleAccent')}</span>
             </h2>
-            <p className="section-subtitle">
-              Practical wellness habits and pharmacist-curated health guides.
-            </p>
+            <p className="section-subtitle">{t('tips.subtitle')}</p>
           </div>
 
           <AppLink to="/health-tips" className="btn btn--secondary btn--sm">
-            <span>View All Guides</span>
+            <span>{t('tips.viewAll')}</span>
             <ArrowRight size={15} aria-hidden="true" />
           </AppLink>
         </div>
@@ -49,12 +47,12 @@ export function HealthTips() {
                     </span>
                     <div className="tip-row-card__body">
                       <div className="tip-row-card__meta">
-                        <span className="card-pill-tag">{tip.tag}</span>
+                        <span className="card-pill-tag">{t(`tip.${tip.id}.tag`)}</span>
                       </div>
-                      <h3 className="tip-row-card__title">{tip.title}</h3>
-                      <p className="tip-row-card__desc">{tip.description}</p>
+                      <h3 className="tip-row-card__title">{t(`tip.${tip.id}.title`)}</h3>
+                      <p className="tip-row-card__desc">{t(`tip.${tip.id}.desc`)}</p>
                       <p className="tip-row-card__note" hidden={!isExpanded}>
-                        {tip.fullNote}
+                        {t(`tip.${tip.id}.note`)}
                       </p>
                     </div>
                   </div>
@@ -66,7 +64,7 @@ export function HealthTips() {
                       aria-expanded={isExpanded}
                       onClick={() => toggleNote(tip.id)}
                     >
-                      <span>{isExpanded ? 'See less' : 'See more'}</span>
+                      <span>{isExpanded ? t('common.seeLess') : t('common.seeMore')}</span>
                       <ChevronDown
                         size={13}
                         aria-hidden="true"
@@ -75,7 +73,7 @@ export function HealthTips() {
                     </button>
 
                     <AppLink to={tip.href} className="tip-row-card__action">
-                      <span>Read More</span>
+                      <span>{t('common.readMore')}</span>
                       <ArrowRight size={14} aria-hidden="true" />
                     </AppLink>
                   </div>
@@ -90,14 +88,14 @@ export function HealthTips() {
                 src={assets.healthTips.wellnessBanner}
                 width={360}
                 height={320}
-                alt="Heart health pulse, stethoscope, and fresh wellness leaf artwork"
+                alt={t('tips.imgAlt')}
                 className="tips-visual-card__img"
                 loading="lazy"
                 decoding="async"
               />
               <div className="tips-visual-card__caption">
                 <Sparkles size={15} className="text-primary-brand" aria-hidden="true" />
-                <span>Everyday Wellness Habits</span>
+                <span>{t('tips.caption')}</span>
               </div>
             </div>
           </div>

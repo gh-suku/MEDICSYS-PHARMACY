@@ -1,14 +1,15 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { trustPillars } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { IconGlyph } from './IconGlyph';
 
 /**
  * Section 6 — Trust and Brand Benefits
- * Wide rounded trust card with 5 horizontal pharmacy commitments and
- * theme-reactive heart pulse & leaf accent.
  */
 export function TrustSection() {
+  const { t } = useLanguage();
+
   return (
     <section id="trust" className="section trust-section">
       <div className="container">
@@ -23,13 +24,12 @@ export function TrustSection() {
           </div>
           <div className="trust-card__top">
             <div className="section-header">
-              <span className="eyebrow-badge">Why Choose Medicsys Pharmacy?</span>
+              <span className="eyebrow-badge">{t('trust.badge')}</span>
               <h2 className="section-title">
-                Your Trusted Partner in <span className="text-accent">Better Health</span>
+                {t('trust.titleLead')}{' '}
+                <span className="text-accent">{t('trust.titleAccent')}</span>
               </h2>
-              <p className="section-subtitle">
-                Because you deserve the best care, always.
-              </p>
+              <p className="section-subtitle">{t('trust.subtitle')}</p>
             </div>
 
             <div className="trust-card__cta-wrap">
@@ -60,32 +60,36 @@ export function TrustSection() {
               </svg>
 
               <a href="#products" className="btn btn--primary">
-                Shop with Confidence
+                {t('trust.cta')}
                 <ArrowRight size={17} aria-hidden="true" />
               </a>
             </div>
           </div>
 
-          <div className="trust-strip" role="list" aria-label="Medicsys trust benefits">
-            {trustPillars.map((pillar) => (
-              <div
-                key={pillar.id}
-                className="trust-strip__item"
-                role="listitem"
-                aria-label={pillar.label}
-                title={pillar.label}
-              >
-                <span className="icon-circle">
-                  <IconGlyph name={pillar.icon} size={22} />
-                </span>
-                <span className="trust-strip__label trust-strip__label--full">
-                  {pillar.label}
-                </span>
-                <span className="trust-strip__label trust-strip__label--compact" aria-hidden="true">
-                  {pillar.shortLabel}
-                </span>
-              </div>
-            ))}
+          <div className="trust-strip" role="list" aria-label={t('trust.listAria')}>
+            {trustPillars.map((pillar) => {
+              const fullLabel = t(`trust.${pillar.id}.label`);
+              const shortLabel = t(`trust.${pillar.id}.short`);
+              return (
+                <div
+                  key={pillar.id}
+                  className="trust-strip__item"
+                  role="listitem"
+                  aria-label={fullLabel}
+                  title={fullLabel}
+                >
+                  <span className="icon-circle">
+                    <IconGlyph name={pillar.icon} size={22} />
+                  </span>
+                  <span className="trust-strip__label trust-strip__label--full">
+                    {fullLabel}
+                  </span>
+                  <span className="trust-strip__label trust-strip__label--compact" aria-hidden="true">
+                    {shortLabel}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

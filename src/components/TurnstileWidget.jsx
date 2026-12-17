@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { fetchAuthConfig } from '../services/authApi';
 
 const TURNSTILE_SCRIPT_SRC =
@@ -64,6 +65,7 @@ export function TurnstileWidget({
   onExpire,
   onError,
 }) {
+  const { t } = useLanguage();
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const callbacksRef = useRef({ onVerify, onExpire, onError });
@@ -127,7 +129,7 @@ export function TurnstileWidget({
             callbacksRef.current.onExpire?.();
           },
           'error-callback': () => {
-            callbacksRef.current.onError?.('Security check encountered an error. Please retry.');
+            callbacksRef.current.onError?.(t('common.securityCheckError'));
           },
         });
       })
@@ -164,7 +166,7 @@ export function TurnstileWidget({
     return (
       <div className="turnstile-box turnstile-box--muted">
         <ShieldCheck size={16} aria-hidden="true" />
-        <span>Loading security check...</span>
+        <span>{t('common.securityCheckLoading')}</span>
       </div>
     );
   }
@@ -173,9 +175,7 @@ export function TurnstileWidget({
     return (
       <div className="auth-error-box" role="alert">
         <ShieldAlert size={17} aria-hidden="true" style={{ flexShrink: 0 }} />
-        <span>
-          Security verification is temporarily unavailable. Please try again later.
-        </span>
+        <span>{t('common.securityCheckUnavailable')}</span>
       </div>
     );
   }

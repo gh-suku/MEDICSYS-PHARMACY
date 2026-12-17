@@ -16,6 +16,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -28,8 +29,6 @@ import { trackEvent } from '../utils/analytics';
 
 /**
  * Doctor Consultancy Booking Page (`/doctor-consultancy`).
- * Shows Admin-added Doctors, daily available time slots (blocking already-booked slots),
- * patient details, Razorpay online payment / Clinic pay, PDF invoice notification, and QR pass.
  */
 export function DoctorConsultancyPage({
   currentUser,
@@ -37,6 +36,7 @@ export function DoctorConsultancyPage({
   initialSlots = null,
   onDoctorsLoaded = null,
 }) {
+  const { t } = useLanguage();
   const hasInitial = Array.isArray(initialDoctors);
   const [loading, setLoading] = useState(() => !hasInitial);
   const [doctors, setDoctors] = useState(() => (hasInitial ? initialDoctors : []));
@@ -89,11 +89,11 @@ export function DoctorConsultancyPage({
         );
       }
     } catch (err) {
-      if (!silent) setErrorMsg(err.message || 'Unable to load available doctors.');
+      if (!silent) setErrorMsg(err.message || t('doc.errGeneric'));
     } finally {
       setLoading(false);
     }
-  }, [onDoctorsLoaded]);
+  }, [onDoctorsLoaded, t]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -149,7 +149,7 @@ export function DoctorConsultancyPage({
     setErrorMsg('');
 
     if (!selectedDoctor || !selectedSlotId) {
-      setErrorMsg('Please select a doctor and an available time slot.');
+      setErrorMsg(t('doc.errSelectSlot'));
       return;
     }
 
@@ -197,7 +197,7 @@ export function DoctorConsultancyPage({
       });
 
       if (checkoutResult.status !== 'paid') {
-        setErrorMsg('Payment was cancelled. The selected time slot was not booked.');
+        setErrorMsg(t('doc.errCancelled'));
         return;
       }
 
@@ -219,7 +219,7 @@ export function DoctorConsultancyPage({
       });
       await loadData();
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to confirm your doctor booking.');
+      setErrorMsg(err.message || t('doc.errGeneric'));
       await loadData();
     } finally {
       setSubmitting(false);
@@ -234,18 +234,19 @@ export function DoctorConsultancyPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Appointment Confirmed
+              {t('doc.confirmedBadge')}
             </span>
             <h1 className="page-title">
-              Consultation Booked, <span className="text-accent">{b.patientName}</span>
+              {t('doc.confirmedTitle')} <span className="text-accent">{b.patientName}</span>
             </h1>
             <p className="section-subtitle">
-              Your appointment <strong>{b.bookingNumber}</strong> with{' '}
-              <strong>{b.doctorName}</strong> ({b.doctorSpecialty}) is confirmed for{' '}
-              <strong>
-                {b.slotDate} &bull; {b.slotTime}
-              </strong>
-              . This time slot is now exclusively reserved for you.
+              {t('doc.confirmedDesc', {
+                booking: b.bookingNumber,
+                doctor: b.doctorName,
+                specialty: b.doctorSpecialty,
+                date: b.slotDate,
+                time: b.slotTime,
+              })}
             </p>
 
             {confirmedResult.emailNotification?.sent && (
@@ -253,9 +254,10 @@ export function DoctorConsultancyPage({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                   <Mail size={16} aria-hidden="true" />
                   <span>
-                    Payment invoice PDF emailed from{' '}
-                    <strong>{confirmedResult.emailNotification.fromEmail}</strong> to{' '}
-                    <strong>{b.patientEmail}</strong>.
+                    {t('common.invoiceEmailed', {
+                      fromEmail: confirmedResult.emailNotification.fromEmail,
+                      toEmail: b.patientEmail,
+                    })}
                   </span>
                 </span>
               </div>
@@ -263,18 +265,18 @@ export function DoctorConsultancyPage({
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Consultation Mode</span>
-                <strong>{b.consultationMode === 'online' ? 'Phone / Video Call' : 'In-Clinic (Satanpur)'}</strong>
+                <span className="benefit-card__desc">{t('doc.modeLabel')}</span>
+                <strong>{b.consultationMode === 'online' ? t('doc.modeOnline') : t('doc.modeClinic')}</strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Payment Status</span>
+                <span className="benefit-card__desc">{t('doc.paymentStatus')}</span>
                 <strong>
-                  {b.paymentMethod === 'razorpay' ? `Razorpay (${b.paymentReference})` : 'Pay at Clinic'} &bull;{' '}
-                  {b.paymentStatus.toUpperCase()}
+                  {b.paymentMethod === 'razorpay' ? `Razorpay (${b.paymentReference})` : t('doc.payAtClinic')}{' '}
+                  &bull; {b.paymentStatus.toUpperCase()}
                 </strong>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>Consultation Fee</strong>
+                <strong>{t('doc.consultationFee')}</strong>
                 <strong>₹{Number(b.feeInr).toFixed(2)}</strong>
               </div>
             </div>
@@ -285,8 +287,8 @@ export function DoctorConsultancyPage({
               customerName={b.patientName}
               qrToken={b.qrToken}
               qrVerifyUrl={b.qrVerifyUrl}
-              title="Consultation QR Pass"
-              subtitle="Present this QR pass at your consultation so staff can scan & mark it Done."
+              title={t('doc.qrTitle')}
+              subtitle={t('doc.qrSubtitle')}
             />
 
             <div className="hero-cta-group">
@@ -295,11 +297,11 @@ export function DoctorConsultancyPage({
                 className="btn btn--primary"
                 onClick={() => setConfirmedResult(null)}
               >
-                Book Another Appointment
+                {t('doc.bookAnother')}
               </button>
               <AppLink to="/" className="btn btn--secondary">
                 <Home size={16} aria-hidden="true" />
-                <span>Back to Homepage</span>
+                <span>{t('common.backToHomepage')}</span>
               </AppLink>
             </div>
           </div>
@@ -311,38 +313,40 @@ export function DoctorConsultancyPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Doctor Consultancy' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('doc.badge') }]}
+        />
         <div className="section-header">
           <span className="eyebrow-badge">
             <Stethoscope size={15} aria-hidden="true" />
-            Doctor Consultancy
+            {t('doc.badge')}
           </span>
           <h1 className="page-title">
-            Book a <span className="text-accent">Doctor Consultation</span>
+            {t('doc.titleLead')} <span className="text-accent">{t('doc.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Choose a verified specialist, pick an open daily time slot, and pay securely online.
-            Once a slot is booked by a patient, it is automatically locked.
-          </p>
+          <p className="section-subtitle">{t('doc.subtitle')}</p>
         </div>
 
         <AeoKeyFacts
           id="consult-booking-facts"
-          eyebrow="Clinic & Online Appointments"
-          question="How do I book a doctor consultation in Satanpur or online?"
-          directAnswer={`Choose an active doctor on this page, pick Clinic Visit (${companyInfo.streetAddress}) or Online Phone/Video consultation, reserve an open time slot (single-patient slot lock prevents double booking), and confirm using Razorpay UPI/card or Offline payment at the pharmacy clinic counter.`}
+          eyebrow={t('doc.aeoEyebrow')}
+          question={t('doc.aeoQ')}
+          directAnswer={t('doc.aeoA', { address: companyInfo.streetAddress })}
           facts={[
-            { label: 'Consultation Modes', value: 'In-Clinic Visit (Satanpur) or Online Phone/Video' },
-            { label: 'Slot Reservation', value: 'Atomic single-patient slot lock per date and time' },
-            { label: 'Payment Options', value: 'Razorpay Online or Offline Cash/UPI at Clinic' },
-            { label: 'Clinic Hours', value: `${companyInfo.streetAddress} (8 AM – 10 PM daily)` },
+            { label: t('doc.aeoFact1L'), value: t('doc.aeoFact1V') },
+            { label: t('doc.aeoFact2L'), value: t('doc.aeoFact2V') },
+            { label: t('doc.aeoFact3L'), value: t('doc.aeoFact3V') },
+            {
+              label: t('doc.aeoFact4L'),
+              value: t('doc.aeoFact4V', { address: companyInfo.streetAddress }),
+            },
           ]}
-          stepsHeading="How to Reserve Your Consultation Slot"
+          stepsHeading={t('doc.aeoStepsHeading')}
           steps={[
-            { title: 'Select Your Specialist', detail: 'Filter by specialty and check listed fee and consultation modes.' },
-            { title: 'Pick Date & Open Slot', detail: 'Available slots lock immediately upon confirmation to avoid queues.' },
-            { title: 'Choose Visit Mode', detail: 'Book in-clinic visit at Satanpur or remote video/phone checkup.' },
-            { title: 'Complete Booking & Save QR', detail: 'Show your confirmation reference or QR code at check-in.' },
+            { title: t('doc.aeoS1T'), detail: t('doc.aeoS1D') },
+            { title: t('doc.aeoS2T'), detail: t('doc.aeoS2D') },
+            { title: t('doc.aeoS3T'), detail: t('doc.aeoS3D') },
+            { title: t('doc.aeoS4T'), detail: t('doc.aeoS4D') },
           ]}
         />
 
@@ -355,31 +359,28 @@ export function DoctorConsultancyPage({
 
         {loading ? (
           <div className="card catalog-empty-card">
-            <h2 className="auth-card__title">Loading Specialists &amp; Daily Schedules...</h2>
+            <h2 className="auth-card__title">{t('doc.loading')}</h2>
           </div>
         ) : doctors.length === 0 ? (
           <div className="card catalog-empty-card">
             <span className="icon-circle">
               <Stethoscope size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">Doctor Schedules Updating</h2>
-            <p className="benefit-card__desc">
-              Consultation schedules are currently being updated. Please check back shortly or
-              upload an existing doctor prescription for pharmacy fulfillment.
-            </p>
+            <h2 className="auth-card__title">{t('doc.emptyTitle')}</h2>
+            <p className="benefit-card__desc">{t('doc.emptyDesc')}</p>
             <div className="hero-cta-group">
               <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
-                Upload Prescription (Rx)
+                {t('common.uploadRx')}
               </AppLink>
               <AppLink to="/" className="btn btn--secondary btn--sm">
-                Back to Homepage
+                {t('common.backToHomepage')}
               </AppLink>
             </div>
           </div>
         ) : (
           <div className="checkout-layout">
             <div className="checkout-main-col">
-              <div className="catalog-category-strip" role="group" aria-label="Filter doctors by specialty">
+              <div className="catalog-category-strip" role="group" aria-label={t('doc.filterAria')}>
                 {specialties.map((spec) => (
                   <button
                     key={spec}
@@ -389,7 +390,7 @@ export function DoctorConsultancyPage({
                     }`}
                     onClick={() => setSelectedSpecialty(spec)}
                   >
-                    {spec}
+                    {spec === 'All' ? t('common.all') : spec}
                   </button>
                 ))}
               </div>
@@ -425,14 +426,15 @@ export function DoctorConsultancyPage({
                           </div>
                           {doc.experienceYears > 0 && (
                             <div className="benefit-card__desc">
-                              {doc.experienceYears}+ yrs experience
+                              {t('common.yearsExp', { years: doc.experienceYears })}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="service-select-card__footer">
                         <span className="card-pill-tag">
-                          {openCount} {openCount === 1 ? 'Open Slot' : 'Open Slots'}
+                          {openCount}{' '}
+                          {openCount === 1 ? t('common.openSlotSingular') : t('common.openSlotPlural')}
                         </span>
                         <strong>₹{Number(doc.consultationFeeInr).toFixed(0)}</strong>
                       </div>
@@ -447,7 +449,7 @@ export function DoctorConsultancyPage({
                     <span className="checkout-step-num">1</span>
                     <div>
                       <h2 className="auth-card__title">
-                        Select Date &amp; Time Slot for {selectedDoctor.fullName}
+                        {t('doc.step1Title', { name: selectedDoctor.fullName })}
                       </h2>
                       {selectedDoctor.bio && (
                         <p className="benefit-card__desc">{selectedDoctor.bio}</p>
@@ -457,15 +459,17 @@ export function DoctorConsultancyPage({
 
                   {availableDates.length === 0 ? (
                     <div className="demo-notice">
-                      No upcoming consultation slots have been published for {selectedDoctor.fullName}{' '}
-                      yet. Please check back later or pick another doctor.
+                      {t('doc.noSlots', { name: selectedDoctor.fullName })}
                     </div>
                   ) : (
                     <>
                       <div>
-                        <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                        <span
+                          className="field-label"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
+                        >
                           <Calendar size={14} aria-hidden="true" />
-                          Available Dates
+                          {t('common.availableDates')}
                         </span>
                         <div className="checkout-distance-pills">
                           {availableDates.map((d) => (
@@ -487,9 +491,12 @@ export function DoctorConsultancyPage({
                       </div>
 
                       <div>
-                        <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                        <span
+                          className="field-label"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
+                        >
                           <Clock size={14} aria-hidden="true" />
-                          Time Slots ({selectedDate}) — Booked slots are locked
+                          {t('common.timeSlotsLocked', { date: selectedDate })}
                         </span>
                         <div className="slot-picker-grid">
                           {slotsForDate.map((slot) => {
@@ -510,7 +517,11 @@ export function DoctorConsultancyPage({
                               >
                                 <span>{slot.slotTime}</span>
                                 <span className="slot-pill-btn__tag">
-                                  {slot.isBooked ? 'Booked' : active ? 'Selected' : 'Open'}
+                                  {slot.isBooked
+                                    ? t('common.booked')
+                                    : active
+                                      ? t('common.selected')
+                                      : t('common.open')}
                                 </span>
                               </button>
                             );
@@ -522,7 +533,7 @@ export function DoctorConsultancyPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">2</span>
-                    <h2 className="auth-card__title">Patient Details &amp; Mode</h2>
+                    <h2 className="auth-card__title">{t('doc.step2Title')}</h2>
                   </div>
 
                   <div className="checkout-option-grid">
@@ -533,8 +544,8 @@ export function DoctorConsultancyPage({
                       }`}
                       onClick={() => setConsultationMode('clinic')}
                     >
-                      <div className="tip-row-card__title">In-Clinic Consultation</div>
-                      <p className="benefit-card__desc">Medicsys Pharmacy Clinic, Satanpur</p>
+                      <div className="tip-row-card__title">{t('doc.clinicMode')}</div>
+                      <p className="benefit-card__desc">{t('doc.clinicModeDesc')}</p>
                     </button>
                     <button
                       type="button"
@@ -543,18 +554,18 @@ export function DoctorConsultancyPage({
                       }`}
                       onClick={() => setConsultationMode('online')}
                     >
-                      <div className="tip-row-card__title">Phone / Video Consultation</div>
-                      <p className="benefit-card__desc">Doctor calls at your booked slot time</p>
+                      <div className="tip-row-card__title">{t('doc.onlineMode')}</div>
+                      <p className="benefit-card__desc">{t('doc.onlineModeDesc')}</p>
                     </button>
                   </div>
 
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Patient Full Name</span>
+                      <span className="field-label">{t('common.patientFullName')}</span>
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Enter patient name"
+                        placeholder={t('common.patientNamePlaceholder')}
                         minLength={2}
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
@@ -562,7 +573,7 @@ export function DoctorConsultancyPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Mobile Number</span>
+                      <span className="field-label">{t('common.mobileNumber')}</span>
                       <input
                         type="tel"
                         className="form-input"
@@ -577,7 +588,7 @@ export function DoctorConsultancyPage({
                   <div className="auth-two-col">
                     <label className="field-group">
                       <span className="field-label">
-                        Email (for Invoice from account@medicsyspharmacy.in)
+                        {t('common.emailInvoiceLabel', { email: 'account@medicsyspharmacy.in' })}
                       </span>
                       <input
                         type="email"
@@ -589,13 +600,13 @@ export function DoctorConsultancyPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Age (Optional)</span>
+                      <span className="field-label">{t('common.ageOptional')}</span>
                       <input
                         type="number"
                         min={0}
                         max={120}
                         className="form-input"
-                        placeholder="e.g. 34"
+                        placeholder="34"
                         value={patientAge}
                         onChange={(e) => setPatientAge(e.target.value)}
                       />
@@ -603,11 +614,11 @@ export function DoctorConsultancyPage({
                   </div>
 
                   <label className="field-group">
-                    <span className="field-label">Symptoms / Notes (Optional)</span>
+                    <span className="field-label">{t('doc.notesLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Brief symptoms or reason for consultation"
+                      placeholder={t('doc.notesPlaceholder')}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                     />
@@ -615,7 +626,7 @@ export function DoctorConsultancyPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">3</span>
-                    <h2 className="auth-card__title">Payment Method</h2>
+                    <h2 className="auth-card__title">{t('common.paymentMethod')}</h2>
                   </div>
 
                   <div className="checkout-pay-list">
@@ -632,14 +643,14 @@ export function DoctorConsultancyPage({
                           <Smartphone size={17} aria-hidden="true" />
                         </span>
                         <div>
-                          <div className="tip-row-card__title">Razorpay Online Payment</div>
-                          <div className="tip-row-card__desc">
-                            Instant slot confirmation + PDF invoice emailed
-                          </div>
+                          <div className="tip-row-card__title">{t('common.razorpayTitle')}</div>
+                          <div className="tip-row-card__desc">{t('common.razorpaySlotDesc')}</div>
                         </div>
                       </div>
                       <span className="card-pill-tag">
-                        {paymentConfig?.razorpayMode === 'test' ? 'Test Mode' : 'UPI / Cards'}
+                        {paymentConfig?.razorpayMode === 'test'
+                          ? t('common.testMode')
+                          : t('common.upiCards')}
                       </span>
                     </button>
 
@@ -656,11 +667,11 @@ export function DoctorConsultancyPage({
                           <Wallet size={17} aria-hidden="true" />
                         </span>
                         <div>
-                          <div className="tip-row-card__title">Pay at Clinic</div>
-                          <div className="tip-row-card__desc">Cash or UPI at counter</div>
+                          <div className="tip-row-card__title">{t('doc.payAtClinic')}</div>
+                          <div className="tip-row-card__desc">{t('doc.payAtClinicDesc')}</div>
                         </div>
                       </div>
-                      <span className="card-pill-tag">Offline</span>
+                      <span className="card-pill-tag">{t('common.offline')}</span>
                     </button>
                   </div>
 
@@ -672,10 +683,14 @@ export function DoctorConsultancyPage({
                     <ShieldCheck size={17} aria-hidden="true" />
                     <span>
                       {submitting
-                        ? 'Processing Booking...'
+                        ? t('doc.submitting')
                         : paymentMethod === 'razorpay'
-                          ? `Pay ₹${Number(selectedDoctor.consultationFeeInr).toFixed(2)} & Book Slot`
-                          : `Confirm Booking (₹${Number(selectedDoctor.consultationFeeInr).toFixed(2)})`}
+                          ? t('doc.payAndBook', {
+                              total: Number(selectedDoctor.consultationFeeInr).toFixed(2),
+                            })
+                          : t('doc.confirmBooking', {
+                              total: Number(selectedDoctor.consultationFeeInr).toFixed(2),
+                            })}
                     </span>
                   </button>
                 </form>
@@ -683,7 +698,7 @@ export function DoctorConsultancyPage({
             </div>
 
             <aside className="card account-sidebar checkout-summary-sidebar">
-              <h2 className="auth-card__title">Appointment Summary</h2>
+              <h2 className="auth-card__title">{t('doc.summaryTitle')}</h2>
               {selectedDoctor ? (
                 <div className="tips-list">
                   <div className="cart-item-row">
@@ -700,56 +715,46 @@ export function DoctorConsultancyPage({
 
                   <div className="cart-summary-box">
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Selected Date</span>
-                      <strong>{selectedDate || 'Pick a date'}</strong>
+                      <span className="benefit-card__desc">{t('common.selectedDate')}</span>
+                      <strong>{selectedDate || t('common.pickDate')}</strong>
                     </div>
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Time Slot</span>
+                      <span className="benefit-card__desc">{t('common.timeSlot')}</span>
                       <strong>
-                        {slotsForDate.find((s) => s.id === selectedSlotId)?.slotTime || 'Pick a slot'}
+                        {slotsForDate.find((s) => s.id === selectedSlotId)?.slotTime ||
+                          t('common.pickSlot')}
                       </strong>
                     </div>
                     <div className="auth-row-between checkout-total-row">
-                      <strong>Consultation Fee</strong>
+                      <strong>{t('doc.consultationFee')}</strong>
                       <strong>₹{Number(selectedDoctor.consultationFeeInr).toFixed(2)}</strong>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="benefit-card__desc">Select a doctor to see fee and schedule summary.</p>
+                <p className="benefit-card__desc">{t('doc.summaryEmpty')}</p>
               )}
             </aside>
           </div>
         )}
 
         <div className="card service-seo-overview">
-          <h2 className="auth-card__title">Doctor Consultation Services in Satanpur, Samastipur</h2>
+          <h2 className="auth-card__title">{t('doc.seoTitle')}</h2>
           <p className="benefit-card__desc">
-            Book verified general physicians and specialist consultations at Medicsys Pharmacy (
-            {companyInfo.address}) or connect remotely via phone or video call daily between 8:00 AM
-            and 10:00 PM.
+            {t('doc.seoDesc', { address: companyInfo.address })}
           </p>
           <div className="service-seo-overview__grid">
             <div>
-              <h3 className="benefit-card__title">Clinic &amp; Online Modes</h3>
-              <p className="benefit-card__desc">
-                Choose in-person clinic checkups at our Satanpur center or remote phone/video
-                consultations for follow-ups and routine medical guidance.
-              </p>
+              <h3 className="benefit-card__title">{t('doc.seoC1T')}</h3>
+              <p className="benefit-card__desc">{t('doc.seoC1D')}</p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Single-Patient Slot Locking</h3>
-              <p className="benefit-card__desc">
-                Each appointment slot is locked immediately upon confirmation so your reserved
-                consultation window cannot be double-booked.
-              </p>
+              <h3 className="benefit-card__title">{t('doc.seoC2T')}</h3>
+              <p className="benefit-card__desc">{t('doc.seoC2D')}</p>
             </div>
             <div>
-              <h3 className="benefit-card__title">QR Pass &amp; Digital Invoice</h3>
-              <p className="benefit-card__desc">
-                Pay online or at the clinic and receive an instant verification QR pass for fast
-                clinic check-in and seamless pharmacy prescription fulfillment.
-              </p>
+              <h3 className="benefit-card__title">{t('doc.seoC3T')}</h3>
+              <p className="benefit-card__desc">{t('doc.seoC3D')}</p>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import React, { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { theme } from './theme/theme';
+import { LanguageProvider, useLanguage } from './i18n/LanguageProvider';
 import { RouterProvider, useRouter } from './router/RouterContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
@@ -58,12 +59,13 @@ const DeliveryGuidePage = lazyNamed(() => import('./pages/DeliveryGuidePage'), '
 const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'));
 
 function RouteLoadingFallback() {
+  const { t } = useLanguage();
   return (
     <section className="section page-hero-surface" data-route-loading="true">
       <div className="container">
         <div className="card admin-loading-card">
           <span className="eyebrow-badge">Medicsys Pharmacy</span>
-          <h1 className="auth-card__title">Loading page...</h1>
+          <h1 className="auth-card__title">{t('common.loadingPage')}</h1>
         </div>
       </div>
     </section>
@@ -773,13 +775,15 @@ export function App({
 } = {}) {
   return (
     <ThemeProvider theme={theme}>
-      <RouterProvider initialPath={initialPath} initialSearch={initialSearch}>
-        <AppBootContext.Provider value={{ initialCatalog, ssrPages, statusCode }}>
-          <ErrorBoundary>
-            <AppShell />
-          </ErrorBoundary>
-        </AppBootContext.Provider>
-      </RouterProvider>
+      <LanguageProvider>
+        <RouterProvider initialPath={initialPath} initialSearch={initialSearch}>
+          <AppBootContext.Provider value={{ initialCatalog, ssrPages, statusCode }}>
+            <ErrorBoundary>
+              <AppShell />
+            </ErrorBoundary>
+          </AppBootContext.Provider>
+        </RouterProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

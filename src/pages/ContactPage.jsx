@@ -14,15 +14,15 @@ import { StoreMapEmbed } from '../components/StoreMapEmbed';
 import { TurnstileWidget } from '../components/TurnstileWidget';
 import { DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { submitContactEnquiry } from '../services/servicesApi';
 import { trackEvent } from '../utils/analytics';
 
 /**
  * Contact, Map & Local Delivery Coverage Page (`/contact`).
- * Renders single-source NAP details, interactive Google Maps embed,
- * Satanpur delivery summary, and a live enquiry form delivered to raju@medicsyspharmacy.in.
  */
 export function ContactPage() {
+  const { t } = useLanguage();
   const [name, setName] = useState('');
   const [phoneOrEmail, setPhoneOrEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -47,19 +47,19 @@ export function ContactPage() {
     const cleanMessage = message.trim();
 
     if (cleanName.length < 2) {
-      setErrorMsg('Please enter your full name (at least 2 characters).');
+      setErrorMsg(t('contact.errName'));
       return;
     }
     if (!cleanContact) {
-      setErrorMsg('Please enter your mobile number or email address.');
+      setErrorMsg(t('contact.errContact'));
       return;
     }
     if (cleanMessage.length < 5) {
-      setErrorMsg('Please enter your enquiry message (at least 5 characters).');
+      setErrorMsg(t('contact.errMsg'));
       return;
     }
     if (!turnstileToken) {
-      setErrorMsg('Please complete the security verification check before sending your enquiry.');
+      setErrorMsg(t('contact.errTurnstile'));
       return;
     }
 
@@ -75,7 +75,7 @@ export function ContactPage() {
         referenceNumber: res?.referenceNumber || '',
         message:
           res?.message ||
-          `Thank you! Your enquiry has been sent to ${companyInfo.grievanceOfficer.email}.`,
+          t('contact.successMsg', { email: companyInfo.grievanceOfficer.email }),
       });
       setName('');
       setPhoneOrEmail('');
@@ -84,8 +84,7 @@ export function ContactPage() {
       trackEvent('submit_contact_enquiry', { location: 'contact_page' });
     } catch (err) {
       setErrorMsg(
-        err?.message ||
-          `Unable to deliver your enquiry right now. Please call or WhatsApp ${companyInfo.phone}.`
+        err?.message || t('contact.errSend', { phone: companyInfo.phone })
       );
       resetChallenge();
     } finally {
@@ -96,48 +95,50 @@ export function ContactPage() {
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Contact & Store Location' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('contact.breadcrumb') }]}
+        />
 
         <div className="policy-header">
           <span className="eyebrow-badge">
             <MapPin size={15} aria-hidden="true" />
-            Visit Us in Satanpur, Samastipur
+            {t('contact.badge')}
           </span>
 
           <h1 className="page-title">
-            Contact <span className="text-accent">Medicsys Pharmacy</span>
+            {t('contact.titleLead')}{' '}
+            <span className="text-accent">{t('contact.titleAccent')}</span>
           </h1>
 
           <p className="section-subtitle">
-            Call, WhatsApp, send an enquiry, or visit our store at {companyInfo.streetAddress} (
-            {companyInfo.openingHours}).
+            {t('contact.subtitle', {
+              street: companyInfo.streetAddress,
+              hours: t('common.openingHours'),
+            })}
           </p>
         </div>
 
         <div className="contact-page-grid">
           <div className="policy-sections">
             <article className="card policy-clause-card">
-              <h2 className="policy-clause-card__title">Store Contact Details &amp; Hours</h2>
+              <h2 className="policy-clause-card__title">{t('contact.detailsTitle')}</h2>
               <LocalNapBlock showRegulatory hidePlaceholders />
             </article>
 
             <article className="card policy-clause-card">
-              <h2 className="policy-clause-card__title">Send an Enquiry</h2>
-              <p className="policy-clause-card__body">
-                Have a question about medicines, prescriptions, doctor consultations, or lab tests?
-                Send us a message and our pharmacy desk will reply shortly.
-              </p>
+              <h2 className="policy-clause-card__title">{t('contact.enquiryTitle')}</h2>
+              <p className="policy-clause-card__body">{t('contact.enquiryDesc')}</p>
 
               <form className="auth-form" onSubmit={handleSubmit}>
                 <div className="field-group">
                   <label htmlFor="contact-name" className="field-label">
-                    Full Name
+                    {t('common.fullName')}
                   </label>
                   <input
                     id="contact-name"
                     type="text"
                     className="form-input"
-                    placeholder="Enter your full name"
+                    placeholder={t('common.enterFullName')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     minLength={2}
@@ -148,13 +149,13 @@ export function ContactPage() {
 
                 <div className="field-group">
                   <label htmlFor="contact-reply" className="field-label">
-                    Mobile Number or Email
+                    {t('contact.replyLabel')}
                   </label>
                   <input
                     id="contact-reply"
                     type="text"
                     className="form-input"
-                    placeholder="+91 7254063005 or you@example.com"
+                    placeholder="+91 7254063005 / you@example.com"
                     value={phoneOrEmail}
                     onChange={(e) => setPhoneOrEmail(e.target.value)}
                     maxLength={254}
@@ -164,13 +165,13 @@ export function ContactPage() {
 
                 <div className="field-group">
                   <label htmlFor="contact-message" className="field-label">
-                    Enquiry Message
+                    {t('contact.messageLabel')}
                   </label>
                   <textarea
                     id="contact-message"
                     rows="4"
                     className="form-input"
-                    placeholder="Share your question about medicines, doctor slots, or lab tests..."
+                    placeholder={t('contact.messagePlaceholder')}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     minLength={5}
@@ -216,7 +217,7 @@ export function ContactPage() {
                   disabled={submitting}
                 >
                   <Send size={15} aria-hidden="true" />
-                  <span>{submitting ? 'Sending Enquiry...' : 'Send Enquiry'}</span>
+                  <span>{submitting ? t('contact.sendingBtn') : t('contact.sendBtn')}</span>
                 </button>
               </form>
             </article>
@@ -226,9 +227,9 @@ export function ContactPage() {
             <div className="card policy-governance-card">
               <span className="eyebrow-badge">
                 <Store size={15} aria-hidden="true" />
-                Location Map &amp; Directions
+                {t('contact.mapBadge')}
               </span>
-              <h2 className="footer-col__title">Find Medicsys Pharmacy on Google Maps</h2>
+              <h2 className="footer-col__title">{t('contact.mapTitle')}</h2>
               <p className="benefit-card__desc">{companyInfo.address}</p>
 
               <StoreMapEmbed variant="contact" />
@@ -242,7 +243,7 @@ export function ContactPage() {
                   onClick={() => trackEvent('get_directions', { location: 'contact_map' })}
                 >
                   <ExternalLink size={15} aria-hidden="true" />
-                  <span>Open in Google Maps</span>
+                  <span>{t('contact.openMaps')}</span>
                 </a>
               </div>
             </div>
@@ -250,18 +251,22 @@ export function ContactPage() {
             <div className="card policy-governance-card">
               <span className="eyebrow-badge">
                 <Truck size={15} aria-hidden="true" />
-                Pickup &amp; Local Delivery
+                {t('contact.covBadge')}
               </span>
               <h2 className="footer-col__title">
-                {DELIVERY_CONFIG.allowedVillage} Coverage (Within {DELIVERY_CONFIG.maxDistanceKm} km)
+                {t('contact.covTitle', {
+                  village: DELIVERY_CONFIG.allowedVillage,
+                  maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                })}
               </h2>
               <p className="benefit-card__desc">
-                Counter pickup is always <strong>FREE</strong> during store hours (
-                <strong>{companyInfo.openingHours}</strong>). Doorstep medicine delivery and home
-                lab sample pickup cover {DELIVERY_CONFIG.allowedVillage} up to{' '}
-                <strong>{DELIVERY_CONFIG.maxDistanceKm} km</strong> — first{' '}
-                <strong>{DELIVERY_CONFIG.freeDistanceKm} km FREE</strong>, then{' '}
-                <strong>₹{DELIVERY_CONFIG.ratePerKmInr}/km</strong>.
+                {t('contact.covDesc', {
+                  hours: t('common.openingHours'),
+                  village: DELIVERY_CONFIG.allowedVillage,
+                  maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                  freeKm: DELIVERY_CONFIG.freeDistanceKm,
+                  rate: DELIVERY_CONFIG.ratePerKmInr,
+                })}
               </p>
             </div>
           </aside>

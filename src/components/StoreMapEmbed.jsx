@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ExternalLink, Layers, LocateFixed, MapPin, Minus, Plus } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { trackEvent } from '../utils/analytics';
 
 export const DEFAULT_MAP_ZOOM = 16;
@@ -43,6 +44,7 @@ export function buildGoogleMapsEmbedUrl({
  * Roadmap/Satellite toggle controls. Used in both Footer (right column) and ContactPage.
  */
 export function StoreMapEmbed({ variant = 'footer' }) {
+  const { t } = useLanguage();
   const [zoom, setZoom] = useState(DEFAULT_MAP_ZOOM);
   const [satellite, setSatellite] = useState(false);
   const [recenterCount, setRecenterCount] = useState(0);
@@ -65,12 +67,12 @@ export function StoreMapEmbed({ variant = 'footer' }) {
   };
 
   const controlsOverlay = (
-    <div className="store-map-controls" role="group" aria-label="Map zoom and view controls">
+    <div className="store-map-controls" role="group" aria-label={t('map.controlsAria')}>
       <button
         type="button"
         className="store-map-ctrl-btn"
-        aria-label="Zoom in map"
-        title="Zoom in (+)"
+        aria-label={t('map.zoomIn')}
+        title={t('map.zoomIn')}
         disabled={zoom >= MAX_MAP_ZOOM}
         onClick={handleZoomIn}
       >
@@ -79,8 +81,8 @@ export function StoreMapEmbed({ variant = 'footer' }) {
       <button
         type="button"
         className="store-map-ctrl-btn"
-        aria-label="Zoom out map"
-        title="Zoom out (-)"
+        aria-label={t('map.zoomOut')}
+        title={t('map.zoomOut')}
         disabled={zoom <= MIN_MAP_ZOOM}
         onClick={handleZoomOut}
       >
@@ -89,8 +91,8 @@ export function StoreMapEmbed({ variant = 'footer' }) {
       <button
         type="button"
         className="store-map-ctrl-btn"
-        aria-label="Recenter map on Medicsys Pharmacy"
-        title="Reset map view"
+        aria-label={t('map.recenter')}
+        title={t('map.recenter')}
         onClick={handleRecenter}
       >
         <LocateFixed size={13} aria-hidden="true" />
@@ -104,17 +106,17 @@ export function StoreMapEmbed({ variant = 'footer' }) {
         <div className="contact-map-toolbar">
           <span className="footer-map-card__label">
             <MapPin size={14} className="text-primary-brand" aria-hidden="true" />
-            <span>Zoom {zoom}x</span>
+            <span>{t('map.zoomLabel', { zoom })}</span>
           </span>
           <button
             type="button"
             className="store-map-layer-btn"
             aria-pressed={satellite}
-            aria-label={satellite ? 'Switch to road map view' : 'Switch to satellite map view'}
+            aria-label={satellite ? t('map.switchToRoad') : t('map.switchToSat')}
             onClick={() => setSatellite((prev) => !prev)}
           >
             <Layers size={13} aria-hidden="true" />
-            <span>{satellite ? 'Map' : 'Satellite'}</span>
+            <span>{satellite ? t('map.mapView') : t('map.satellite')}</span>
           </button>
         </div>
         <div className="contact-map-frame">
@@ -139,19 +141,19 @@ export function StoreMapEmbed({ variant = 'footer' }) {
       <div className="footer-map-card__head">
         <span className="footer-map-card__label">
           <MapPin size={13} className="text-primary-brand" aria-hidden="true" />
-          <span>Store Map</span>
+          <span>{t('map.storeMap')}</span>
         </span>
         <div className="footer-map-card__head-actions">
           <button
             type="button"
             className="store-map-layer-btn"
             aria-pressed={satellite}
-            aria-label={satellite ? 'Switch to road map view' : 'Switch to satellite map view'}
-            title={satellite ? 'Switch to road map' : 'Switch to satellite view'}
+            aria-label={satellite ? t('map.switchToRoad') : t('map.switchToSat')}
+            title={satellite ? t('map.switchToRoad') : t('map.switchToSat')}
             onClick={() => setSatellite((prev) => !prev)}
           >
             <Layers size={12} aria-hidden="true" />
-            <span>{satellite ? 'Map' : 'Sat'}</span>
+            <span>{satellite ? t('map.mapView') : t('map.satShort')}</span>
           </button>
           <a
             href={companyInfo.googleMapsUrl}
@@ -160,7 +162,7 @@ export function StoreMapEmbed({ variant = 'footer' }) {
             className="footer-map-card__link"
             onClick={() => trackEvent('get_directions', { location: 'footer_map' })}
           >
-            <span>Open</span>
+            <span>{t('common.open')}</span>
             <ExternalLink size={12} aria-hidden="true" />
           </a>
         </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { assets } from '../assets/images';
 import { heroHighlights } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { IconGlyph } from './IconGlyph';
 
 /**
@@ -10,6 +11,8 @@ import { IconGlyph } from './IconGlyph';
  * key service highlights, and the central doctor healthcare visual.
  */
 export function Hero() {
+  const { t } = useLanguage();
+
   return (
     <section id="home" className="hero-section">
       <div className="deco-blob hero-blob-right" aria-hidden="true" />
@@ -23,39 +26,36 @@ export function Hero() {
             <div className="hero-copy">
               <span className="eyebrow-badge">
                 <ShieldCheck size={15} aria-hidden="true" />
-                Your Health, Our Priority
+                {t('hero.badge')}
               </span>
 
               <h1 className="hero-title">
                 Medicsys <span className="text-accent">Pharmacy</span>
               </h1>
 
-              <p className="hero-supporting">Healthy Life, Happier You.</p>
+              <p className="hero-supporting">{t('hero.supporting')}</p>
 
-              <p className="hero-description">
-                Community Pharmacy in Satanpur &amp; Medical Store in Samastipur &bull; Quality
-                Medicines &bull; Doctor &amp; Lab Care
-              </p>
+              <p className="hero-description">{t('hero.description')}</p>
             </div>
 
             <div className="hero-cta-group">
               <a href="#products" className="btn btn--accent">
-                Shop Medicines
+                {t('hero.shopMedicines')}
                 <ArrowRight size={17} aria-hidden="true" />
               </a>
 
               <a href="#health-tips" className="btn btn--secondary">
-                Explore Health Tips
+                {t('hero.exploreTips')}
               </a>
             </div>
 
-            <ul className="hero-highlights" aria-label="Pharmacy highlights">
+            <ul className="hero-highlights" aria-label={t('hero.highlightsAria')}>
               {heroHighlights.map((item) => (
                 <li key={item.id} className="hero-highlight-item">
                   <span className="hero-highlight-icon">
                     <IconGlyph name={item.icon} size={16} />
                   </span>
-                  <span>{item.label}</span>
+                  <span>{t(`hero.hl.${item.id}`)}</span>
                 </li>
               ))}
             </ul>
@@ -93,7 +93,7 @@ export function Hero() {
                   src={assets.heroDoctor}
                   width={1124}
                   height={1399}
-                  alt="Smiling female doctor with white coat and stethoscope representing Medicsys Pharmacy care"
+                  alt={t('hero.imgAlt')}
                   className="hero-visual__img hero-visual__img--doctor"
                   fetchPriority="high"
                   decoding="sync"
@@ -102,7 +102,7 @@ export function Hero() {
 
               <div className="hero-float-card">
                 <span className="hero-float-card__dot" aria-hidden="true" />
-                <span>Trusted Healthcare Guidance</span>
+                <span>{t('hero.floatCard')}</span>
                 <Sparkles size={15} className="text-primary-brand" aria-hidden="true" />
               </div>
             </div>

@@ -10,12 +10,14 @@ import {
   healthTipsList,
   pharmacyServices,
 } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
 
 /**
  * Reusable Modal / Drawer Backdrop wrapper
  */
 function OverlayShell({ title, onClose, drawer = false, children }) {
+  const { t } = useLanguage();
   return (
     <div
       className={`overlay-backdrop ${drawer ? 'overlay-backdrop--drawer' : ''}`}
@@ -32,7 +34,7 @@ function OverlayShell({ title, onClose, drawer = false, children }) {
           <button
             type="button"
             className="icon-btn"
-            aria-label={`Close ${title}`}
+            aria-label={t('overlay.closeAria', { title })}
             onClick={onClose}
           >
             <X size={18} />
@@ -56,21 +58,22 @@ export function SearchModal({
   onAddToCart,
 }) {
   const { navigate } = useRouter();
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
 
     const prodItems = products.map((p) => ({
-      type: 'Product',
+      type: t('search.type.product'),
       id: p.id,
       title: p.name,
-      subtitle: `${p.categoryName || 'Pharmacy'} • ₹${Number(p.price).toFixed(2)}`,
+      subtitle: `${p.categoryName || t('common.pharmacy')} • ₹${Number(p.price).toFixed(2)}`,
       product: p,
     }));
 
     const catItems = categories.map((c) => ({
-      type: 'Category',
+      type: t('search.type.category'),
       id: c.id || c.slug,
       title: c.name || c.title,
       subtitle: c.subtitle || c.badge,
@@ -78,39 +81,39 @@ export function SearchModal({
     }));
 
     const svcs = pharmacyServices.map((s) => ({
-      type: 'Service',
+      type: t('search.type.service'),
       id: s.id,
-      title: s.title,
-      subtitle: s.description,
+      title: t(`service.${s.id}.title`),
+      subtitle: t(`service.${s.id}.desc`),
       href: s.href || '/#services',
     }));
 
-    const tips = healthTipsList.map((t) => ({
-      type: 'Health Tip',
-      id: t.id,
-      title: t.title,
-      subtitle: t.description,
-      action: () => onSelectTip(t.id),
+    const tips = healthTipsList.map((tip) => ({
+      type: t('search.type.tip'),
+      id: tip.id,
+      title: t(`tip.${tip.id}.title`),
+      subtitle: t(`tip.${tip.id}.desc`),
+      action: () => onSelectTip(tip.id),
     }));
 
     const combined = [...prodItems, ...catItems, ...svcs, ...tips];
     if (!q) return [...catItems.slice(0, 4), ...prodItems.slice(0, 6)];
     return combined.filter(
       (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q) ||
-        item.type.toLowerCase().includes(q)
+        String(item.title || '').toLowerCase().includes(q) ||
+        String(item.subtitle || '').toLowerCase().includes(q) ||
+        String(item.type || '').toLowerCase().includes(q)
     );
-  }, [query, categories, products, onSelectCategory, onSelectTip]);
+  }, [query, categories, products, onSelectCategory, onSelectTip, t]);
 
   return (
-    <OverlayShell title="Search Medicsys Pharmacy" onClose={onClose}>
+    <OverlayShell title={t('search.title')} onClose={onClose}>
       <div style={{ position: 'relative' }}>
         <input
           type="search"
           className="form-input"
-          aria-label="Search medicines, categories, services, or health tips"
-          placeholder="Search medicines, categories, services, or health tips..."
+          aria-label={t('search.aria')}
+          placeholder={t('search.placeholder')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -119,9 +122,7 @@ export function SearchModal({
 
       <div className="tips-list">
         {results.length === 0 ? (
-          <p className="benefit-card__desc">
-            No matching products, categories, services, or wellness guides found.
-          </p>
+          <p className="benefit-card__desc">{t('search.empty')}</p>
         ) : (
           results.slice(0, 16).map((item) => (
             <div key={`${item.type}-${item.id}`} className="cart-item-row">
@@ -150,7 +151,7 @@ export function SearchModal({
                   }}
                 >
                   <Plus size={14} aria-hidden="true" />
-                  <span>Add</span>
+                  <span>{t('common.add')}</span>
                 </button>
               ) : (
                 <button
@@ -187,6 +188,7 @@ export function CartDrawer({
   onProceedToCheckout,
   onClose,
 }) {
+  const { t } = useLanguage();
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce(
     (sum, item) => sum + Number(item.price || 0) * item.quantity,
@@ -194,10 +196,11 @@ export function CartDrawer({
   );
 
   return (
-    <OverlayShell title={`Your Cart (${totalCount})`} onClose={onClose} drawer>
+    <OverlayShell title={t('cart.title', { count: totalCount })} onClose={onClose} drawer>
       <div className="demo-notice">
-        <strong>Store Pickup (₹0)</strong> or <strong>Satanpur Home Delivery</strong> (first 5 km
-        FREE, then ₹20/km up to 15 km) available at checkout.
+        <strong>{t('common.storePickup')} (₹0)</strong> {t('cart.noticePrefix')}{' '}
+        <strong>{t('common.homeDelivery')}</strong> {t('cart.noticeDetail')}{' '}
+        {t('cart.noticeLead')}
       </div>
 
       {items.length === 0 ? (
@@ -206,11 +209,9 @@ export function CartDrawer({
             <ShoppingBag size={24} />
           </div>
           <p className="benefit-card__title" style={{ marginBottom: 'var(--space-xs)' }}>
-            Your cart is empty
+            {t('cart.emptyTitle')}
           </p>
-          <p className="benefit-card__desc">
-            Browse any product category to add medicines or healthcare essentials to your cart.
-          </p>
+          <p className="benefit-card__desc">{t('cart.emptyDesc')}</p>
         </div>
       ) : (
         <>
@@ -232,7 +233,8 @@ export function CartDrawer({
                       <div className="tip-row-card__title">{item.name}</div>
                       <div className="tip-row-card__desc">
                         {item.category || item.categoryName} &bull;{' '}
-                        <strong>₹{unitPrice.toFixed(2)}</strong> (Line: ₹{lineTotal.toFixed(2)})
+                        <strong>₹{unitPrice.toFixed(2)}</strong> ({t('cart.lineLabel')} ₹
+                        {lineTotal.toFixed(2)})
                       </div>
                     </div>
                   </div>
@@ -240,7 +242,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
-                      aria-label={`Decrease ${item.name} quantity`}
+                      aria-label={t('card.decQty', { name: item.name })}
                       onClick={() => onUpdateQty(item.id, -1)}
                     >
                       -
@@ -249,7 +251,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
-                      aria-label={`Increase ${item.name} quantity`}
+                      aria-label={t('card.incQty', { name: item.name })}
                       onClick={() => onUpdateQty(item.id, 1)}
                     >
                       +
@@ -257,7 +259,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="icon-btn"
-                      aria-label={`Remove ${item.name}`}
+                      aria-label={t('cart.removeAria', { name: item.name })}
                       onClick={() => onRemoveItem(item.id)}
                     >
                       <Trash2 size={15} />
@@ -270,17 +272,17 @@ export function CartDrawer({
 
           <div className="cart-summary-box">
             <div className="auth-row-between">
-              <span className="benefit-card__desc">Items Subtotal</span>
+              <span className="benefit-card__desc">{t('cart.subtotal')}</span>
               <strong className="tip-row-card__title">₹{subtotal.toFixed(2)}</strong>
             </div>
             <p className="benefit-card__desc" style={{ marginTop: '4px' }}>
-              Choose Store Pickup or Satanpur Delivery &amp; Payment method on the next step.
+              {t('cart.nextStepNote')}
             </p>
           </div>
 
           <div style={{ marginTop: 'auto', display: 'flex', gap: 'var(--space-sm)' }}>
             <button type="button" className="btn btn--secondary" onClick={onClearCart}>
-              Clear
+              {t('common.clear')}
             </button>
             <button
               type="button"
@@ -288,7 +290,7 @@ export function CartDrawer({
               onClick={onProceedToCheckout}
               style={{ flex: 1 }}
             >
-              <span>Checkout (₹{subtotal.toFixed(2)})</span>
+              <span>{t('cart.checkoutBtn', { total: subtotal.toFixed(2) })}</span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
@@ -299,7 +301,7 @@ export function CartDrawer({
 }
 
 /**
- * Category Modal showing live Supabase / starter products with images & ₹ pricing
+ * Category Modal showing live products with images & ₹ pricing
  */
 export function CategoryModal({
   categoryId,
@@ -308,6 +310,7 @@ export function CategoryModal({
   onAddToCart,
   onClose,
 }) {
+  const { t } = useLanguage();
   const category = categories.find((c) => c.id === categoryId || c.slug === categoryId);
   if (!category) return null;
 
@@ -333,8 +336,7 @@ export function CategoryModal({
       <div className="tips-list">
         {categoryProducts.length === 0 ? (
           <div className="demo-notice">
-            No products available in <strong>{categoryTitle}</strong> yet. Please check back soon
-            or explore other categories.
+            {t('catModal.empty', { title: categoryTitle })}
           </div>
         ) : (
           categoryProducts.map((product) => (
@@ -353,7 +355,7 @@ export function CategoryModal({
                     {Number(product.mrp) > Number(product.price) && (
                       <span className="checkout-mrp-strike"> ₹{Number(product.mrp).toFixed(2)}</span>
                     )}
-                    {product.requiresPrescription ? ' • Rx' : ''}
+                    {product.requiresPrescription ? ` • ${t('card.rx')}` : ''}
                   </div>
                 </div>
               </div>
@@ -372,7 +374,7 @@ export function CategoryModal({
                 }
               >
                 <Plus size={15} aria-hidden="true" />
-                <span>Add</span>
+                <span>{t('common.add')}</span>
               </button>
             </div>
           ))
@@ -386,19 +388,17 @@ export function CategoryModal({
  * Health Tip Detail Modal
  */
 export function TipModal({ tipId, onClose }) {
-  const tip = healthTipsList.find((t) => t.id === tipId);
+  const { t } = useLanguage();
+  const tip = healthTipsList.find((item) => item.id === tipId);
   if (!tip) return null;
 
   return (
-    <OverlayShell title={tip.title} onClose={onClose}>
-      <p className="hero-description">{tip.description}</p>
-      <p className="benefit-card__desc">{tip.fullNote}</p>
-      <div className="demo-notice">
-        Wellness Note: General lifestyle information only — consult a qualified
-        healthcare professional for personal medical advice.
-      </div>
+    <OverlayShell title={t(`tip.${tip.id}.title`)} onClose={onClose}>
+      <p className="hero-description">{t(`tip.${tip.id}.desc`)}</p>
+      <p className="benefit-card__desc">{t(`tip.${tip.id}.note`)}</p>
+      <div className="demo-notice">{t('tipModal.note')}</div>
       <button type="button" className="btn btn--primary" onClick={onClose}>
-        Back to Health Tips
+        {t('tipModal.back')}
       </button>
     </OverlayShell>
   );
@@ -408,18 +408,17 @@ export function TipModal({ tipId, onClose }) {
  * Policy / Auth Notice Modal
  */
 export function InfoPreviewModal({ mode, detailLabel, onClose }) {
+  const { t } = useLanguage();
   if (mode === 'auth') {
     return (
-      <OverlayShell title="Login / Sign Up" onClose={onClose}>
-        <div className="demo-notice">
-          Please use our dedicated Sign In and Sign Up pages with email verification.
-        </div>
+      <OverlayShell title={t('header.loginSignup')} onClose={onClose}>
+        <div className="demo-notice">{t('info.authNote')}</div>
         <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
           <AppLink to="/login" className="btn btn--primary" onClick={onClose}>
-            Go to Login
+            {t('info.goLogin')}
           </AppLink>
           <AppLink to="/signup" className="btn btn--secondary" onClick={onClose}>
-            Create Account
+            {t('info.createAccount')}
           </AppLink>
         </div>
       </OverlayShell>
@@ -427,12 +426,12 @@ export function InfoPreviewModal({ mode, detailLabel, onClose }) {
   }
 
   return (
-    <OverlayShell title={detailLabel || 'Information'} onClose={onClose}>
+    <OverlayShell title={detailLabel || t('info.defaultTitle')} onClose={onClose}>
       <p className="benefit-card__desc">
-        This {detailLabel || 'document'} is reserved for Medicsys Pharmacy (medicsyspharmacy.in).
+        {t('info.reserved', { label: detailLabel || t('info.defaultTitle') })}
       </p>
       <button type="button" className="btn btn--primary" onClick={onClose}>
-        Close
+        {t('common.close')}
       </button>
     </OverlayShell>
   );

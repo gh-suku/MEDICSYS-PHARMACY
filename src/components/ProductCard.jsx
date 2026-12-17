@@ -1,11 +1,10 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 /**
  * Shared 1mg-inspired Pharmacy Product Card.
- * Displays product image, discount % badge, Rx/OTC label, pack size,
- * price/MRP comparison, product page link, and inline ADD / qty stepper.
  */
 export function ProductCard({
   product,
@@ -14,6 +13,7 @@ export function ProductCard({
   onUpdateQty,
   fallbackImage = '/images/products/tablets-capsules.svg',
 }) {
+  const { t } = useLanguage();
   const price = Number(product.price || 0);
   const mrp = Number(product.mrp ?? price);
   const hasDiscount = mrp > price && price > 0;
@@ -26,9 +26,9 @@ export function ProductCard({
     <article className="card sku-card">
       <AppLink to={productUrl} className="sku-card__media" aria-label={product.name}>
         {!product.requiresPrescription && discountPct > 0 && (
-          <span className="sku-card__discount">{discountPct}% OFF</span>
+          <span className="sku-card__discount">{t('card.off', { pct: discountPct })}</span>
         )}
-        {product.requiresPrescription && <span className="sku-card__rx">Rx</span>}
+        {product.requiresPrescription && <span className="sku-card__rx">{t('card.rx')}</span>}
         <img
           src={imageSrc}
           width={120}
@@ -49,7 +49,9 @@ export function ProductCard({
           {product.name}
         </AppLink>
 
-        {product.brand && <div className="sku-card__brand">by {product.brand}</div>}
+        {product.brand && (
+          <div className="sku-card__brand">{t('common.brandBy', { brand: product.brand })}</div>
+        )}
       </div>
 
       <div className="sku-card__footer">
@@ -59,11 +61,11 @@ export function ProductCard({
         </div>
 
         {cartQuantity > 0 && onUpdateQty ? (
-          <div className="sku-card__stepper" aria-label={`Quantity of ${product.name}`}>
+          <div className="sku-card__stepper" aria-label={t('card.qtyAria', { name: product.name })}>
             <button
               type="button"
               className="sku-card__step-btn"
-              aria-label={`Decrease ${product.name} quantity`}
+              aria-label={t('card.decQty', { name: product.name })}
               onClick={() => onUpdateQty(product.id, -1)}
             >
               <Minus size={13} aria-hidden="true" />
@@ -72,7 +74,7 @@ export function ProductCard({
             <button
               type="button"
               className="sku-card__step-btn"
-              aria-label={`Increase ${product.name} quantity`}
+              aria-label={t('card.incQty', { name: product.name })}
               onClick={() => onUpdateQty(product.id, 1)}
             >
               <Plus size={13} aria-hidden="true" />
@@ -86,7 +88,7 @@ export function ProductCard({
               onAddToCart?.({
                 id: product.id,
                 name: product.name,
-                category: product.categoryName || 'Pharmacy',
+                category: product.categoryName || t('common.pharmacy'),
                 price,
                 mrp,
                 imageUrl: imageSrc,
@@ -94,7 +96,7 @@ export function ProductCard({
             }
           >
             <Plus size={14} aria-hidden="true" />
-            <span>ADD</span>
+            <span>{t('common.addUpper')}</span>
           </button>
         )}
       </div>

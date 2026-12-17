@@ -11,6 +11,7 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { IconGlyph } from '../components/IconGlyph';
 import { companyInfo, healthTipsList } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 function formatReadableDate(isoDate) {
@@ -20,10 +21,9 @@ function formatReadableDate(isoDate) {
 
 /**
  * Indexable Health Tips Hub (`/health-tips`) and Individual Guides (`/health-tips/:slug`).
- * Provides crawlable AEO answers, structured key-facts tables, ordered action steps,
- * public health citations, and YMYL medical disclaimers.
  */
 export function HealthTipPage({ slug = '' }) {
+  const { t } = useLanguage();
   const cleanSlug = String(slug || '').trim().toLowerCase();
   const activeTip = cleanSlug
     ? healthTipsList.find((item) => item.slug === cleanSlug || item.id === cleanSlug) || null
@@ -35,22 +35,20 @@ export function HealthTipPage({ slug = '' }) {
         <div className="container">
           <Breadcrumbs
             items={[
-              { label: 'Home', to: '/' },
-              { label: 'Health Tips', to: '/health-tips' },
-              { label: 'Guide Not Found' },
+              { label: t('common.home'), to: '/' },
+              { label: t('common.healthTips'), to: '/health-tips' },
+              { label: t('tipPage.notFoundCrumb') },
             ]}
           />
           <div className="card catalog-empty-card">
-            <h1 className="page-title">Health Guide Not Found</h1>
-            <p className="section-subtitle">
-              This wellness guide URL does not exist. Explore our four verified daily health guides below.
-            </p>
+            <h1 className="page-title">{t('tipPage.notFoundTitle')}</h1>
+            <p className="section-subtitle">{t('tipPage.notFoundDesc')}</p>
             <div className="hero-cta-group">
               <AppLink to="/health-tips" className="btn btn--primary btn--sm">
-                View All Health Guides
+                {t('tipPage.viewAllGuides')}
               </AppLink>
               <AppLink to="/" className="btn btn--secondary btn--sm">
-                Back to Homepage
+                {t('common.backToHomepage')}
               </AppLink>
             </div>
           </div>
@@ -65,23 +63,21 @@ export function HealthTipPage({ slug = '' }) {
         <div className="container">
           <Breadcrumbs
             items={[
-              { label: 'Home', to: '/' },
-              { label: 'Health Tips & Guides' },
+              { label: t('common.home'), to: '/' },
+              { label: t('tipPage.hubCrumb') },
             ]}
           />
 
           <div className="policy-header">
             <span className="eyebrow-badge">
               <BookOpen size={15} aria-hidden="true" />
-              Medicsys Wellness Library
+              {t('tipPage.hubBadge')}
             </span>
             <h1 className="page-title">
-              Everyday <span className="text-accent">Health Tips &amp; Wellness Guides</span>
+              {t('tipPage.hubTitleLead')}{' '}
+              <span className="text-accent">{t('tipPage.hubTitleAccent')}</span>
             </h1>
-            <p className="section-subtitle">
-              Practical nutrition, movement, hydration, and stress-care habits prepared for
-              families in Satanpur, Samastipur with clear key-facts tables and public health citations.
-            </p>
+            <p className="section-subtitle">{t('tipPage.hubSubtitle')}</p>
           </div>
 
           <div className="tips-hub-grid">
@@ -91,17 +87,17 @@ export function HealthTipPage({ slug = '' }) {
                   <span className="icon-circle">
                     <IconGlyph name={tip.icon} size={22} />
                   </span>
-                  <span className="card-pill-tag">{tip.tag}</span>
+                  <span className="card-pill-tag">{t(`tip.${tip.id}.tag`)}</span>
                 </div>
-                <h2 className="service-card__title">{tip.title}</h2>
-                <p className="tip-row-card__desc">{tip.headlineQuestion}</p>
-                <p className="benefit-card__desc">{tip.directAnswer}</p>
+                <h2 className="service-card__title">{t(`tip.${tip.id}.title`)}</h2>
+                <p className="tip-row-card__desc">{t(`tip.${tip.id}.q`)}</p>
+                <p className="benefit-card__desc">{t(`tip.${tip.id}.answer`)}</p>
                 <div className="tips-hub-card__footer">
                   <span className="aeo-updated-tag">
-                    Updated {formatReadableDate(tip.lastUpdated)}
+                    {t('tipPage.updated', { date: formatReadableDate(tip.lastUpdated) })}
                   </span>
                   <AppLink to={tip.href} className="btn btn--primary btn--sm">
-                    <span>Read Full Guide</span>
+                    <span>{t('tipPage.readFullGuide')}</span>
                     <ArrowRight size={15} aria-hidden="true" />
                   </AppLink>
                 </div>
@@ -114,15 +110,17 @@ export function HealthTipPage({ slug = '' }) {
   }
 
   const otherTips = healthTipsList.filter((item) => item.id !== activeTip.id);
+  const prefix = `tip.${activeTip.id}`;
+  const tipTitle = t(`${prefix}.title`);
 
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
-            { label: 'Health Tips', to: '/health-tips' },
-            { label: activeTip.title },
+            { label: t('common.home'), to: '/' },
+            { label: t('common.healthTips'), to: '/health-tips' },
+            { label: tipTitle },
           ]}
         />
 
@@ -130,40 +128,40 @@ export function HealthTipPage({ slug = '' }) {
           <div className="aeo-brief-card__top">
             <AppLink to="/health-tips" className="btn btn--secondary btn--sm">
               <ArrowLeft size={15} aria-hidden="true" />
-              All Health Guides
+              {t('tipPage.allGuides')}
             </AppLink>
             <span className="eyebrow-badge">
               <Calendar size={14} aria-hidden="true" />
-              Last updated: {formatReadableDate(activeTip.lastUpdated)}
+              {t('common.lastUpdated', { date: formatReadableDate(activeTip.lastUpdated) })}
             </span>
           </div>
 
           <span className="eyebrow-badge">
             <IconGlyph name={activeTip.icon} size={15} />
-            {activeTip.tag} Guide
+            {t('tipPage.tagGuide', { tag: t(`${prefix}.tag`) })}
           </span>
 
-          <h1 className="page-title">{activeTip.title}</h1>
-          <p className="section-subtitle">{activeTip.description}</p>
+          <h1 className="page-title">{tipTitle}</h1>
+          <p className="section-subtitle">{t(`${prefix}.desc`)}</p>
         </div>
 
         <div className="checkout-layout">
           <article className="checkout-main-col">
             <div className="card aeo-brief-card">
-              <h2 className="aeo-brief-card__question">{activeTip.headlineQuestion}</h2>
-              <p className="aeo-brief-card__answer">{activeTip.directAnswer}</p>
-              <p className="policy-clause-card__body">{activeTip.fullNote}</p>
+              <h2 className="aeo-brief-card__question">{t(`${prefix}.q`)}</h2>
+              <p className="aeo-brief-card__answer">{t(`${prefix}.answer`)}</p>
+              <p className="policy-clause-card__body">{t(`${prefix}.note`)}</p>
             </div>
 
             <div className="card policy-clause-card">
-              <h2 className="policy-clause-card__title">Key Wellness Facts at a Glance</h2>
+              <h2 className="policy-clause-card__title">{t('tipPage.keyFactsTitle')}</h2>
               <div className="aeo-key-facts__table-wrap">
                 <table className="aeo-key-facts__table">
                   <tbody>
-                    {activeTip.keyFacts.map((row) => (
-                      <tr key={row.label}>
-                        <th scope="row">{row.label}</th>
-                        <td>{row.value}</td>
+                    {activeTip.keyFacts.map((_, idx) => (
+                      <tr key={idx}>
+                        <th scope="row">{t(`${prefix}.kf${idx}L`)}</th>
+                        <td>{t(`${prefix}.kf${idx}V`)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -173,13 +171,13 @@ export function HealthTipPage({ slug = '' }) {
 
             <div className="card policy-clause-card">
               <h2 className="policy-clause-card__title">
-                How to Practice {activeTip.title} Step by Step
+                {t('tipPage.stepsTitle', { title: tipTitle })}
               </h2>
               <ol className="aeo-steps-list">
-                {activeTip.steps.map((step) => (
-                  <li key={step.title} className="aeo-steps-list__item">
-                    <strong>{step.title}: </strong>
-                    <span>{step.detail}</span>
+                {activeTip.steps.map((_, idx) => (
+                  <li key={idx} className="aeo-steps-list__item">
+                    <strong>{t(`${prefix}.s${idx}T`)}: </strong>
+                    <span>{t(`${prefix}.s${idx}D`)}</span>
                   </li>
                 ))}
               </ol>
@@ -188,17 +186,17 @@ export function HealthTipPage({ slug = '' }) {
             <div className="card policy-clause-card">
               <span className="admin-badge-dummy" style={{ width: 'fit-content' }}>
                 <AlertTriangle size={14} aria-hidden="true" />
-                Safety &amp; Clinical Boundary
+                {t('tipPage.safetyBadge')}
               </span>
               <h2 className="policy-clause-card__title" style={{ marginTop: 'var(--space-xs)' }}>
-                When Should You Consult a Doctor?
+                {t('tipPage.whenDoctorTitle')}
               </h2>
-              <p className="policy-clause-card__body">{activeTip.whenToSeeDoctor}</p>
-              <p className="aeo-disclaimer-text">{activeTip.disclaimer}</p>
+              <p className="policy-clause-card__body">{t(`${prefix}.doc`)}</p>
+              <p className="aeo-disclaimer-text">{t(`${prefix}.disc`)}</p>
             </div>
 
             <div className="card policy-clause-card">
-              <h2 className="policy-clause-card__title">Authoritative Public Health References</h2>
+              <h2 className="policy-clause-card__title">{t('tipPage.refsTitle')}</h2>
               <ul className="guide-bullet-list">
                 {activeTip.references.map((ref) => (
                   <li key={ref.url}>
@@ -221,33 +219,35 @@ export function HealthTipPage({ slug = '' }) {
             <div className="card policy-governance-card">
               <span className="eyebrow-badge">
                 <ShieldCheck size={14} aria-hidden="true" />
-                Medicsys Care Desk
+                {t('tipPage.careDeskBadge')}
               </span>
-              <h2 className="auth-card__title">Need Clinical Guidance in Satanpur?</h2>
+              <h2 className="auth-card__title">{t('tipPage.careDeskTitle')}</h2>
               <p className="benefit-card__desc">
-                Speak with a doctor or schedule preventive blood tests at {companyInfo.brandName},{' '}
-                {companyInfo.locality}.
+                {t('tipPage.careDeskDesc', {
+                  brand: companyInfo.brandName,
+                  locality: companyInfo.locality,
+                })}
               </p>
               <div className="aeo-sidebar-actions">
                 <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                  Book Doctor Consultancy
+                  {t('common.bookDoctor')}
                 </AppLink>
                 <AppLink to="/lab-tests" className="btn btn--accent btn--sm">
-                  Book Lab Tests
+                  {t('common.bookLabTests')}
                 </AppLink>
                 <AppLink to="/wellness-nutrition" className="btn btn--secondary btn--sm">
-                  Wellness &amp; Nutrition Guide
+                  {t('tipPage.wellnessGuideBtn')}
                 </AppLink>
               </div>
             </div>
 
             <div className="card policy-governance-card">
-              <h2 className="auth-card__title">More Everyday Health Tips</h2>
+              <h2 className="auth-card__title">{t('tipPage.moreTipsTitle')}</h2>
               <ul className="aeo-related-list">
                 {otherTips.map((item) => (
                   <li key={item.id}>
                     <AppLink to={item.href} className="service-card__link">
-                      <span>{item.title}</span>
+                      <span>{t(`tip.${item.id}.title`)}</span>
                       <ArrowRight size={14} aria-hidden="true" />
                     </AppLink>
                   </li>

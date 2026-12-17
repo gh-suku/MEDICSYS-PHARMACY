@@ -17,6 +17,7 @@ import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -31,8 +32,6 @@ const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
 /**
  * Physiotherapy Booking Page (`/physiotherapy`).
- * Lists Admin-added physiotherapy programs, daily available slots (with single-booking lock),
- * In-Clinic Visit vs Satanpur Home Visit, Razorpay payment + invoice email, and QR Pass.
  */
 export function PhysiotherapyPage({
   currentUser,
@@ -40,6 +39,7 @@ export function PhysiotherapyPage({
   initialSlots = null,
   onPhysioServicesLoaded = null,
 }) {
+  const { t } = useLanguage();
   const hasInitial = Array.isArray(initialPhysioServices);
   const [loading, setLoading] = useState(() => !hasInitial);
   const [services, setServices] = useState(() => (hasInitial ? initialPhysioServices : []));
@@ -97,11 +97,11 @@ export function PhysiotherapyPage({
         );
       }
     } catch (err) {
-      if (!silent) setErrorMsg(err.message || 'Unable to load available physiotherapy sessions.');
+      if (!silent) setErrorMsg(err.message || t('physio.errGeneric'));
     } finally {
       setLoading(false);
     }
-  }, [onPhysioServicesLoaded]);
+  }, [onPhysioServicesLoaded, t]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -164,7 +164,7 @@ export function PhysiotherapyPage({
     setErrorMsg('');
 
     if (!selectedService || !selectedSlotId) {
-      setErrorMsg('Please select a physiotherapy session and an available time slot.');
+      setErrorMsg(t('physio.errSelectSlot'));
       return;
     }
 
@@ -215,7 +215,7 @@ export function PhysiotherapyPage({
       });
 
       if (checkoutResult.status !== 'paid') {
-        setErrorMsg('Payment was cancelled. The selected physiotherapy slot was not booked.');
+        setErrorMsg(t('physio.errCancelled'));
         return;
       }
 
@@ -237,7 +237,7 @@ export function PhysiotherapyPage({
       });
       await loadData();
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to confirm your physiotherapy booking.');
+      setErrorMsg(err.message || t('physio.errGeneric'));
       await loadData();
     } finally {
       setSubmitting(false);
@@ -252,17 +252,18 @@ export function PhysiotherapyPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Physiotherapy Session Booked
+              {t('physio.confirmedBadge')}
             </span>
             <h1 className="page-title">
-              Booking Confirmed, <span className="text-accent">{b.patientName}</span>
+              {t('physio.confirmedTitle')} <span className="text-accent">{b.patientName}</span>
             </h1>
             <p className="section-subtitle">
-              Your session <strong>{b.serviceName}</strong> ({b.bookingNumber}) is scheduled for{' '}
-              <strong>
-                {b.slotDate} &bull; {b.slotTime}
-              </strong>
-              .
+              {t('physio.confirmedDesc', {
+                service: b.serviceName,
+                booking: b.bookingNumber,
+                date: b.slotDate,
+                time: b.slotTime,
+              })}
             </p>
 
             {confirmedResult.emailNotification?.sent && (
@@ -270,9 +271,10 @@ export function PhysiotherapyPage({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                   <Mail size={16} aria-hidden="true" />
                   <span>
-                    Payment invoice PDF emailed from{' '}
-                    <strong>{confirmedResult.emailNotification.fromEmail}</strong> to{' '}
-                    <strong>{b.patientEmail}</strong>.
+                    {t('common.invoiceEmailed', {
+                      fromEmail: confirmedResult.emailNotification.fromEmail,
+                      toEmail: b.patientEmail,
+                    })}
                   </span>
                 </span>
               </div>
@@ -280,23 +282,25 @@ export function PhysiotherapyPage({
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Session Mode</span>
+                <span className="benefit-card__desc">{t('physio.sessionMode')}</span>
                 <strong>
                   {b.visitMode === 'home_visit'
-                    ? `Home Physiotherapy Visit (${b.distanceKm} km)`
-                    : 'In-Clinic Physiotherapy Session (Satanpur)'}
+                    ? t('physio.modeHome', { km: b.distanceKm })
+                    : t('physio.modeClinic')}
                 </strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Session Fee</span>
+                <span className="benefit-card__desc">{t('physio.sessionFee')}</span>
                 <span>₹{Number(b.sessionFeeInr).toFixed(2)}</span>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Home Visit Fee</span>
-                <span>{Number(b.visitFeeInr) === 0 ? 'FREE' : `₹${Number(b.visitFeeInr).toFixed(2)}`}</span>
+                <span className="benefit-card__desc">{t('physio.homeVisitFee')}</span>
+                <span>
+                  {Number(b.visitFeeInr) === 0 ? t('common.free') : `₹${Number(b.visitFeeInr).toFixed(2)}`}
+                </span>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>Total Paid / Payable</strong>
+                <strong>{t('common.totalPaidPayable')}</strong>
                 <strong>₹{Number(b.totalInr).toFixed(2)}</strong>
               </div>
             </div>
@@ -307,8 +311,8 @@ export function PhysiotherapyPage({
               customerName={b.patientName}
               qrToken={b.qrToken}
               qrVerifyUrl={b.qrVerifyUrl}
-              title="Physiotherapy QR Pass"
-              subtitle="Present this QR pass to the physiotherapist at visit or clinic counter so staff can mark your session Done."
+              title={t('physio.qrTitle')}
+              subtitle={t('physio.qrSubtitle')}
             />
 
             <div className="hero-cta-group">
@@ -317,11 +321,11 @@ export function PhysiotherapyPage({
                 className="btn btn--primary"
                 onClick={() => setConfirmedResult(null)}
               >
-                Book Another Session
+                {t('physio.bookAnother')}
               </button>
               <AppLink to="/" className="btn btn--secondary">
                 <Home size={16} aria-hidden="true" />
-                <span>Back to Homepage</span>
+                <span>{t('common.backToHomepage')}</span>
               </AppLink>
             </div>
           </div>
@@ -333,38 +337,37 @@ export function PhysiotherapyPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Physiotherapy' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('nav.physiotherapy') }]}
+        />
         <div className="section-header">
           <span className="eyebrow-badge">
             <Activity size={15} aria-hidden="true" />
-            Physiotherapy &amp; Rehab Care
+            {t('physio.badge')}
           </span>
           <h1 className="page-title">
-            Book <span className="text-accent">Physiotherapy Sessions</span>
+            {t('physio.titleLead')} <span className="text-accent">{t('physio.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Choose guided orthopedic, neuro, pain relief, or post-surgery physiotherapy at our
-            Satanpur clinic or book a home visit within 15 km. Booked slots lock immediately.
-          </p>
+          <p className="section-subtitle">{t('physio.subtitle')}</p>
         </div>
 
         <AeoKeyFacts
           id="physiotherapy-facts"
-          eyebrow="Physiotherapy & Home Visit Guide"
-          question="How do I book an in-clinic or home physiotherapy session in Satanpur?"
-          directAnswer="Pick the physiotherapy program you need below, choose In-Clinic Session (₹0 extra fee) or Home Physiotherapy Visit within 15 km of Satanpur (first 5 km FREE, then ₹20/km), reserve an open daily time slot, and confirm via Razorpay online or offline payment."
+          eyebrow={t('physio.aeoEyebrow')}
+          question={t('physio.aeoQ')}
+          directAnswer={t('physio.aeoA')}
           facts={[
-            { label: 'Visit Modes', value: 'In-Clinic Session (Free) or Home Visit (Satanpur <= 15 km)' },
-            { label: 'Home Visit Charge', value: 'First 5 km FREE, then ₹20/km up to 15 km' },
-            { label: 'Session Duration', value: '30 to 60 mins guided therapy per slot' },
-            { label: 'Slot Protection', value: 'Single-patient slot lock with verified QR check-in' },
+            { label: t('physio.aeoFact1L'), value: t('physio.aeoFact1V') },
+            { label: t('physio.aeoFact2L'), value: t('physio.aeoFact2V') },
+            { label: t('physio.aeoFact3L'), value: t('physio.aeoFact3V') },
+            { label: t('physio.aeoFact4L'), value: t('physio.aeoFact4V') },
           ]}
-          stepsHeading="How to Book Physiotherapy"
+          stepsHeading={t('physio.aeoStepsHeading')}
           steps={[
-            { title: 'Select Rehab Program', detail: 'Compare orthopedic, posture, sports, and pain management sessions.' },
-            { title: 'Choose Clinic or Home Visit', detail: 'Visit our Ward Number 01 clinic (₹0) or book Satanpur home therapy.' },
-            { title: 'Lock Daily Time Slot', detail: 'Slots lock automatically once reserved so your therapist is dedicated to you.' },
-            { title: 'Check In with QR Pass', detail: 'Present your PHY booking QR pass at clinic check-in or therapist home arrival.' },
+            { title: t('physio.aeoS1T'), detail: t('physio.aeoS1D') },
+            { title: t('physio.aeoS2T'), detail: t('physio.aeoS2D') },
+            { title: t('physio.aeoS3T'), detail: t('physio.aeoS3D') },
+            { title: t('physio.aeoS4T'), detail: t('physio.aeoS4D') },
           ]}
         />
 
@@ -377,31 +380,28 @@ export function PhysiotherapyPage({
 
         {loading ? (
           <div className="card catalog-empty-card">
-            <h2 className="auth-card__title">Loading Physiotherapy Programs &amp; Daily Slots...</h2>
+            <h2 className="auth-card__title">{t('physio.loading')}</h2>
           </div>
         ) : services.length === 0 ? (
           <div className="card catalog-empty-card">
             <span className="icon-circle">
               <Activity size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">Physiotherapy Schedule Updating</h2>
-            <p className="benefit-card__desc">
-              Physiotherapy programs and daily therapy slots are currently being updated. Please check
-              back shortly or book a doctor consultation or diagnostic test.
-            </p>
+            <h2 className="auth-card__title">{t('physio.emptyTitle')}</h2>
+            <p className="benefit-card__desc">{t('physio.emptyDesc')}</p>
             <div className="hero-cta-group">
               <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                Book Doctor Consultancy
+                {t('common.bookDoctor')}
               </AppLink>
               <AppLink to="/lab-tests" className="btn btn--secondary btn--sm">
-                Book Lab Tests
+                {t('common.bookLabTests')}
               </AppLink>
             </div>
           </div>
         ) : (
           <div className="checkout-layout">
             <div className="checkout-main-col">
-              <div className="catalog-category-strip" role="group" aria-label="Filter physiotherapy services">
+              <div className="catalog-category-strip" role="group" aria-label={t('physio.filterAria')}>
                 {categories.map((cat) => (
                   <button
                     key={cat}
@@ -411,7 +411,7 @@ export function PhysiotherapyPage({
                     }`}
                     onClick={() => setSelectedCategory(cat)}
                   >
-                    {cat}
+                    {cat === 'All' ? t('common.all') : cat}
                   </button>
                 ))}
               </div>
@@ -447,14 +447,15 @@ export function PhysiotherapyPage({
                           </div>
                           {item.doctorName && (
                             <div className="benefit-card__desc">
-                              Supervised by {item.doctorName}
+                              {t('common.supervisedBy', { name: item.doctorName })}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="service-select-card__footer">
                         <span className="card-pill-tag">
-                          {openCount} {openCount === 1 ? 'Open Slot' : 'Open Slots'}
+                          {openCount}{' '}
+                          {openCount === 1 ? t('common.openSlotSingular') : t('common.openSlotPlural')}
                         </span>
                         <strong>₹{Number(item.priceInr).toFixed(0)}</strong>
                       </div>
@@ -469,17 +470,17 @@ export function PhysiotherapyPage({
                     <span className="checkout-step-num">1</span>
                     <div>
                       <h2 className="auth-card__title">
-                        Select Date &amp; Time Slot for {selectedService.name}
+                        {t('physio.step1Title', { name: selectedService.name })}
                       </h2>
                       <p className="benefit-card__desc">
-                        Guidance: {selectedService.preparation}
+                        {t('physio.guidanceLabel', { prep: selectedService.preparation })}
                       </p>
                     </div>
                   </div>
 
                   {availableDates.length === 0 ? (
                     <div className="demo-notice">
-                      No upcoming physiotherapy slots have been added for {selectedService.name} yet.
+                      {t('physio.noSlots', { name: selectedService.name })}
                     </div>
                   ) : (
                     <>
@@ -489,7 +490,7 @@ export function PhysiotherapyPage({
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
                         >
                           <Calendar size={14} aria-hidden="true" />
-                          Available Dates
+                          {t('common.availableDates')}
                         </span>
                         <div className="checkout-distance-pills">
                           {availableDates.map((d) => (
@@ -516,7 +517,7 @@ export function PhysiotherapyPage({
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
                         >
                           <Clock size={14} aria-hidden="true" />
-                          Time Slots ({selectedDate}) &mdash; Booked slots are locked
+                          {t('common.timeSlotsLocked', { date: selectedDate })}
                         </span>
                         <div className="slot-picker-grid">
                           {slotsForDate.map((slot) => {
@@ -537,7 +538,11 @@ export function PhysiotherapyPage({
                               >
                                 <span>{slot.slotTime}</span>
                                 <span className="slot-pill-btn__tag">
-                                  {slot.isBooked ? 'Booked' : active ? 'Selected' : 'Open'}
+                                  {slot.isBooked
+                                    ? t('common.booked')
+                                    : active
+                                      ? t('common.selected')
+                                      : t('common.open')}
                                 </span>
                               </button>
                             );
@@ -549,7 +554,7 @@ export function PhysiotherapyPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">2</span>
-                    <h2 className="auth-card__title">Therapy Visit Mode</h2>
+                    <h2 className="auth-card__title">{t('physio.step2Title')}</h2>
                   </div>
 
                   <div className="checkout-option-grid">
@@ -564,10 +569,10 @@ export function PhysiotherapyPage({
                         <span className="icon-circle">
                           <Store size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">FREE</span>
+                        <span className="card-pill-tag">{t('common.free')}</span>
                       </div>
-                      <div className="tip-row-card__title">In-Clinic Session</div>
-                      <p className="benefit-card__desc">Satanpur Physiotherapy Desk</p>
+                      <div className="tip-row-card__title">{t('physio.clinicTitle')}</div>
+                      <p className="benefit-card__desc">{t('physio.clinicDesc')}</p>
                     </button>
 
                     <button
@@ -581,14 +586,15 @@ export function PhysiotherapyPage({
                         <span className="icon-circle">
                           <Home size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">
-                          First {DELIVERY_CONFIG.freeDistanceKm} km FREE
-                        </span>
+                        <span className="card-pill-tag">{t('checkout.freeFirst5')}</span>
                       </div>
-                      <div className="tip-row-card__title">Home Physiotherapy Visit</div>
+                      <div className="tip-row-card__title">{t('physio.homeTitle')}</div>
                       <p className="benefit-card__desc">
-                        {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹
-                        {DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
+                        {t('checkout.deliveryDesc', {
+                          village: DELIVERY_CONFIG.allowedVillage,
+                          maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                          rate: DELIVERY_CONFIG.ratePerKmInr,
+                        })}
                       </p>
                     </button>
                   </div>
@@ -607,14 +613,14 @@ export function PhysiotherapyPage({
                               }`}
                               onClick={() => setDistanceInput(String(km))}
                             >
-                              {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                              {km} km ({fee === 0 ? t('common.free') : `₹${fee}`})
                             </button>
                           );
                         })}
                       </div>
                       <div className="auth-two-col">
                         <label className="field-group">
-                          <span className="field-label">Village (Satanpur Only)</span>
+                          <span className="field-label">{t('common.villageLabel')}</span>
                           <input
                             type="text"
                             className="form-input"
@@ -624,7 +630,7 @@ export function PhysiotherapyPage({
                           />
                         </label>
                         <label className="field-group">
-                          <span className="field-label">Distance (km)</span>
+                          <span className="field-label">{t('common.distanceKmLabel')}</span>
                           <input
                             type="number"
                             step="0.1"
@@ -638,11 +644,11 @@ export function PhysiotherapyPage({
                         </label>
                       </div>
                       <label className="field-group">
-                        <span className="field-label">House / Ward Address in Satanpur</span>
+                        <span className="field-label">{t('common.addressSatanpurLabel')}</span>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="House No., Ward / Tola, Satanpur"
+                          placeholder={t('common.addressShortPlaceholder')}
                           minLength={5}
                           value={addressLine}
                           onChange={(e) => setAddressLine(e.target.value)}
@@ -654,16 +660,16 @@ export function PhysiotherapyPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">3</span>
-                    <h2 className="auth-card__title">Patient Details</h2>
+                    <h2 className="auth-card__title">{t('lab.step3Title')}</h2>
                   </div>
 
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Patient Full Name</span>
+                      <span className="field-label">{t('common.patientFullName')}</span>
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Enter patient name"
+                        placeholder={t('common.patientNamePlaceholder')}
                         minLength={2}
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
@@ -671,7 +677,7 @@ export function PhysiotherapyPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Mobile Number</span>
+                      <span className="field-label">{t('common.mobileNumber')}</span>
                       <input
                         type="tel"
                         className="form-input"
@@ -686,7 +692,7 @@ export function PhysiotherapyPage({
                   <div className="auth-two-col">
                     <label className="field-group">
                       <span className="field-label">
-                        Email (for Invoice from account@medicsyspharmacy.in)
+                        {t('common.emailInvoiceLabel', { email: 'account@medicsyspharmacy.in' })}
                       </span>
                       <input
                         type="email"
@@ -698,13 +704,13 @@ export function PhysiotherapyPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Age (Optional)</span>
+                      <span className="field-label">{t('common.ageOptional')}</span>
                       <input
                         type="number"
                         min={0}
                         max={120}
                         className="form-input"
-                        placeholder="e.g. 42"
+                        placeholder="42"
                         value={patientAge}
                         onChange={(e) => setPatientAge(e.target.value)}
                       />
@@ -712,11 +718,11 @@ export function PhysiotherapyPage({
                   </div>
 
                   <label className="field-group">
-                    <span className="field-label">Pain Area / Mobility Notes (Optional)</span>
+                    <span className="field-label">{t('physio.notesLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Knee stiffness, back pain, post-fracture mobility, etc."
+                      placeholder={t('physio.notesPlaceholder')}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                     />
@@ -724,7 +730,7 @@ export function PhysiotherapyPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">4</span>
-                    <h2 className="auth-card__title">Payment Method</h2>
+                    <h2 className="auth-card__title">{t('common.paymentMethod')}</h2>
                   </div>
 
                   <div className="checkout-pay-list">
@@ -741,14 +747,14 @@ export function PhysiotherapyPage({
                           <Smartphone size={17} aria-hidden="true" />
                         </span>
                         <div>
-                          <div className="tip-row-card__title">Razorpay Online Payment</div>
-                          <div className="tip-row-card__desc">
-                            Instant slot confirmation + PDF invoice emailed
-                          </div>
+                          <div className="tip-row-card__title">{t('common.razorpayTitle')}</div>
+                          <div className="tip-row-card__desc">{t('common.razorpaySlotDesc')}</div>
                         </div>
                       </div>
                       <span className="card-pill-tag">
-                        {paymentConfig?.razorpayMode === 'test' ? 'Test Mode' : 'UPI / Cards'}
+                        {paymentConfig?.razorpayMode === 'test'
+                          ? t('common.testMode')
+                          : t('common.upiCards')}
                       </span>
                     </button>
 
@@ -766,12 +772,12 @@ export function PhysiotherapyPage({
                         </span>
                         <div>
                           <div className="tip-row-card__title">
-                            {isHomeVisit ? 'Pay on Home Visit' : 'Pay at Clinic Desk'}
+                            {isHomeVisit ? t('physio.payOnHome') : t('physio.payAtDesk')}
                           </div>
-                          <div className="tip-row-card__desc">Cash or UPI</div>
+                          <div className="tip-row-card__desc">{t('common.cashOrUpi')}</div>
                         </div>
                       </div>
-                      <span className="card-pill-tag">Offline</span>
+                      <span className="card-pill-tag">{t('common.offline')}</span>
                     </button>
                   </div>
 
@@ -783,10 +789,10 @@ export function PhysiotherapyPage({
                     <ShieldCheck size={17} aria-hidden="true" />
                     <span>
                       {submitting
-                        ? 'Confirming Session...'
+                        ? t('physio.submitting')
                         : paymentMethod === 'razorpay'
-                          ? `Pay ₹${grandTotal.toFixed(2)} & Book Session`
-                          : `Confirm Physiotherapy (₹${grandTotal.toFixed(2)})`}
+                          ? t('physio.payAndBook', { total: grandTotal.toFixed(2) })
+                          : t('physio.confirmOffline', { total: grandTotal.toFixed(2) })}
                     </span>
                   </button>
                 </form>
@@ -794,7 +800,7 @@ export function PhysiotherapyPage({
             </div>
 
             <aside className="card account-sidebar checkout-summary-sidebar">
-              <h2 className="auth-card__title">Physiotherapy Summary</h2>
+              <h2 className="auth-card__title">{t('physio.summaryTitle')}</h2>
               {selectedService ? (
                 <div className="tips-list">
                   <div className="cart-item-row">
@@ -810,56 +816,43 @@ export function PhysiotherapyPage({
                   )}
                   <div className="cart-summary-box">
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Session Fee</span>
+                      <span className="benefit-card__desc">{t('physio.sessionFee')}</span>
                       <span>₹{Number(selectedService.priceInr).toFixed(2)}</span>
                     </div>
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Home Visit Fee</span>
-                      <span>{visitFee === 0 ? 'FREE' : `₹${visitFee.toFixed(2)}`}</span>
+                      <span className="benefit-card__desc">{t('physio.homeVisitFee')}</span>
+                      <span>{visitFee === 0 ? t('common.free') : `₹${visitFee.toFixed(2)}`}</span>
                     </div>
                     <div className="auth-row-between checkout-total-row">
-                      <strong>Total Payable</strong>
+                      <strong>{t('common.totalPayable')}</strong>
                       <strong>₹{grandTotal.toFixed(2)}</strong>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="benefit-card__desc">
-                  Select a physiotherapy session to view pricing and slots.
-                </p>
+                <p className="benefit-card__desc">{t('physio.summaryEmpty')}</p>
               )}
             </aside>
           </div>
         )}
 
         <div className="card service-seo-overview">
-          <h2 className="auth-card__title">Physiotherapy &amp; Rehabilitation in Satanpur</h2>
-          <p className="benefit-card__desc">
-            Book orthopedic rehabilitation, neuro physiotherapy, posture recovery, and pain relief
-            sessions at Medicsys Pharmacy in Satanpur, Samastipur. Choose free in-clinic sessions
-            or doorstep home visits within 15 km of Satanpur (first 5 km FREE, then ₹20/km).
-          </p>
+          <h2 className="auth-card__title">{t('physio.seoTitle')}</h2>
+          <p className="benefit-card__desc">{t('physio.seoDesc')}</p>
           <div className="service-seo-overview__grid">
             <div>
-              <h3 className="benefit-card__title">Satanpur Home Visits</h3>
+              <h3 className="benefit-card__title">{t('physio.seoC1T')}</h3>
               <p className="benefit-card__desc">
-                Convenient home physiotherapy across Satanpur (up to 15 km radius: first 5 km FREE,
-                then ₹20/km) or zero extra visit charge at our {companyInfo.streetAddress} clinic.
+                {t('physio.seoC1D', { address: companyInfo.streetAddress })}
               </p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Dedicated One-on-One Slots</h3>
-              <p className="benefit-card__desc">
-                Daily morning and evening sessions lock automatically once booked so patients get
-                unrushed therapeutic attention without overlap.
-              </p>
+              <h3 className="benefit-card__title">{t('physio.seoC2T')}</h3>
+              <p className="benefit-card__desc">{t('physio.seoC2D')}</p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Transparent Billing &amp; QR Check-In</h3>
-              <p className="benefit-card__desc">
-                Server-verified session pricing, instant confirmation, digital PDF receipts, and a
-                verifiable QR pass checked by our therapy staff.
-              </p>
+              <h3 className="benefit-card__title">{t('physio.seoC3T')}</h3>
+              <p className="benefit-card__desc">{t('physio.seoC3D')}</p>
             </div>
           </div>
         </div>

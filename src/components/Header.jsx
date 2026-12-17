@@ -1,13 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Menu, QrCode, Search, ShoppingCart, User, X } from 'lucide-react';
+import { Check, ChevronDown, Globe, Menu, QrCode, Search, ShoppingCart, User, X } from 'lucide-react';
 import { navigationLinks } from '../data/siteData';
+import { LANGUAGE_META, LANGUAGE_OPTIONS } from '../i18n/languages';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
 import { BrandLogo } from './BrandLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
+
+const SUBLINK_KEY_BY_ROUTE = {
+  '/products': 'nav.allProducts',
+  '/prescription-medicines': 'nav.uploadRx',
+  '/doctor-consultancy': 'nav.doctorConsultancy',
+  '/lab-tests': 'nav.labTests',
+  '/physiotherapy': 'nav.physiotherapy',
+  '/vaccination': 'nav.vaccination',
+  '/satanpur-delivery': 'nav.satanpurDelivery',
+  '/#services': 'nav.allServices',
+  '/scan-qr': 'nav.qrDesk',
+};
+
+const NAV_KEY_BY_ID = {
+  home: 'nav.home',
+  products: 'nav.products',
+  services: 'nav.services',
+  'health-tips': 'nav.healthTips',
+  about: 'nav.about',
+  contact: 'nav.contact',
+};
 
 /**
  * Site Navigation Header
- * Includes brand logo, dropdown navigation menus, search trigger,
- * cart badge trigger, dedicated Login/Sign Up route button, and mobile drawer.
+ * Includes brand logo, dropdown navigation menus, compact language selector,
+ * search trigger, cart badge trigger, Login/Sign Up route button, and mobile drawer.
  */
 export function Header({
   cartCount,
@@ -20,9 +44,11 @@ export function Header({
   onSelectTip,
 }) {
   const { pathname } = useRouter();
+  const { language, setLanguage, t } = useLanguage();
   const [activeNav, setActiveNav] = useState('home');
   const [openDropdown, setOpenDropdown] = useState(null);
   const [pinnedDropdown, setPinnedDropdown] = useState(null);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(null);
   const [scrolled, setScrolled] = useState(false);
@@ -40,6 +66,7 @@ export function Header({
     cancelCloseTimer();
     setOpenDropdown(null);
     setPinnedDropdown(null);
+    setLangMenuOpen(false);
     setMobileMenuOpen(false);
   };
 
@@ -71,6 +98,7 @@ export function Header({
 
   const handleOpenOnHover = (itemId) => {
     cancelCloseTimer();
+    setLangMenuOpen(false);
     setOpenDropdown(itemId);
     setPinnedDropdown((prev) => (prev && prev !== itemId ? null : prev));
   };
@@ -84,6 +112,7 @@ export function Header({
 
   const handleTriggerClick = (itemId) => {
     cancelCloseTimer();
+    setLangMenuOpen(false);
     const currentlyVisible = openDropdown === itemId || pinnedDropdown === itemId;
     if (currentlyVisible) {
       if (pinnedDropdown === itemId) {
@@ -111,27 +140,47 @@ export function Header({
 
   const canScanQr = Boolean(currentUser?.canScanQr);
 
+  const translateSubItem = (sub) => {
+    if (sub.tipId) {
+      return { ...sub, label: t(`tip.${sub.tipId}.title`) };
+    }
+    const routeKey = SUBLINK_KEY_BY_ROUTE[sub.routeTo || sub.href];
+    if (routeKey) {
+      return { ...sub, label: t(routeKey) };
+    }
+    return sub;
+  };
+
   const liveNavLinks = navigationLinks.map((item) => {
+    const navLabel = NAV_KEY_BY_ID[item.id] ? t(NAV_KEY_BY_ID[item.id]) : item.label;
     if (item.id === 'services') {
       return {
         ...item,
+        label: navLabel,
         dropdown: [
-          ...item.dropdown,
+          ...item.dropdown.map(translateSubItem),
           ...(canScanQr
-            ? [{ label: 'Delivery & QR Desk', href: '/scan-qr', routeTo: '/scan-qr' }]
+            ? [{ label: t('nav.qrDesk'), href: '/scan-qr', routeTo: '/scan-qr' }]
             : []),
         ],
       };
     }
-    if (item.id !== 'products') return item;
+    if (item.id !== 'products') {
+      return {
+        ...item,
+        label: navLabel,
+        dropdown: item.dropdown ? item.dropdown.map(translateSubItem) : item.dropdown,
+      };
+    }
     const prodList = Array.isArray(products)
       ? products.filter((p) => p && p.isActive !== false && p.slug)
       : [];
     void categories;
     return {
       ...item,
+      label: navLabel,
       dropdown: [
-        { label: 'All Pharmacy Products', href: '/products', routeTo: '/products' },
+        { label: t('nav.allProducts'), href: '/products', routeTo: '/products' },
         ...prodList.slice(0, 12).map((prod) => ({
           label: prod.name || prod.title || prod.slug,
           href: `/product/${encodeURIComponent(prod.slug)}`,
@@ -141,9 +190,10 @@ export function Header({
     };
   });
 
-  const profileFullName = currentUser?.fullName?.trim() || 'Account';
-  const profileFirstName = profileFullName.split(/\s+/)[0] || 'Account';
+  const profileFullName = currentUser?.fullName?.trim() || t('common.account');
+  const profileFirstName = profileFullName.split(/\s+/)[0] || t('common.account');
   const isAccountRoute = pathname === '/account' || pathname === '/profile';
+  const activeLangMeta = LANGUAGE_META[language] || LANGUAGE_META.en;
 
   return (
     <header
@@ -154,12 +204,15 @@ export function Header({
         <div className="header-bar">
           <BrandLogo variant="light" />
 
-          <nav className="header-nav" aria-label="Primary Navigation">
+          <nav className="header-nav" aria-label={t('nav.primaryAria')}>
             {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isOpen = openDropdown === item.id || pinnedDropdown === item.id;
               const isRouteActive =
-                (item.id === 'products' && (pathname === '/products' || pathname.startsWith('/category/') || pathname.startsWith('/product/'))) ||
+                (item.id === 'products' &&
+                  (pathname === '/products' ||
+                    pathname.startsWith('/category/') ||
+                    pathname.startsWith('/product/'))) ||
                 (item.id === 'services' &&
                   (pathname === '/doctor-consultancy' ||
                     pathname === '/lab-tests' ||
@@ -244,10 +297,56 @@ export function Header({
           </nav>
 
           <div className="header-actions">
+            <div className="nav-item header-lang-menu">
+              <button
+                type="button"
+                className={`header-lang-trigger ${langMenuOpen ? 'header-lang-trigger--active' : ''}`}
+                aria-label={`${t('lang.switchAria')} (${activeLangMeta.label})`}
+                aria-expanded={langMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setOpenDropdown(null);
+                  setPinnedDropdown(null);
+                  setLangMenuOpen((prev) => !prev);
+                }}
+              >
+                <Globe size={15} aria-hidden="true" />
+                <span className="header-lang-trigger__code">{activeLangMeta.shortLabel}</span>
+                <ChevronDown size={12} aria-hidden="true" className="header-lang-trigger__chev" />
+              </button>
+
+              {langMenuOpen && (
+                <div className="nav-dropdown-wrap nav-dropdown-wrap--end">
+                  <div className="nav-dropdown header-lang-dropdown" role="menu" aria-label={t('lang.switchAria')}>
+                    {LANGUAGE_OPTIONS.map((opt) => {
+                      const active = language === opt.code;
+                      return (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          className={`nav-dropdown__link ${active ? 'header-lang-opt--active' : ''}`}
+                          lang={opt.htmlLang}
+                          onClick={async () => {
+                            await setLanguage(opt.code);
+                            setLangMenuOpen(false);
+                          }}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check size={14} className="text-primary-brand" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className="icon-btn"
-              aria-label="Search medicines and tips"
+              aria-label={t('header.searchAria')}
               onClick={onOpenSearch}
             >
               <Search size={18} aria-hidden="true" />
@@ -256,7 +355,7 @@ export function Header({
             <button
               type="button"
               className="icon-btn"
-              aria-label={`Shopping cart (${cartCount} items)`}
+              aria-label={t('header.cartAria', { count: cartCount })}
               onClick={onOpenCart}
             >
               <ShoppingCart size={18} aria-hidden="true" />
@@ -267,10 +366,10 @@ export function Header({
               <AppLink
                 to="/scan-qr"
                 className="btn btn--secondary btn--sm header-auth-desktop"
-                aria-label="Delivery & QR Verification Desk"
+                aria-label={t('nav.qrDesk')}
               >
                 <QrCode size={15} aria-hidden="true" />
-                <span>QR Desk</span>
+                <span>{t('nav.qrDeskShort')}</span>
               </AppLink>
             )}
 
@@ -280,8 +379,8 @@ export function Header({
                 className={`header-profile-btn header-auth-desktop ${
                   isAccountRoute ? 'header-profile-btn--active' : ''
                 }`}
-                aria-label={`${profileFullName} — Profile & Account Settings`}
-                title={`${profileFullName} — Profile & Account Settings`}
+                aria-label={t('header.profileAria', { name: profileFullName })}
+                title={t('header.profileAria', { name: profileFullName })}
               >
                 <span className="header-profile-btn__avatar" aria-hidden="true">
                   <User size={14} />
@@ -294,16 +393,19 @@ export function Header({
                 className="btn btn--primary btn--sm header-auth-desktop header-login-btn"
               >
                 <User size={15} aria-hidden="true" />
-                <span>Login / Sign Up</span>
+                <span>{t('header.loginSignup')}</span>
               </AppLink>
             )}
 
             <button
               type="button"
               className="icon-btn mobile-toggle"
-              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-label={mobileMenuOpen ? t('header.closeMenu') : t('header.openMenu')}
               aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setLangMenuOpen(false);
+                setMobileMenuOpen((prev) => !prev);
+              }}
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -311,7 +413,12 @@ export function Header({
         </div>
 
         {mobileMenuOpen && (
-          <div className="mobile-drawer" role="region" aria-label="Mobile Navigation">
+          <div className="mobile-drawer" role="region" aria-label={t('nav.mobileAria')}>
+            <div className="mobile-lang-bar">
+              <span className="mobile-lang-bar__label">{t('lang.label')}</span>
+              <LanguageSwitcher variant="panel" showIcon={false} />
+            </div>
+
             {liveNavLinks.map((item) => {
               const hasDropdown = Boolean(item.dropdown?.length);
               const isExpanded = mobileExpanded === item.id;
@@ -377,7 +484,7 @@ export function Header({
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   <QrCode size={15} aria-hidden="true" />
-                  <span>Delivery &amp; QR Desk</span>
+                  <span>{t('nav.qrDesk')}</span>
                 </AppLink>
               )}
               {currentUser ? (
@@ -391,7 +498,7 @@ export function Header({
                   </span>
                   <span className="mobile-profile-card__meta">
                     <span className="mobile-profile-card__name">{profileFullName}</span>
-                    <span className="mobile-profile-card__caption">Profile &amp; Account Settings</span>
+                    <span className="mobile-profile-card__caption">{t('header.profileCaption')}</span>
                   </span>
                 </AppLink>
               ) : (
@@ -401,14 +508,14 @@ export function Header({
                     className="btn btn--primary"
                     onClick={() => setMobileMenuOpen(false)}
                   >
-                    Login
+                    {t('header.login')}
                   </AppLink>
                   <AppLink
                     to="/signup"
                     className="btn btn--secondary"
                     onClick={() => setMobileMenuOpen(false)}
                   >
-                    Sign Up
+                    {t('header.signup')}
                   </AppLink>
                 </div>
               )}

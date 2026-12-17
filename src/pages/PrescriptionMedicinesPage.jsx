@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
@@ -23,31 +24,11 @@ import { trackEvent } from '../utils/analytics';
 
 const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
-const RX_GUIDELINES = [
-  {
-    title: 'Doctor Name, Date & Signature',
-    desc: 'Ensure the prescriber name, clinic details, registration number, and date are clearly visible.',
-  },
-  {
-    title: 'Clear, Well-Lit Full Photo',
-    desc: 'Capture the complete prescription flat without glare, shadows, or cropped margins.',
-  },
-  {
-    title: 'Patient Name & Dosage Lines',
-    desc: 'Keep patient details, medicine strength, and duration readable for our licensed pharmacist.',
-  },
-  {
-    title: 'Pharmacist Verification Before Dispatch',
-    desc: 'Our pharmacy desk reviews your Rx, confirms stock & pricing, and coordinates pickup or Satanpur delivery.',
-  },
-];
-
 /**
  * Prescription Medicines Upload & Fulfillment Page (`/prescription-medicines`).
- * Lets users attach/compress a prescription photo, choose Pickup or Satanpur Delivery,
- * and submit directly to the Pharmacy Admin Review Desk.
  */
 export function PrescriptionMedicinesPage({ currentUser }) {
+  const { t } = useLanguage();
   const [patientName, setPatientName] = useState(currentUser?.fullName || '');
   const [patientPhone, setPatientPhone] = useState(currentUser?.phone || '');
   const [patientEmail, setPatientEmail] = useState(currentUser?.email || '');
@@ -106,7 +87,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
     } catch (err) {
       if (uploadSeqRef.current !== seq) return;
       e.target.value = '';
-      setErrorMsg(err?.message || 'Unable to process the selected prescription image.');
+      setErrorMsg(err?.message || t('rx.errSubmit'));
     } finally {
       if (uploadSeqRef.current === seq) {
         setCompressing(false);
@@ -119,7 +100,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
     setErrorMsg('');
 
     if (!imageFile) {
-      setErrorMsg('Please attach a clear image of your medical prescription.');
+      setErrorMsg(t('rx.errNoFile'));
       return;
     }
 
@@ -148,7 +129,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
       if (imagePreview) URL.revokeObjectURL(imagePreview);
       setImagePreview('');
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to submit your prescription right now.');
+      setErrorMsg(err.message || t('rx.errSubmit'));
     } finally {
       setSubmitting(false);
     }
@@ -161,48 +142,46 @@ export function PrescriptionMedicinesPage({ currentUser }) {
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Prescription Received
+              {t('rx.confirmedBadge')}
             </span>
             <h1 className="page-title">
-              Thank You, <span className="text-accent">{submittedRx.patientName}</span>
+              {t('checkout.thankYou')} <span className="text-accent">{submittedRx.patientName}</span>
             </h1>
             <p className="section-subtitle">
-              Your prescription reference <strong>{submittedRx.referenceNumber}</strong> has been
-              received by our pharmacy team for verification and fulfillment.
+              {t('rx.confirmedMsg', { ref: submittedRx.referenceNumber })}
             </p>
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Reference Number</span>
+                <span className="benefit-card__desc">{t('rx.refNumber')}</span>
                 <strong>{submittedRx.referenceNumber}</strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Status</span>
+                <span className="benefit-card__desc">{t('rx.status')}</span>
                 <span className="card-pill-tag">{submittedRx.status}</span>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Fulfillment</span>
+                <span className="benefit-card__desc">{t('checkout.fulfillment')}</span>
                 <strong>
                   {submittedRx.fulfillmentType === 'delivery'
-                    ? `Satanpur Home Delivery (${submittedRx.distanceKm} km)`
-                    : 'Store Counter Pickup (₹0)'}
+                    ? t('checkout.confirmedMsgDelivery', { km: submittedRx.distanceKm })
+                    : `${t('common.storePickup')} (₹0)`}
                 </strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Contact Phone</span>
+                <span className="benefit-card__desc">{t('rx.contactPhone')}</span>
                 <span>{submittedRx.patientPhone}</span>
               </div>
               {submittedRx.addressLine && (
                 <div className="auth-row-between">
-                  <span className="benefit-card__desc">Address</span>
+                  <span className="benefit-card__desc">{t('rx.address')}</span>
                   <span>{submittedRx.addressLine}</span>
                 </div>
               )}
             </div>
 
             <div className="demo-notice">
-              Our licensed pharmacist reviews uploaded prescriptions promptly and confirms medicine
-              availability and total billing with you on {submittedRx.patientPhone}.
+              {t('rx.confirmedNote', { phone: submittedRx.patientPhone })}
             </div>
 
             <div className="hero-cta-group">
@@ -211,15 +190,15 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                 className="btn btn--primary"
                 onClick={() => setSubmittedRx(null)}
               >
-                Upload Another Prescription
+                {t('rx.uploadAnother')}
               </button>
               {currentUser ? (
                 <AppLink to="/account" className="btn btn--secondary">
-                  View My Prescriptions
+                  {t('rx.viewMine')}
                 </AppLink>
               ) : (
                 <AppLink to="/" className="btn btn--secondary">
-                  Back to Homepage
+                  {t('common.backToHomepage')}
                 </AppLink>
               )}
             </div>
@@ -229,49 +208,57 @@ export function PrescriptionMedicinesPage({ currentUser }) {
     );
   }
 
+  const rxGuidelines = [
+    { title: t('rx.g1T'), desc: t('rx.g1D') },
+    { title: t('rx.g2T'), desc: t('rx.g2D') },
+    { title: t('rx.g3T'), desc: t('rx.g3D') },
+    { title: t('rx.g4T'), desc: t('rx.g4D') },
+  ];
+
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Prescription Medicines' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('rx.breadcrumb') }]}
+        />
         <div className="section-header">
           <AppLink to="/#services" className="btn btn--secondary btn--sm" style={{ width: 'fit-content' }}>
             <ArrowLeft size={15} aria-hidden="true" />
-            Back to Services
+            {t('common.backToServices')}
           </AppLink>
           <span className="eyebrow-badge">
             <Pill size={15} aria-hidden="true" />
-            Rx Care Fulfillment
+            {t('rx.badge')}
           </span>
           <h1 className="page-title">
-            Upload <span className="text-accent">Prescription Medicines</span>
+            {t('rx.titleLead')} <span className="text-accent">{t('rx.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Submit a clear image of your doctor&apos;s prescription. Our licensed pharmacy team in
-            Satanpur receives it directly, verifies dosage, and prepares your medicines for pickup
-            or home delivery.
-          </p>
+          <p className="section-subtitle">{t('rx.subtitle')}</p>
         </div>
 
         <AeoKeyFacts
           id="rx-upload-facts"
-          eyebrow="Prescription Filing Guide"
-          question="How do I upload a doctor prescription (parchi) at Medicsys Pharmacy?"
-          directAnswer="Capture a well-lit photo showing your doctor's name, registration number, patient details, date, and medicine list, select Store Pickup (₹0) or Satanpur Home Delivery within 15 km (first 5 km FREE, then ₹20/km), and submit securely. Our licensed pharmacist verifies Schedule H/H1 prescriptions and confirms availability before packing."
+          eyebrow={t('rx.aeoEyebrow')}
+          question={t('rx.aeoQ')}
+          directAnswer={t('rx.aeoA')}
           facts={[
-            { label: 'Accepted Formats', value: 'JPG, PNG, or WebP compressed safely before upload' },
+            { label: t('rx.aeoFact1L'), value: t('rx.aeoFact1V') },
             {
-              label: 'Review Authority',
-              value: `Licensed Pharmacist ${companyInfo.regulatory.pharmacistNameAndReg} at ${companyInfo.streetAddress}`,
+              label: t('rx.aeoFact2L'),
+              value: t('rx.aeoFact2V', {
+                pharmacist: companyInfo.regulatory.pharmacistNameAndReg,
+                address: companyInfo.streetAddress,
+              }),
             },
-            { label: 'Delivery Coverage', value: 'Free Pickup or Satanpur within 15 km (first 5 km FREE, then ₹20/km)' },
-            { label: 'Privacy Storage', value: 'Private non-public files accessible only to owner & reviewing staff' },
+            { label: t('rx.aeoFact3L'), value: t('rx.aeoFact3V') },
+            { label: t('rx.aeoFact4L'), value: t('rx.aeoFact4V') },
           ]}
-          stepsHeading="How to Upload a Prescription in 4 Steps"
+          stepsHeading={t('rx.aeoStepsHeading')}
           steps={[
-            { title: 'Check Doctor Signature & Date', detail: 'Ensure all medicine strengths and instructions remain sharp and uncropped.' },
-            { title: 'Select & Optimize Photo', detail: 'Choose your prescription image; it compresses cleanly inside your browser.' },
-            { title: 'Choose Pickup or Delivery', detail: 'Pick ₹0 Counter Pickup or Satanpur Home Delivery within 15 km (first 5 km free).' },
-            { title: 'Confirm Availability by Phone', detail: 'Our pharmacy desk confirms exact items and total before dispatch.' },
+            { title: t('rx.aeoS1T'), detail: t('rx.aeoS1D') },
+            { title: t('rx.aeoS2T'), detail: t('rx.aeoS2D') },
+            { title: t('rx.aeoS3T'), detail: t('rx.aeoS3D') },
+            { title: t('rx.aeoS4T'), detail: t('rx.aeoS4D') },
           ]}
         />
 
@@ -288,20 +275,18 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               <div className="checkout-step-head">
                 <span className="checkout-step-num">1</span>
                 <div>
-                  <h2 className="auth-card__title">Patient Contact Details</h2>
-                  <p className="benefit-card__desc">
-                    We will contact you once your prescription medicines are verified.
-                  </p>
+                  <h2 className="auth-card__title">{t('rx.step1Title')}</h2>
+                  <p className="benefit-card__desc">{t('rx.step1Desc')}</p>
                 </div>
               </div>
 
               <div className="auth-two-col">
                 <label className="field-group">
-                  <span className="field-label">Patient / Customer Full Name</span>
+                  <span className="field-label">{t('rx.patientCustomerName')}</span>
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="Enter full name"
+                    placeholder={t('common.enterFullName')}
                     minLength={2}
                     maxLength={100}
                     value={patientName}
@@ -311,7 +296,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                 </label>
 
                 <label className="field-group">
-                  <span className="field-label">Mobile Number</span>
+                  <span className="field-label">{t('common.mobileNumber')}</span>
                   <input
                     type="tel"
                     className="form-input"
@@ -324,7 +309,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               </div>
 
               <label className="field-group">
-                <span className="field-label">Email Address (Optional, for updates)</span>
+                <span className="field-label">{t('rx.emailOptional')}</span>
                 <input
                   type="email"
                   className="form-input"
@@ -337,15 +322,13 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               <div className="checkout-step-head">
                 <span className="checkout-step-num">2</span>
                 <div>
-                  <h2 className="auth-card__title">Attach Prescription Image</h2>
-                  <p className="benefit-card__desc">
-                    JPEG, PNG, or WebP photo. Automatically optimized while keeping handwriting crisp.
-                  </p>
+                  <h2 className="auth-card__title">{t('rx.step2Title')}</h2>
+                  <p className="benefit-card__desc">{t('rx.step2Desc')}</p>
                 </div>
               </div>
 
               <label className="field-group">
-                <span className="field-label">Prescription Photo or Scan (Required)</span>
+                <span className="field-label">{t('rx.photoLabel')}</span>
                 <div className="admin-upload-box">
                   <FileImage size={20} className="text-primary-brand" aria-hidden="true" />
                   <input
@@ -359,22 +342,18 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                 </div>
               </label>
 
-              {compressing && (
-                <div className="demo-notice">
-                  Optimizing prescription photo while preserving full clarity and aspect ratio...
-                </div>
-              )}
+              {compressing && <div className="demo-notice">{t('rx.compressing')}</div>}
 
               {imagePreview && (
                 <div className="admin-upload-preview">
-                  <img src={imagePreview} alt="Uploaded prescription preview" />
+                  <img src={imagePreview} alt={t('rx.photoLabel')} />
                   <div>
                     <div className="tip-row-card__title">{imageFile?.name}</div>
                     <div className="benefit-card__desc">
                       {imageMeta?.compressed
                         ? `${formatByteSize(imageMeta.originalBytes)} → ${formatByteSize(
                             imageMeta.compressedBytes
-                          )} (${imageMeta.savedPercent}% smaller)`
+                          )} (-${imageMeta.savedPercent}%)`
                         : formatByteSize(imageFile?.size)}
                       {imageMeta?.width && imageMeta?.height
                         ? ` • ${imageMeta.width}×${imageMeta.height}px`
@@ -387,10 +366,9 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               <div className="checkout-step-head">
                 <span className="checkout-step-num">3</span>
                 <div>
-                  <h2 className="auth-card__title">Pickup or Home Delivery</h2>
+                  <h2 className="auth-card__title">{t('rx.step3Title')}</h2>
                   <p className="benefit-card__desc">
-                    Choose free Store Pickup or Satanpur village delivery (within{' '}
-                    {DELIVERY_CONFIG.maxDistanceKm} km).
+                    {t('rx.step3Desc', { maxKm: DELIVERY_CONFIG.maxDistanceKm })}
                   </p>
                 </div>
               </div>
@@ -407,9 +385,9 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                     <span className="icon-circle">
                       <Store size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">FREE</span>
+                    <span className="card-pill-tag">{t('common.free')}</span>
                   </div>
-                  <div className="tip-row-card__title">Pickup from Store</div>
+                  <div className="tip-row-card__title">{t('checkout.pickupTitle')}</div>
                   <p className="benefit-card__desc">{DELIVERY_CONFIG.storeAddress}</p>
                 </button>
 
@@ -424,11 +402,15 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                     <span className="icon-circle">
                       <Home size={18} aria-hidden="true" />
                     </span>
-                    <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
+                    <span className="card-pill-tag">{t('checkout.freeFirst5')}</span>
                   </div>
-                  <div className="tip-row-card__title">Delivery at Home</div>
+                  <div className="tip-row-card__title">{t('checkout.deliveryTitle')}</div>
                   <p className="benefit-card__desc">
-                    {DELIVERY_CONFIG.allowedVillage} only (up to {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
+                    {t('checkout.deliveryDesc', {
+                      village: DELIVERY_CONFIG.allowedVillage,
+                      maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                      rate: DELIVERY_CONFIG.ratePerKmInr,
+                    })}
                   </p>
                 </button>
               </div>
@@ -447,14 +429,14 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                           }`}
                           onClick={() => setDistanceInput(String(km))}
                         >
-                          {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                          {km} km ({fee === 0 ? t('common.free') : `₹${fee}`})
                         </button>
                       );
                     })}
                   </div>
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Village (Satanpur Only)</span>
+                      <span className="field-label">{t('common.villageLabel')}</span>
                       <input
                         type="text"
                         className="form-input"
@@ -464,7 +446,7 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Distance (km)</span>
+                      <span className="field-label">{t('common.distanceKmLabel')}</span>
                       <input
                         type="number"
                         step="0.1"
@@ -478,11 +460,11 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                     </label>
                   </div>
                   <label className="field-group">
-                    <span className="field-label">House / Ward Address in Satanpur</span>
+                    <span className="field-label">{t('common.addressSatanpurLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="House No., Ward / Tola, Satanpur"
+                      placeholder={t('common.addressShortPlaceholder')}
                       minLength={5}
                       value={addressLine}
                       onChange={(e) => setAddressLine(e.target.value)}
@@ -493,11 +475,11 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               )}
 
               <label className="field-group">
-                <span className="field-label">Notes / Medicine Preferences (Optional)</span>
+                <span className="field-label">{t('rx.notesLabel')}</span>
                 <textarea
                   rows={3}
                   className="form-input"
-                  placeholder="e.g. Need full 15-day course, call before dispatch, or known medicine allergies"
+                  placeholder={t('rx.notesPlaceholder')}
                   maxLength={500}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -512,10 +494,10 @@ export function PrescriptionMedicinesPage({ currentUser }) {
                 <Upload size={17} aria-hidden="true" />
                 <span>
                   {compressing
-                    ? 'Optimizing Image...'
+                    ? t('rx.optimizingBtn')
                     : submitting
-                      ? 'Submitting Prescription...'
-                      : 'Submit Prescription to Pharmacy'}
+                      ? t('rx.submittingBtn')
+                      : t('rx.submitBtn')}
                 </span>
               </button>
             </form>
@@ -524,11 +506,11 @@ export function PrescriptionMedicinesPage({ currentUser }) {
           <aside className="card account-sidebar">
             <span className="eyebrow-badge">
               <ClipboardCheck size={14} aria-hidden="true" />
-              Rx Guidelines
+              {t('rx.guideBadge')}
             </span>
-            <h2 className="auth-card__title">Valid Prescription Checklist</h2>
+            <h2 className="auth-card__title">{t('rx.guideTitle')}</h2>
             <div className="tips-list">
-              {RX_GUIDELINES.map((item) => (
+              {rxGuidelines.map((item) => (
                 <div key={item.title} className="cart-item-row">
                   <div>
                     <div className="tip-row-card__title">{item.title}</div>
@@ -538,19 +520,14 @@ export function PrescriptionMedicinesPage({ currentUser }) {
               ))}
             </div>
 
-            <div className="demo-notice">
-              Need a fresh doctor prescription first? Book a consultation directly with our clinic
-              specialists.
-            </div>
+            <div className="demo-notice">{t('rx.needRxNotice')}</div>
             <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
               <Stethoscope size={15} aria-hidden="true" />
-              <span>Book Doctor Consultancy</span>
+              <span>{t('common.bookDoctor')}</span>
             </AppLink>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ShieldCheck size={15} className="text-primary-brand" aria-hidden="true" />
-              <span className="benefit-card__desc">
-                Reviewed strictly by authorized Medicsys pharmacy personnel.
-              </span>
+              <span className="benefit-card__desc">{t('rx.personnelNote')}</span>
             </div>
           </aside>
         </div>

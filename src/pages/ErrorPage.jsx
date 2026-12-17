@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Home, Mail, RefreshCw } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 
 /**
@@ -8,10 +9,17 @@ import { AppLink } from '../router/RouterContext';
  */
 export function ErrorPage({
   code = '500',
-  title = 'Unexpected System Error',
-  message = 'Something interrupted loading this pharmacy view. You can refresh, return home, or contact our 24 x 7 support team.',
+  title,
+  message,
   onRetry,
 }) {
+  const { t } = useLanguage();
+  const resolvedTitle = title || t('error.defaultTitle');
+  const resolvedMessage = message || t('error.defaultMessage');
+  const words = resolvedTitle.split(' ');
+  const lead = words.slice(0, -1).join(' ');
+  const accent = words.slice(-1)[0] || '';
+
   return (
     <section className="section page-hero-surface">
       <div className="container">
@@ -19,15 +27,15 @@ export function ErrorPage({
           <div className="error-state-card__content">
             <span className="eyebrow-badge">
               <AlertTriangle size={15} aria-hidden="true" />
-              System Notice &bull; {code}
+              {t('error.badge', { code })}
             </span>
 
             <h1 className="page-title">
-              {title.split(' ').slice(0, -1).join(' ')}{' '}
-              <span className="text-accent">{title.split(' ').slice(-1)[0]}</span>
+              {lead ? `${lead} ` : ''}
+              <span className="text-accent">{accent}</span>
             </h1>
 
-            <p className="section-subtitle">{message}</p>
+            <p className="section-subtitle">{resolvedMessage}</p>
 
             <div className="hero-cta-group">
               <button
@@ -36,12 +44,12 @@ export function ErrorPage({
                 onClick={onRetry || (() => window.location.reload())}
               >
                 <RefreshCw size={16} aria-hidden="true" />
-                Try Again
+                {t('error.tryAgain')}
               </button>
 
               <AppLink to="/" className="btn btn--primary">
                 <Home size={16} aria-hidden="true" />
-                Return Home
+                {t('error.returnHome')}
               </AppLink>
 
               <a href={`mailto:${companyInfo.supportEmail}`} className="btn btn--secondary">
@@ -52,15 +60,17 @@ export function ErrorPage({
           </div>
 
           <div className="error-state-card__meta-box">
-            <h2 className="benefit-card__title">24 x 7 Assistance</h2>
+            <h2 className="benefit-card__title">{t('error.assistTitle')}</h2>
             <p className="benefit-card__desc">
-              Support Desk: <strong>{companyInfo.supportEmail}</strong>
+              {t('error.supportDesk')} <strong>{companyInfo.supportEmail}</strong>
             </p>
             <p className="benefit-card__desc">
-              Grievance Officer: <strong>{companyInfo.grievanceOfficer.name}</strong> (
+              {t('footer.grievanceOfficer')} <strong>{companyInfo.grievanceOfficer.name}</strong> (
               {companyInfo.grievanceOfficer.email})
             </p>
-            <p className="benefit-card__desc">Location: {companyInfo.address}</p>
+            <p className="benefit-card__desc">
+              {t('error.location')} {companyInfo.address}
+            </p>
           </div>
         </div>
       </div>

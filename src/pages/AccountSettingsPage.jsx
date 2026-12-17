@@ -14,17 +14,19 @@ import {
   User,
 } from 'lucide-react';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { QrPassCard } from '../components/QrPassCard';
 import { logoutUser, updateAccountProfile } from '../services/authApi';
 import { fetchMyPrescriptions } from '../services/servicesApi';
 import { loadCachedPlacedOrders } from '../utils/localStoreCache';
 
 const ACCOUNT_TABS = [
-  { id: 'profile', label: 'Profile Details', icon: User },
-  { id: 'address', label: 'Saved Address', icon: MapPin },
-  { id: 'preferences', label: 'Notifications & Privacy', icon: Bell },
-  { id: 'records', label: 'Orders & Prescriptions', icon: FileText },
+  { id: 'profile', key: 'account.tab.profile', icon: User },
+  { id: 'address', key: 'account.tab.address', icon: MapPin },
+  { id: 'preferences', key: 'account.tab.preferences', icon: Bell },
+  { id: 'records', key: 'account.tab.records', icon: FileText },
 ];
 
 function buildProfileState(user) {
@@ -52,6 +54,7 @@ export function AccountSettingsPage({
   onOpenCookiePrefs,
 }) {
   const { navigate } = useRouter();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('profile');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
@@ -97,7 +100,7 @@ export function AccountSettingsPage({
     setSavedNotice('');
 
     if (!initialUser) {
-      setErrorNotice('Please sign in first to save profile changes to your Medicsys account.');
+      setErrorNotice(t('account.saveErrGuest'));
       return;
     }
 
@@ -114,7 +117,7 @@ export function AccountSettingsPage({
         healthTipsDigest: profile.healthTipsDigest,
       });
       onUserUpdated?.(res.user);
-      setSavedNotice('Your account settings have been saved.');
+      setSavedNotice(t('account.savedNotice'));
       setTimeout(() => setSavedNotice(''), 4000);
     } catch (err) {
       setErrorNotice(err.message);
@@ -138,15 +141,13 @@ export function AccountSettingsPage({
         <div className="section-header">
           <span className="eyebrow-badge">
             <Settings size={15} aria-hidden="true" />
-            Account Center
+            {t('account.badge')}
           </span>
           <h1 className="page-title">
-            User Profile &amp; <span className="text-accent">Account Settings</span>
+            {t('account.titleLead')}{' '}
+            <span className="text-accent">{t('account.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Manage your contact information, delivery address, privacy preferences, and
-            notification choices.
-          </p>
+          <p className="section-subtitle">{t('account.subtitle')}</p>
         </div>
 
         <div className="account-layout">
@@ -161,7 +162,7 @@ export function AccountSettingsPage({
               </div>
             </div>
 
-            <nav className="account-nav" aria-label="Account Settings Sections">
+            <nav className="account-nav" aria-label={t('account.navAria')}>
               {ACCOUNT_TABS.map((tab) => {
                 const TabIcon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -173,7 +174,7 @@ export function AccountSettingsPage({
                     onClick={() => setActiveTab(tab.id)}
                   >
                     <TabIcon size={17} aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    <span>{t(tab.key)}</span>
                   </button>
                 );
               })}
@@ -183,7 +184,7 @@ export function AccountSettingsPage({
               {initialUser?.canScanQr && (
                 <AppLink to="/scan-qr" className="btn btn--accent btn--sm">
                   <QrCode size={15} aria-hidden="true" />
-                  <span>Delivery &amp; QR Desk</span>
+                  <span>{t('nav.qrDesk')}</span>
                 </AppLink>
               )}
               {initialUser ? (
@@ -193,11 +194,11 @@ export function AccountSettingsPage({
                   onClick={handleLogoutClick}
                 >
                   <LogOut size={15} aria-hidden="true" />
-                  Sign Out
+                  {t('auth.signOut')}
                 </button>
               ) : (
                 <AppLink to="/login" className="btn btn--primary btn--sm">
-                  Sign In / Sign Up
+                  {t('header.loginSignup')}
                 </AppLink>
               )}
             </div>
@@ -206,21 +207,21 @@ export function AccountSettingsPage({
           <div className="card account-panel">
             {!authLoading && !initialUser && (
               <div className="demo-notice">
-                You are viewing as a guest.{' '}
+                {t('account.guestNoticeLead')}{' '}
                 <AppLink to="/login" className="text-primary-brand" style={{ fontWeight: 600 }}>
-                  Sign in
+                  {t('account.guestSignIn')}
                 </AppLink>{' '}
-                or{' '}
+                {t('account.guestOr')}{' '}
                 <AppLink to="/signup" className="text-primary-brand" style={{ fontWeight: 600 }}>
-                  create an account
+                  {t('account.guestSignup')}
                 </AppLink>{' '}
-                to save your profile and delivery address.
+                {t('account.guestNoticeTail')}
               </div>
             )}
 
             {initialUser && (
               <div className="demo-notice">
-                Verified Account &bull; {initialUser.email}
+                {t('account.verified', { email: initialUser.email })}
               </div>
             )}
 
@@ -242,10 +243,10 @@ export function AccountSettingsPage({
 
             {activeTab === 'profile' && (
               <form className="auth-form" onSubmit={handleSave}>
-                <h2 className="auth-card__title">Personal Information</h2>
+                <h2 className="auth-card__title">{t('account.personalInfo')}</h2>
                 <div className="auth-two-col">
                   <label className="field-group">
-                    <span className="field-label">Full Name</span>
+                    <span className="field-label">{t('common.fullName')}</span>
                     <input
                       type="text"
                       className="form-input"
@@ -255,7 +256,7 @@ export function AccountSettingsPage({
                     />
                   </label>
                   <label className="field-group">
-                    <span className="field-label">Mobile Number</span>
+                    <span className="field-label">{t('common.mobileNumber')}</span>
                     <input
                       type="tel"
                       className="form-input"
@@ -267,7 +268,7 @@ export function AccountSettingsPage({
                 </div>
 
                 <label className="field-group">
-                  <span className="field-label">Email Address (Verified)</span>
+                  <span className="field-label">{t('account.emailVerified')}</span>
                   <input
                     type="email"
                     className="form-input"
@@ -283,7 +284,7 @@ export function AccountSettingsPage({
                     className="btn btn--primary"
                     disabled={saving || !initialUser}
                   >
-                    {saving ? 'Saving...' : 'Save Profile Changes'}
+                    {saving ? t('common.saving') : t('account.saveProfile')}
                   </button>
                 </div>
               </form>
@@ -291,9 +292,9 @@ export function AccountSettingsPage({
 
             {activeTab === 'address' && (
               <form className="auth-form" onSubmit={handleSave}>
-                <h2 className="auth-card__title">Delivery Address</h2>
+                <h2 className="auth-card__title">{t('account.deliveryAddress')}</h2>
                 <label className="field-group">
-                  <span className="field-label">Street / Area</span>
+                  <span className="field-label">{t('account.streetArea')}</span>
                   <input
                     type="text"
                     className="form-input"
@@ -304,7 +305,7 @@ export function AccountSettingsPage({
                 </label>
                 <div className="auth-two-col">
                   <label className="field-group">
-                    <span className="field-label">City / District</span>
+                    <span className="field-label">{t('account.cityDistrict')}</span>
                     <input
                       type="text"
                       className="form-input"
@@ -314,7 +315,7 @@ export function AccountSettingsPage({
                     />
                   </label>
                   <label className="field-group">
-                    <span className="field-label">State</span>
+                    <span className="field-label">{t('account.state')}</span>
                     <input
                       type="text"
                       className="form-input"
@@ -325,7 +326,7 @@ export function AccountSettingsPage({
                   </label>
                 </div>
                 <label className="field-group">
-                  <span className="field-label">PIN Code</span>
+                  <span className="field-label">{t('account.pincode')}</span>
                   <input
                     type="text"
                     className="form-input"
@@ -340,7 +341,7 @@ export function AccountSettingsPage({
                     className="btn btn--primary"
                     disabled={saving || !initialUser}
                   >
-                    {saving ? 'Saving...' : 'Save Address'}
+                    {saving ? t('common.saving') : t('account.saveAddress')}
                   </button>
                 </div>
               </form>
@@ -348,13 +349,20 @@ export function AccountSettingsPage({
 
             {activeTab === 'preferences' && (
               <form className="auth-form" onSubmit={handleSave}>
-                <h2 className="auth-card__title">Notifications &amp; Privacy Controls</h2>
+                <h2 className="auth-card__title">{t('account.prefsTitle')}</h2>
+
+                <div className="cart-item-row cookie-lang-modal-row">
+                  <div>
+                    <div className="tip-row-card__title">{t('account.langRowTitle')}</div>
+                    <div className="tip-row-card__desc">{t('account.langRowDesc')}</div>
+                  </div>
+                  <LanguageSwitcher variant="panel" showIcon={false} />
+                </div>
+
                 <label className="cart-item-row" style={{ cursor: 'pointer' }}>
                   <div>
-                    <div className="tip-row-card__title">Order &amp; Prescription Alerts</div>
-                    <div className="tip-row-card__desc">
-                      Receive order status and pharmacy support notifications.
-                    </div>
+                    <div className="tip-row-card__title">{t('account.orderAlertsTitle')}</div>
+                    <div className="tip-row-card__desc">{t('account.orderAlertsDesc')}</div>
                   </div>
                   <input
                     type="checkbox"
@@ -368,10 +376,8 @@ export function AccountSettingsPage({
 
                 <label className="cart-item-row" style={{ cursor: 'pointer' }}>
                   <div>
-                    <div className="tip-row-card__title">Health Tips Updates</div>
-                    <div className="tip-row-card__desc">
-                      Periodic wellness articles from Medicsys Pharmacy.
-                    </div>
+                    <div className="tip-row-card__title">{t('account.tipsAlertsTitle')}</div>
+                    <div className="tip-row-card__desc">{t('account.tipsAlertsDesc')}</div>
                   </div>
                   <input
                     type="checkbox"
@@ -385,10 +391,8 @@ export function AccountSettingsPage({
 
                 <div className="cart-item-row">
                   <div>
-                    <div className="tip-row-card__title">Cookie Consent Preferences</div>
-                    <div className="tip-row-card__desc">
-                      Update functional and analytics cookie choices anytime.
-                    </div>
+                    <div className="tip-row-card__title">{t('account.cookieRowTitle')}</div>
+                    <div className="tip-row-card__desc">{t('account.cookieRowDesc')}</div>
                   </div>
                   <button
                     type="button"
@@ -396,7 +400,7 @@ export function AccountSettingsPage({
                     onClick={onOpenCookiePrefs}
                   >
                     <Cookie size={15} aria-hidden="true" />
-                    Manage Cookies
+                    {t('account.manageCookies')}
                   </button>
                 </div>
 
@@ -406,7 +410,7 @@ export function AccountSettingsPage({
                     className="btn btn--primary"
                     disabled={saving || !initialUser}
                   >
-                    {saving ? 'Saving...' : 'Save Preferences'}
+                    {saving ? t('common.saving') : t('account.savePrefs')}
                   </button>
                 </div>
               </form>
@@ -415,23 +419,26 @@ export function AccountSettingsPage({
             {activeTab === 'records' && (
               <div className="auth-form">
                 <div className="auth-row-between">
-                  <h2 className="auth-card__title">Placed Orders &amp; Prescriptions</h2>
+                  <h2 className="auth-card__title">{t('account.recordsTitle')}</h2>
                   <AppLink to="/prescription-medicines" className="btn btn--primary btn--sm">
                     <Pill size={15} aria-hidden="true" />
-                    <span>Upload Prescription</span>
+                    <span>{t('service.prescription-medicines.cta')}</span>
                   </AppLink>
                 </div>
 
                 {cachedOrders.length > 0 && (
                   <div className="admin-item-list">
                     <h3 className="tip-row-card__title">
-                      Recent Placed Orders ({cachedOrders.length})
+                      {t('account.recentOrders', { count: cachedOrders.length })}
                     </h3>
                     {cachedOrders.map((ord) => {
                       const isOpen = expandedOrderNum === ord.orderNumber;
                       return (
                         <div key={ord.orderNumber} className="card admin-rx-card">
-                          <div className="cart-item-row" style={{ border: 'none', padding: 0, background: 'transparent' }}>
+                          <div
+                            className="cart-item-row"
+                            style={{ border: 'none', padding: 0, background: 'transparent' }}
+                          >
                             <div>
                               <div className="admin-item-row__title">
                                 <span className="tip-row-card__title">{ord.orderNumber}</span>
@@ -440,9 +447,9 @@ export function AccountSettingsPage({
                               </div>
                               <div className="tip-row-card__desc">
                                 {ord.fulfillmentType === 'delivery'
-                                  ? `Satanpur Delivery (${ord.distanceKm} km)`
-                                  : 'Store Pickup'}{' '}
-                                &bull; Total: <strong>₹{Number(ord.totalInr).toFixed(2)}</strong>
+                                  ? t('checkout.confirmedMsgDelivery', { km: ord.distanceKm })
+                                  : t('common.storePickup')}{' '}
+                                &bull; <strong>₹{Number(ord.totalInr).toFixed(2)}</strong>
                               </div>
                             </div>
                             <button
@@ -454,7 +461,7 @@ export function AccountSettingsPage({
                                 )
                               }
                             >
-                              {isOpen ? 'Hide Details' : 'Details & QR'}
+                              {isOpen ? t('account.hideDetails') : t('account.detailsQr')}
                             </button>
                           </div>
 
@@ -475,7 +482,8 @@ export function AccountSettingsPage({
                                           <div className="checkout-item-compact__text">
                                             <div className="tip-row-card__title">{itemName}</div>
                                             <div className="tip-row-card__desc">
-                                              Qty: {item.quantity} &bull; ₹{Number(item.lineTotalInr || 0).toFixed(2)}
+                                              {t('common.qty')}: {item.quantity} &bull; ₹
+                                              {Number(item.lineTotalInr || 0).toFixed(2)}
                                             </div>
                                           </div>
                                         </div>
@@ -491,8 +499,8 @@ export function AccountSettingsPage({
                                   customerName={ord.customerName}
                                   qrToken={ord.qrToken}
                                   qrVerifyUrl={ord.qrVerifyUrl}
-                                  title="Customer Delivery Confirmation QR Pass"
-                                  subtitle="Show this QR pass to your delivery partner upon handover."
+                                  title={t('checkout.qrTitle')}
+                                  subtitle={t('checkout.qrSubtitle')}
                                 />
                               )}
                             </div>
@@ -504,7 +512,7 @@ export function AccountSettingsPage({
                 )}
 
                 {loadingRx ? (
-                  <p className="benefit-card__desc">Loading your submitted prescriptions...</p>
+                  <p className="benefit-card__desc">{t('account.loadingRx')}</p>
                 ) : myPrescriptions.length === 0 ? (
                   <div className="cart-item-row">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
@@ -512,14 +520,12 @@ export function AccountSettingsPage({
                         <ShieldCheck size={20} />
                       </span>
                       <div>
-                        <div className="tip-row-card__title">No Uploaded Prescriptions Yet</div>
-                        <div className="tip-row-card__desc">
-                          Upload your doctor&apos;s prescription photo to track pharmacist review and delivery here.
-                        </div>
+                        <div className="tip-row-card__title">{t('account.noRxTitle')}</div>
+                        <div className="tip-row-card__desc">{t('account.noRxDesc')}</div>
                       </div>
                     </div>
                     <AppLink to="/#products" className="btn btn--secondary btn--sm">
-                      Browse Catalog
+                      {t('account.browseCatalog')}
                     </AppLink>
                   </div>
                 ) : (
@@ -539,15 +545,17 @@ export function AccountSettingsPage({
                             </div>
                             <div className="tip-row-card__desc">
                               {rx.fulfillmentType === 'delivery'
-                                ? `Satanpur Delivery (${rx.distanceKm} km)`
-                                : 'Store Pickup'}{' '}
+                                ? t('checkout.confirmedMsgDelivery', { km: rx.distanceKm })
+                                : t('common.storePickup')}{' '}
                               {rx.quotedTotalInr !== null && rx.quotedTotalInr !== undefined
-                                ? `• Quoted: ₹${Number(rx.quotedTotalInr).toFixed(2)}`
+                                ? `• ${t('account.quoted', {
+                                    amount: Number(rx.quotedTotalInr).toFixed(2),
+                                  })}`
                                 : ''}
                             </div>
                             {rx.adminNotes && (
                               <div className="benefit-card__desc">
-                                Pharmacist Note: {rx.adminNotes}
+                                {t('account.pharmacistNote', { note: rx.adminNotes })}
                               </div>
                             )}
                           </div>
@@ -558,8 +566,10 @@ export function AccountSettingsPage({
                 )}
 
                 <p className="benefit-card__desc">
-                  Need help? Contact {companyInfo.supportHours} at{' '}
-                  <strong>{companyInfo.supportEmail}</strong>.
+                  {t('account.needHelp', {
+                    hours: companyInfo.supportHours,
+                    email: companyInfo.supportEmail,
+                  })}
                 </p>
               </div>
             )}

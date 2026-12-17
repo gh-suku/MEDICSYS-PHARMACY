@@ -17,6 +17,7 @@ import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
+import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import {
@@ -31,8 +32,6 @@ const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
 /**
  * Lab Tests Booking Page (`/lab-tests`).
- * Lists Admin-added diagnostic lab tests, daily available slots (with single-booking lock),
- * Walk-in vs Satanpur Home Sample Collection, Razorpay payment + invoice email, and QR Pass.
  */
 export function LabTestsPage({
   currentUser,
@@ -40,6 +39,7 @@ export function LabTestsPage({
   initialSlots = null,
   onLabTestsLoaded = null,
 }) {
+  const { t } = useLanguage();
   const hasInitial = Array.isArray(initialLabTests);
   const [loading, setLoading] = useState(() => !hasInitial);
   const [labTests, setLabTests] = useState(() => (hasInitial ? initialLabTests : []));
@@ -93,15 +93,15 @@ export function LabTestsPage({
       }
       if (loadedTests.length > 0) {
         setSelectedTestId((prev) =>
-          loadedTests.some((t) => t.id === prev) ? prev : loadedTests[0].id
+          loadedTests.some((test) => test.id === prev) ? prev : loadedTests[0].id
         );
       }
     } catch (err) {
-      if (!silent) setErrorMsg(err.message || 'Unable to load available lab tests.');
+      if (!silent) setErrorMsg(err.message || t('lab.errGeneric'));
     } finally {
       setLoading(false);
     }
-  }, [onLabTestsLoaded]);
+  }, [onLabTestsLoaded, t]);
 
   useEffect(() => {
     loadData({ silent: hasInitial });
@@ -109,19 +109,19 @@ export function LabTestsPage({
 
   const categories = useMemo(() => {
     const set = new Set(['All']);
-    labTests.forEach((t) => {
-      if (t.category) set.add(t.category);
+    labTests.forEach((item) => {
+      if (item.category) set.add(item.category);
     });
     return [...set];
   }, [labTests]);
 
   const filteredTests = useMemo(() => {
     if (selectedCategory === 'All') return labTests;
-    return labTests.filter((t) => t.category === selectedCategory);
+    return labTests.filter((item) => item.category === selectedCategory);
   }, [labTests, selectedCategory]);
 
   const selectedTest = useMemo(
-    () => labTests.find((t) => t.id === selectedTestId) || null,
+    () => labTests.find((item) => item.id === selectedTestId) || null,
     [labTests, selectedTestId]
   );
 
@@ -164,7 +164,7 @@ export function LabTestsPage({
     setErrorMsg('');
 
     if (!selectedTest || !selectedSlotId) {
-      setErrorMsg('Please select a lab test and an available time slot.');
+      setErrorMsg(t('lab.errSelectSlot'));
       return;
     }
 
@@ -215,7 +215,7 @@ export function LabTestsPage({
       });
 
       if (checkoutResult.status !== 'paid') {
-        setErrorMsg('Payment was cancelled. The selected lab slot was not booked.');
+        setErrorMsg(t('lab.errCancelled'));
         return;
       }
 
@@ -237,7 +237,7 @@ export function LabTestsPage({
       });
       await loadData();
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to confirm your lab test booking.');
+      setErrorMsg(err.message || t('lab.errGeneric'));
       await loadData();
     } finally {
       setSubmitting(false);
@@ -252,17 +252,18 @@ export function LabTestsPage({
           <div className="card checkout-confirmation-card">
             <span className="eyebrow-badge">
               <CheckCircle2 size={15} aria-hidden="true" />
-              Lab Test Booked
+              {t('lab.confirmedBadge')}
             </span>
             <h1 className="page-title">
-              Booking Confirmed, <span className="text-accent">{b.patientName}</span>
+              {t('lab.confirmedTitle')} <span className="text-accent">{b.patientName}</span>
             </h1>
             <p className="section-subtitle">
-              Your lab test <strong>{b.labTestName}</strong> ({b.bookingNumber}) is scheduled for{' '}
-              <strong>
-                {b.slotDate} &bull; {b.slotTime}
-              </strong>
-              .
+              {t('lab.confirmedDesc', {
+                test: b.labTestName,
+                booking: b.bookingNumber,
+                date: b.slotDate,
+                time: b.slotTime,
+              })}
             </p>
 
             {confirmedResult.emailNotification?.sent && (
@@ -270,9 +271,10 @@ export function LabTestsPage({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                   <Mail size={16} aria-hidden="true" />
                   <span>
-                    Payment invoice PDF emailed from{' '}
-                    <strong>{confirmedResult.emailNotification.fromEmail}</strong> to{' '}
-                    <strong>{b.patientEmail}</strong>.
+                    {t('common.invoiceEmailed', {
+                      fromEmail: confirmedResult.emailNotification.fromEmail,
+                      toEmail: b.patientEmail,
+                    })}
                   </span>
                 </span>
               </div>
@@ -280,23 +282,27 @@ export function LabTestsPage({
 
             <div className="cart-summary-box">
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Collection Mode</span>
+                <span className="benefit-card__desc">{t('lab.collectionMode')}</span>
                 <strong>
                   {b.collectionMode === 'home_collection'
-                    ? `Home Sample Collection (${b.distanceKm} km)`
-                    : 'Walk-in Lab Visit (Satanpur)'}
+                    ? t('lab.modeHome', { km: b.distanceKm })
+                    : t('lab.modeLab')}
                 </strong>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Test Fee</span>
+                <span className="benefit-card__desc">{t('lab.testFee')}</span>
                 <span>₹{Number(b.testFeeInr).toFixed(2)}</span>
               </div>
               <div className="auth-row-between">
-                <span className="benefit-card__desc">Collection Fee</span>
-                <span>{Number(b.collectionFeeInr) === 0 ? 'FREE' : `₹${Number(b.collectionFeeInr).toFixed(2)}`}</span>
+                <span className="benefit-card__desc">{t('lab.collectionFee')}</span>
+                <span>
+                  {Number(b.collectionFeeInr) === 0
+                    ? t('common.free')
+                    : `₹${Number(b.collectionFeeInr).toFixed(2)}`}
+                </span>
               </div>
               <div className="auth-row-between checkout-total-row">
-                <strong>Total Paid / Payable</strong>
+                <strong>{t('common.totalPaidPayable')}</strong>
                 <strong>₹{Number(b.totalInr).toFixed(2)}</strong>
               </div>
             </div>
@@ -307,8 +313,8 @@ export function LabTestsPage({
               customerName={b.patientName}
               qrToken={b.qrToken}
               qrVerifyUrl={b.qrVerifyUrl}
-              title="Lab Test QR Pass"
-              subtitle="Present this QR pass at sample collection or lab counter so staff can mark it Done."
+              title={t('lab.qrTitle')}
+              subtitle={t('lab.qrSubtitle')}
             />
 
             <div className="hero-cta-group">
@@ -317,11 +323,11 @@ export function LabTestsPage({
                 className="btn btn--primary"
                 onClick={() => setConfirmedResult(null)}
               >
-                Book Another Lab Test
+                {t('lab.bookAnother')}
               </button>
               <AppLink to="/" className="btn btn--secondary">
                 <Home size={16} aria-hidden="true" />
-                <span>Back to Homepage</span>
+                <span>{t('common.backToHomepage')}</span>
               </AppLink>
             </div>
           </div>
@@ -333,38 +339,37 @@ export function LabTestsPage({
   return (
     <section className="section page-hero-surface catalog-page-section">
       <div className="container">
-        <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Diagnostic Lab Tests' }]} />
+        <Breadcrumbs
+          items={[{ label: t('common.home'), to: '/' }, { label: t('lab.breadcrumb') }]}
+        />
         <div className="section-header">
           <span className="eyebrow-badge">
             <FlaskConical size={15} aria-hidden="true" />
-            Diagnostic Lab Tests
+            {t('lab.badge')}
           </span>
           <h1 className="page-title">
-            Book <span className="text-accent">Lab Tests &amp; Diagnostics</span>
+            {t('lab.titleLead')} <span className="text-accent">{t('lab.titleAccent')}</span>
           </h1>
-          <p className="section-subtitle">
-            Select a diagnostic test, reserve a daily time slot, and pay securely online.
-            Once booked by a patient, that slot is immediately blocked.
-          </p>
+          <p className="section-subtitle">{t('lab.subtitle')}</p>
         </div>
 
         <AeoKeyFacts
           id="lab-test-facts"
-          eyebrow="Diagnostic & Home Pickup Guide"
-          question="How do I book a lab test with home sample collection in Satanpur?"
-          directAnswer="Select your required diagnostic blood or wellness test below, choose either Walk-in Lab Visit (₹0 extra fee) or Home Sample Collection within 15 km of Satanpur (first 5 km FREE, then ₹20/km), pick an available slot, and confirm via Razorpay online or cash/UPI at collection."
+          eyebrow={t('lab.aeoEyebrow')}
+          question={t('lab.aeoQ')}
+          directAnswer={t('lab.aeoA')}
           facts={[
-            { label: 'Collection Modes', value: 'Walk-in Lab Visit (Free) or Home Collection (Satanpur ≤ 15 km)' },
-            { label: 'Home Pickup Charge', value: 'First 5 km FREE, then ₹20/km up to 15 km' },
-            { label: 'Preparation Guidance', value: 'Check fasting or sample notes displayed on each test card' },
-            { label: 'Report Delivery', value: 'Digital report via registered contact & printed copy at desk' },
+            { label: t('lab.aeoFact1L'), value: t('lab.aeoFact1V') },
+            { label: t('lab.aeoFact2L'), value: t('lab.aeoFact2V') },
+            { label: t('lab.aeoFact3L'), value: t('lab.aeoFact3V') },
+            { label: t('lab.aeoFact4L'), value: t('lab.aeoFact4V') },
           ]}
-          stepsHeading="How to Schedule Lab Sample Collection"
+          stepsHeading={t('lab.aeoStepsHeading')}
           steps={[
-            { title: 'Pick Required Diagnostic Test', detail: 'Inspect sample type, fasting note, and turnaround time.' },
-            { title: 'Choose Walk-in or Home Pickup', detail: 'Select Ward Number 01 lab visit (₹0) or Satanpur doorstep pickup (first 5 km free, ≤ 15 km).' },
-            { title: 'Reserve Daily Collection Slot', detail: 'Slots lock automatically to prevent double booking.' },
-            { title: 'Receive Verified Reports', detail: 'Reports share digitally within listed test turnaround times.' },
+            { title: t('lab.aeoS1T'), detail: t('lab.aeoS1D') },
+            { title: t('lab.aeoS2T'), detail: t('lab.aeoS2D') },
+            { title: t('lab.aeoS3T'), detail: t('lab.aeoS3D') },
+            { title: t('lab.aeoS4T'), detail: t('lab.aeoS4D') },
           ]}
         />
 
@@ -377,31 +382,28 @@ export function LabTestsPage({
 
         {loading ? (
           <div className="card catalog-empty-card">
-            <h2 className="auth-card__title">Loading Lab Tests &amp; Daily Slots...</h2>
+            <h2 className="auth-card__title">{t('lab.loading')}</h2>
           </div>
         ) : labTests.length === 0 ? (
           <div className="card catalog-empty-card">
             <span className="icon-circle">
               <FlaskConical size={22} aria-hidden="true" />
             </span>
-            <h2 className="auth-card__title">Diagnostic Schedule Updating</h2>
-            <p className="benefit-card__desc">
-              Diagnostic test packages and daily sample collection slots are currently being updated.
-              Please check back shortly or explore our pharmacy services.
-            </p>
+            <h2 className="auth-card__title">{t('lab.emptyTitle')}</h2>
+            <p className="benefit-card__desc">{t('lab.emptyDesc')}</p>
             <div className="hero-cta-group">
               <AppLink to="/doctor-consultancy" className="btn btn--primary btn--sm">
-                Book Doctor Consultancy
+                {t('common.bookDoctor')}
               </AppLink>
               <AppLink to="/" className="btn btn--secondary btn--sm">
-                Back to Homepage
+                {t('common.backToHomepage')}
               </AppLink>
             </div>
           </div>
         ) : (
           <div className="checkout-layout">
             <div className="checkout-main-col">
-              <div className="catalog-category-strip" role="group" aria-label="Filter lab tests">
+              <div className="catalog-category-strip" role="group" aria-label={t('lab.filterAria')}>
                 {categories.map((cat) => (
                   <button
                     key={cat}
@@ -411,7 +413,7 @@ export function LabTestsPage({
                     }`}
                     onClick={() => setSelectedCategory(cat)}
                   >
-                    {cat}
+                    {cat === 'All' ? t('common.all') : cat}
                   </button>
                 ))}
               </div>
@@ -443,18 +445,20 @@ export function LabTestsPage({
                         <div>
                           <div className="tip-row-card__title">{testItem.name}</div>
                           <div className="tip-row-card__desc">
-                            {testItem.sampleType} &bull; Report: {testItem.reportTime}
+                            {testItem.sampleType} &bull;{' '}
+                            {t('lab.reportLabel', { time: testItem.reportTime })}
                           </div>
                           {testItem.doctorName && (
                             <div className="benefit-card__desc">
-                              Supervised by {testItem.doctorName}
+                              {t('common.supervisedBy', { name: testItem.doctorName })}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="service-select-card__footer">
                         <span className="card-pill-tag">
-                          {openCount} {openCount === 1 ? 'Open Slot' : 'Open Slots'}
+                          {openCount}{' '}
+                          {openCount === 1 ? t('common.openSlotSingular') : t('common.openSlotPlural')}
                         </span>
                         <strong>₹{Number(testItem.priceInr).toFixed(0)}</strong>
                       </div>
@@ -469,24 +473,27 @@ export function LabTestsPage({
                     <span className="checkout-step-num">1</span>
                     <div>
                       <h2 className="auth-card__title">
-                        Select Date &amp; Time Slot for {selectedTest.name}
+                        {t('lab.step1Title', { name: selectedTest.name })}
                       </h2>
                       <p className="benefit-card__desc">
-                        Preparation: {selectedTest.preparation}
+                        {t('lab.prepLabel', { prep: selectedTest.preparation })}
                       </p>
                     </div>
                   </div>
 
                   {availableDates.length === 0 ? (
                     <div className="demo-notice">
-                      No upcoming lab slots have been added for {selectedTest.name} yet.
+                      {t('lab.noSlots', { name: selectedTest.name })}
                     </div>
                   ) : (
                     <>
                       <div>
-                        <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                        <span
+                          className="field-label"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
+                        >
                           <Calendar size={14} aria-hidden="true" />
-                          Available Dates
+                          {t('common.availableDates')}
                         </span>
                         <div className="checkout-distance-pills">
                           {availableDates.map((d) => (
@@ -508,9 +515,12 @@ export function LabTestsPage({
                       </div>
 
                       <div>
-                        <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                        <span
+                          className="field-label"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}
+                        >
                           <Clock size={14} aria-hidden="true" />
-                          Time Slots ({selectedDate}) — Booked slots are locked
+                          {t('common.timeSlotsLocked', { date: selectedDate })}
                         </span>
                         <div className="slot-picker-grid">
                           {slotsForDate.map((slot) => {
@@ -531,7 +541,11 @@ export function LabTestsPage({
                               >
                                 <span>{slot.slotTime}</span>
                                 <span className="slot-pill-btn__tag">
-                                  {slot.isBooked ? 'Booked' : active ? 'Selected' : 'Open'}
+                                  {slot.isBooked
+                                    ? t('common.booked')
+                                    : active
+                                      ? t('common.selected')
+                                      : t('common.open')}
                                 </span>
                               </button>
                             );
@@ -543,7 +557,7 @@ export function LabTestsPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">2</span>
-                    <h2 className="auth-card__title">Sample Collection Mode</h2>
+                    <h2 className="auth-card__title">{t('lab.step2Title')}</h2>
                   </div>
 
                   <div className="checkout-option-grid">
@@ -558,10 +572,10 @@ export function LabTestsPage({
                         <span className="icon-circle">
                           <Store size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">FREE</span>
+                        <span className="card-pill-tag">{t('common.free')}</span>
                       </div>
-                      <div className="tip-row-card__title">Walk-in Lab Visit</div>
-                      <p className="benefit-card__desc">Satanpur Diagnostic Counter</p>
+                      <div className="tip-row-card__title">{t('lab.walkInTitle')}</div>
+                      <p className="benefit-card__desc">{t('lab.walkInDesc')}</p>
                     </button>
 
                     <button
@@ -575,11 +589,15 @@ export function LabTestsPage({
                         <span className="icon-circle">
                           <Home size={18} aria-hidden="true" />
                         </span>
-                        <span className="card-pill-tag">First {DELIVERY_CONFIG.freeDistanceKm} km FREE</span>
+                        <span className="card-pill-tag">{t('checkout.freeFirst5')}</span>
                       </div>
-                      <div className="tip-row-card__title">Home Sample Collection</div>
+                      <div className="tip-row-card__title">{t('lab.homeTitle')}</div>
                       <p className="benefit-card__desc">
-                        {DELIVERY_CONFIG.allowedVillage} only (max {DELIVERY_CONFIG.maxDistanceKm} km &bull; ₹{DELIVERY_CONFIG.ratePerKmInr}/km after 5 km)
+                        {t('checkout.deliveryDesc', {
+                          village: DELIVERY_CONFIG.allowedVillage,
+                          maxKm: DELIVERY_CONFIG.maxDistanceKm,
+                          rate: DELIVERY_CONFIG.ratePerKmInr,
+                        })}
                       </p>
                     </button>
                   </div>
@@ -598,14 +616,14 @@ export function LabTestsPage({
                               }`}
                               onClick={() => setDistanceInput(String(km))}
                             >
-                              {km} km ({fee === 0 ? 'FREE' : `₹${fee}`})
+                              {km} km ({fee === 0 ? t('common.free') : `₹${fee}`})
                             </button>
                           );
                         })}
                       </div>
                       <div className="auth-two-col">
                         <label className="field-group">
-                          <span className="field-label">Village (Satanpur Only)</span>
+                          <span className="field-label">{t('common.villageLabel')}</span>
                           <input
                             type="text"
                             className="form-input"
@@ -615,7 +633,7 @@ export function LabTestsPage({
                           />
                         </label>
                         <label className="field-group">
-                          <span className="field-label">Distance (km)</span>
+                          <span className="field-label">{t('common.distanceKmLabel')}</span>
                           <input
                             type="number"
                             step="0.1"
@@ -629,11 +647,11 @@ export function LabTestsPage({
                         </label>
                       </div>
                       <label className="field-group">
-                        <span className="field-label">House / Ward Address in Satanpur</span>
+                        <span className="field-label">{t('common.addressSatanpurLabel')}</span>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="House No., Ward / Tola, Satanpur"
+                          placeholder={t('common.addressShortPlaceholder')}
                           minLength={5}
                           value={addressLine}
                           onChange={(e) => setAddressLine(e.target.value)}
@@ -645,16 +663,16 @@ export function LabTestsPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">3</span>
-                    <h2 className="auth-card__title">Patient Details</h2>
+                    <h2 className="auth-card__title">{t('lab.step3Title')}</h2>
                   </div>
 
                   <div className="auth-two-col">
                     <label className="field-group">
-                      <span className="field-label">Patient Full Name</span>
+                      <span className="field-label">{t('common.patientFullName')}</span>
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Enter patient name"
+                        placeholder={t('common.patientNamePlaceholder')}
                         minLength={2}
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
@@ -662,7 +680,7 @@ export function LabTestsPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Mobile Number</span>
+                      <span className="field-label">{t('common.mobileNumber')}</span>
                       <input
                         type="tel"
                         className="form-input"
@@ -677,7 +695,7 @@ export function LabTestsPage({
                   <div className="auth-two-col">
                     <label className="field-group">
                       <span className="field-label">
-                        Email (for Invoice from account@medicsyspharmacy.in)
+                        {t('common.emailInvoiceLabel', { email: 'account@medicsyspharmacy.in' })}
                       </span>
                       <input
                         type="email"
@@ -689,13 +707,13 @@ export function LabTestsPage({
                       />
                     </label>
                     <label className="field-group">
-                      <span className="field-label">Age (Optional)</span>
+                      <span className="field-label">{t('common.ageOptional')}</span>
                       <input
                         type="number"
                         min={0}
                         max={120}
                         className="form-input"
-                        placeholder="e.g. 42"
+                        placeholder="42"
                         value={patientAge}
                         onChange={(e) => setPatientAge(e.target.value)}
                       />
@@ -703,11 +721,11 @@ export function LabTestsPage({
                   </div>
 
                   <label className="field-group">
-                    <span className="field-label">Additional Notes (Optional)</span>
+                    <span className="field-label">{t('lab.notesLabel')}</span>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Doctor referral or sample preference"
+                      placeholder={t('lab.notesPlaceholder')}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                     />
@@ -715,7 +733,7 @@ export function LabTestsPage({
 
                   <div className="checkout-step-head">
                     <span className="checkout-step-num">4</span>
-                    <h2 className="auth-card__title">Payment Method</h2>
+                    <h2 className="auth-card__title">{t('common.paymentMethod')}</h2>
                   </div>
 
                   <div className="checkout-pay-list">
@@ -732,14 +750,14 @@ export function LabTestsPage({
                           <Smartphone size={17} aria-hidden="true" />
                         </span>
                         <div>
-                          <div className="tip-row-card__title">Razorpay Online Payment</div>
-                          <div className="tip-row-card__desc">
-                            Instant slot confirmation + PDF invoice emailed
-                          </div>
+                          <div className="tip-row-card__title">{t('common.razorpayTitle')}</div>
+                          <div className="tip-row-card__desc">{t('common.razorpaySlotDesc')}</div>
                         </div>
                       </div>
                       <span className="card-pill-tag">
-                        {paymentConfig?.razorpayMode === 'test' ? 'Test Mode' : 'UPI / Cards'}
+                        {paymentConfig?.razorpayMode === 'test'
+                          ? t('common.testMode')
+                          : t('common.upiCards')}
                       </span>
                     </button>
 
@@ -757,12 +775,12 @@ export function LabTestsPage({
                         </span>
                         <div>
                           <div className="tip-row-card__title">
-                            {isHomeCollection ? 'Pay on Sample Collection' : 'Pay at Lab Counter'}
+                            {isHomeCollection ? t('lab.payOnCollection') : t('lab.payAtLab')}
                           </div>
-                          <div className="tip-row-card__desc">Cash or UPI</div>
+                          <div className="tip-row-card__desc">{t('common.cashOrUpi')}</div>
                         </div>
                       </div>
-                      <span className="card-pill-tag">Offline</span>
+                      <span className="card-pill-tag">{t('common.offline')}</span>
                     </button>
                   </div>
 
@@ -774,10 +792,10 @@ export function LabTestsPage({
                     <ShieldCheck size={17} aria-hidden="true" />
                     <span>
                       {submitting
-                        ? 'Confirming Lab Test...'
+                        ? t('lab.submitting')
                         : paymentMethod === 'razorpay'
-                          ? `Pay ₹${grandTotal.toFixed(2)} & Book Slot`
-                          : `Confirm Lab Booking (₹${grandTotal.toFixed(2)})`}
+                          ? t('doc.payAndBook', { total: grandTotal.toFixed(2) })
+                          : t('lab.confirmOffline', { total: grandTotal.toFixed(2) })}
                     </span>
                   </button>
                 </form>
@@ -785,7 +803,7 @@ export function LabTestsPage({
             </div>
 
             <aside className="card account-sidebar checkout-summary-sidebar">
-              <h2 className="auth-card__title">Lab Booking Summary</h2>
+              <h2 className="auth-card__title">{t('lab.summaryTitle')}</h2>
               {selectedTest ? (
                 <div className="tips-list">
                   <div className="cart-item-row">
@@ -798,55 +816,43 @@ export function LabTestsPage({
                   </div>
                   <div className="cart-summary-box">
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Test Fee</span>
+                      <span className="benefit-card__desc">{t('lab.testFee')}</span>
                       <span>₹{Number(selectedTest.priceInr).toFixed(2)}</span>
                     </div>
                     <div className="auth-row-between">
-                      <span className="benefit-card__desc">Sample Collection</span>
-                      <span>{collectionFee === 0 ? 'FREE' : `₹${collectionFee.toFixed(2)}`}</span>
+                      <span className="benefit-card__desc">{t('lab.sampleCollection')}</span>
+                      <span>{collectionFee === 0 ? t('common.free') : `₹${collectionFee.toFixed(2)}`}</span>
                     </div>
                     <div className="auth-row-between checkout-total-row">
-                      <strong>Total Payable</strong>
+                      <strong>{t('common.totalPayable')}</strong>
                       <strong>₹{grandTotal.toFixed(2)}</strong>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="benefit-card__desc">Select a lab test to view pricing and slots.</p>
+                <p className="benefit-card__desc">{t('lab.summaryEmpty')}</p>
               )}
             </aside>
           </div>
         )}
 
         <div className="card service-seo-overview">
-          <h2 className="auth-card__title">Diagnostic Lab Tests &amp; Home Sample Collection</h2>
-          <p className="benefit-card__desc">
-            Schedule blood tests and routine health checkups at Medicsys Pharmacy in Satanpur,
-            Samastipur. Choose free walk-in lab collection or home sample pickup strictly within
-            15 km of Satanpur (first 5 km FREE, then ₹20/km), open everyday 8:00 AM to 10:00 PM.
-          </p>
+          <h2 className="auth-card__title">{t('lab.seoTitle')}</h2>
+          <p className="benefit-card__desc">{t('lab.seoDesc')}</p>
           <div className="service-seo-overview__grid">
             <div>
-              <h3 className="benefit-card__title">Satanpur Home Sample Pickup</h3>
+              <h3 className="benefit-card__title">{t('lab.seoC1T')}</h3>
               <p className="benefit-card__desc">
-                Trained sample collection across Satanpur (up to 15 km radius: first 5 km FREE,
-                then ₹20/km) or zero collection charge when you visit our {companyInfo.streetAddress}{' '}
-                counter.
+                {t('lab.seoC1D', { address: companyInfo.streetAddress })}
               </p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Dedicated Daily Time Slots</h3>
-              <p className="benefit-card__desc">
-                Morning fasting and regular daily test slots lock automatically after booking to
-                avoid overlapping home visits or waiting room delays.
-              </p>
+              <h3 className="benefit-card__title">{t('lab.seoC2T')}</h3>
+              <p className="benefit-card__desc">{t('lab.seoC2D')}</p>
             </div>
             <div>
-              <h3 className="benefit-card__title">Transparent Billing &amp; QR Check-In</h3>
-              <p className="benefit-card__desc">
-                Server-verified test fees, instant booking confirmation, PDF email receipts, and
-                a verifiable QR pass scanned by staff during sample collection.
-              </p>
+              <h3 className="benefit-card__title">{t('lab.seoC3T')}</h3>
+              <p className="benefit-card__desc">{t('lab.seoC3D')}</p>
             </div>
           </div>
         </div>
