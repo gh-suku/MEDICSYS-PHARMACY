@@ -127,18 +127,28 @@ def navigate_and_wait(page, url):
     page.goto(url, wait_until="load")
     page.wait_for_selector("#root > *")
     page.wait_for_function("() => !document.querySelector('[data-route-loading]')", timeout=15000)
-    page.wait_for_timeout(100)
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
 
 def assert_no_horizontal_overflow(page, label):
     metrics = page.evaluate(
-        """() => ({
-            innerWidth: window.innerWidth,
-            docScrollWidth: document.documentElement.scrollWidth,
-            bodyScrollWidth: document.body.scrollWidth,
-            headerRect: document.querySelector('.header-bar')?.getBoundingClientRect() || null,
-            adminTopbarRect: document.querySelector('.admin-topbar__inner')?.getBoundingClientRect() || null,
-        })"""
+        """() => {
+            const bar = document.querySelector('.header-bar');
+            const actions = document.querySelector('.header-actions');
+            const loginBtn = document.querySelector('.header-login-btn');
+            const loginVisible = Boolean(loginBtn && window.getComputedStyle(loginBtn).display !== 'none');
+            return {
+                innerWidth: window.innerWidth,
+                docScrollWidth: document.documentElement.scrollWidth,
+                bodyScrollWidth: document.body.scrollWidth,
+                headerRect: bar?.getBoundingClientRect() || null,
+                headerScrollWidth: bar ? bar.scrollWidth : 0,
+                headerClientWidth: bar ? bar.clientWidth : 0,
+                headerActionsRect: actions?.getBoundingClientRect() || null,
+                loginRect: loginVisible ? loginBtn.getBoundingClientRect() : null,
+                adminTopbarRect: document.querySelector('.admin-topbar__inner')?.getBoundingClientRect() || null,
+            };
+        }"""
     )
     vw = metrics["innerWidth"]
     assert metrics["docScrollWidth"] <= vw, (
@@ -152,6 +162,21 @@ def assert_no_horizontal_overflow(page, label):
         if rect:
             assert rect["left"] >= -1 and rect["right"] <= vw + 1, (
                 f"[{label}] {key} clips viewport bounds: left={rect['left']}, right={rect['right']}, vw={vw}"
+            )
+    header_rect = metrics["headerRect"]
+    if header_rect:
+        assert metrics["headerScrollWidth"] <= metrics["headerClientWidth"] + 1, (
+            f"[{label}] .header-bar horizontal overflow: scrollWidth={metrics['headerScrollWidth']} > clientWidth={metrics['headerClientWidth']}"
+        )
+        actions_rect = metrics["headerActionsRect"]
+        if actions_rect:
+            assert actions_rect["right"] <= header_rect["right"] - 4, (
+                f"[{label}] .header-actions overflows .header-bar right edge: actionsRight={actions_rect['right']}, headerRight={header_rect['right']}"
+            )
+        login_rect = metrics["loginRect"]
+        if login_rect:
+            assert login_rect["right"] <= header_rect["right"] - 4, (
+                f"[{label}] .header-login-btn overflows .header-bar right edge: loginRight={login_rect['right']}, headerRight={header_rect['right']}"
             )
 
 
@@ -584,7 +609,7 @@ def check_interactive_flows(base_url, browser):
             "Physiotherapy & Slots",
             "Vaccination & Slots",
             "Orders",
-            "Delivery & QR Staff",
+            "Delivery Partners",
         ]:
             page.locator(".account-nav__btn", has_text=tab_label).click()
             assert_no_horizontal_overflow(page, f"{vp['name']} Admin-{tab_label}")

@@ -98,6 +98,14 @@ ALTER TABLE public.physiotherapy_bookings
 CREATE INDEX IF NOT EXISTS idx_physiotherapy_bookings_created
   ON public.physiotherapy_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_physiotherapy_bookings_unique_payment_ref
+  ON public.physiotherapy_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_physiotherapy_bookings_unique_rzp_order_id
+  ON public.physiotherapy_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_physiotherapy_bookings_updated_at ON public.physiotherapy_bookings;
 CREATE TRIGGER trg_physiotherapy_bookings_updated_at
   BEFORE UPDATE ON public.physiotherapy_bookings

@@ -391,9 +391,12 @@ export function Header({
               <AppLink
                 to="/login"
                 className="btn btn--primary btn--sm header-auth-desktop header-login-btn"
+                aria-label={t('header.loginSignup')}
+                title={t('header.loginSignup')}
               >
-                <User size={15} aria-hidden="true" />
-                <span>{t('header.loginSignup')}</span>
+                <User size={14} aria-hidden="true" />
+                <span className="header-login-btn__full">{t('header.loginSignup')}</span>
+                <span className="header-login-btn__short">{t('header.login')}</span>
               </AppLink>
             )}
 

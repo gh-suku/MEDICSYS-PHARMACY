@@ -401,7 +401,7 @@ test('Admin Catalog 18: creates category with Storage image upload and rolls bac
     async () => {
       const fd = new FormData();
       fd.set('name', 'Duplicate Cat');
-      fd.set('imageFile', new File([new Uint8Array([1, 2, 3])], 'cat.png', { type: 'image/png' }));
+      fd.set('imageFile', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'cat.png', { type: 'image/png' }));
       const { status } = await callAdminWorker(env, '/api/admin/categories', { method: 'POST', cookie, formData: fd });
       assert.equal(status >= 400, true);
       assert.equal(deletedOrphanPath, true);
@@ -951,8 +951,11 @@ test('D1 Unified 48: syncEnvDatabaseId replaces or appends CLOUDFLARE_D1_DATABAS
   }
 });
 
-test('D1 Unified 49: configure-d1.mjs CLI --help and --show execute cleanly', () => {
+test('D1 Unified 49: configure-d1.mjs CLI --help and --show execute cleanly and avoid invalid Wrangler --yes on migrations apply', () => {
   const cli = join(PROJECT_ROOT, 'scripts/configure-d1.mjs');
+  const cliSource = readFileSync(cli, 'utf8');
+  assert.equal(/migrations',\s*'apply'[^;\n]*'--yes'/.test(cliSource), false);
+  assert.match(cliSource, /migrations',\s*'apply',\s*cfg\.databaseName,\s*flag,\s*'-y'/);
   const helpOut = execFileSync(process.execPath, [cli, '--help'], { cwd: PROJECT_ROOT, encoding: 'utf8' });
   assert.match(helpOut, /Unified D1 Configuration CLI/);
   const showOut = execFileSync(process.execPath, [cli, '--show'], { cwd: PROJECT_ROOT, encoding: 'utf8' });

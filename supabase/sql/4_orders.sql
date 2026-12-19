@@ -63,6 +63,14 @@ ALTER TABLE public.orders
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_payment_ref
+  ON public.orders (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_rzp_order_id
+  ON public.orders (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_orders_updated_at ON public.orders;
 CREATE TRIGGER trg_orders_updated_at
   BEFORE UPDATE ON public.orders

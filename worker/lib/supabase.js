@@ -16,6 +16,77 @@ const ALLOWED_IMAGE_MIME_TO_EXT = {
   'image/svg+xml': 'svg',
 };
 
+const DISALLOWED_EXECUTABLE_EXT_REGEX =
+  /\.(?:html?|xhtml|svgz?|js|mjs|cjs|ts|php\d?|phtml|exe|dll|so|sh|bash|zsh|bat|cmd|ps1|py|rb|pl|jsp|jspx|asp|aspx|cgi|jar|war)$/i;
+
+const DANGEROUS_SVG_CONTENT_REGEX =
+  /<\s*script\b|<\s*foreignObject\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|\bon[a-z]{2,32}\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html/i;
+
+function startsWithBytes(bytes, prefix) {
+  if (bytes.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i += 1) {
+    if (bytes[i] !== prefix[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Verify uploaded bytes actually match the declared image format and are free of
+ * executable/HTML/script spoofing payloads.
+ */
+function validateImageMagicBytes(bytes, mimeType, fileName = '') {
+  const cleanName = String(fileName || '').trim().toLowerCase();
+  if (cleanName && DISALLOWED_EXECUTABLE_EXT_REGEX.test(cleanName)) {
+    // Allow .svg only when MIME is explicitly image/svg+xml (checked separately via allowSvg)
+    if (!(mimeType === 'image/svg+xml' && cleanName.endsWith('.svg'))) {
+      return { ok: false, error: 'Unsupported or unsafe file extension.' };
+    }
+  }
+
+  if (mimeType === 'image/png') {
+    const validPng = startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    return validPng
+      ? { ok: true }
+      : { ok: false, error: 'Uploaded file content does not match a valid PNG image.' };
+  }
+
+  if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+    const validJpeg = startsWithBytes(bytes, [0xff, 0xd8, 0xff]);
+    return validJpeg
+      ? { ok: true }
+      : { ok: false, error: 'Uploaded file content does not match a valid JPEG image.' };
+  }
+
+  if (mimeType === 'image/webp') {
+    const isRiff = startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46]); // RIFF
+    const isWebp =
+      bytes.length >= 12 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50; // WEBP
+    return isRiff && isWebp
+      ? { ok: true }
+      : { ok: false, error: 'Uploaded file content does not match a valid WebP image.' };
+  }
+
+  if (mimeType === 'image/svg+xml') {
+    const decoded = new TextDecoder().decode(bytes);
+    if (!/<\s*svg\b/i.test(decoded)) {
+      return { ok: false, error: 'Uploaded file is not a valid SVG image.' };
+    }
+    if (DANGEROUS_SVG_CONTENT_REGEX.test(decoded)) {
+      return {
+        ok: false,
+        error: 'SVG file contains disallowed active scripts or event handlers.',
+      };
+    }
+    return { ok: true };
+  }
+
+  return { ok: false, error: 'Unsupported image format.' };
+}
+
 function isServerSecretKey(key) {
   if (!key || typeof key !== 'string') return false;
   if (key.startsWith('sb_secret_')) return true;
@@ -180,6 +251,7 @@ export async function uploadImageToSupabaseBucket({
   folder = 'products',
   slugHint = 'item',
   file,
+  allowSvg = true,
 }) {
   if (!file || typeof file.arrayBuffer !== 'function') {
     const err = new Error('Please choose a valid image file to upload.');
@@ -201,8 +273,12 @@ export async function uploadImageToSupabaseBucket({
 
   const mimeType = String(file.type || '').toLowerCase();
   const ext = ALLOWED_IMAGE_MIME_TO_EXT[mimeType];
-  if (!ext) {
-    const err = new Error('Only JPEG, PNG, WebP, or SVG images are allowed.');
+  if (!ext || (!allowSvg && mimeType === 'image/svg+xml')) {
+    const err = new Error(
+      allowSvg
+        ? 'Only JPEG, PNG, WebP, or SVG images are allowed.'
+        : 'Only JPEG, PNG, or WebP photos are allowed.'
+    );
     err.status = 400;
     throw err;
   }
@@ -219,6 +295,16 @@ export async function uploadImageToSupabaseBucket({
   const encodedPath = encodeObjectPath(objectPath);
   const uploadUrl = `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
   let fileBytes = await file.arrayBuffer();
+  const magicCheck = validateImageMagicBytes(
+    new Uint8Array(fileBytes),
+    mimeType,
+    typeof file.name === 'string' ? file.name : ''
+  );
+  if (!magicCheck.ok) {
+    const err = new Error(magicCheck.error);
+    err.status = 400;
+    throw err;
+  }
 
   // Safely compact SVG markup on the server without altering vector geometry
   if (mimeType === 'image/svg+xml') {
@@ -311,6 +397,27 @@ export async function fetchObjectFromSupabaseBucket({
   return {
     body: response.body,
     contentType: response.headers.get('Content-Type') || 'application/octet-stream',
+  };
+}
+
+const SAFE_INLINE_RASTER_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+
+/**
+ * Build hardened headers for private prescription Storage image responses, preventing
+ * SVG script execution or MIME sniffing attacks inside the origin.
+ */
+export function buildPrivateImageHeaders(rawContentType) {
+  const normalized = String(rawContentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  const isSafeRaster = SAFE_INLINE_RASTER_MIMES.has(normalized);
+  return {
+    'Content-Type': isSafeRaster ? (normalized === 'image/jpg' ? 'image/jpeg' : normalized) : 'application/octet-stream',
+    'Content-Disposition': isSafeRaster ? 'inline; filename="prescription"' : 'attachment; filename="prescription.bin"',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
   };
 }
 

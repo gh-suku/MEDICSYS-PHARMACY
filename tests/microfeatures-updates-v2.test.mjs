@@ -88,7 +88,7 @@ async function callWorker(env, path, { method = 'GET', body, cookie = '' } = {})
   } catch {
     json = { raw: text };
   }
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 
 test('UpdatesV2 01: calculateDeliveryFeeInr enforces 15 km limit with first 5 km FREE and Rs 20/km beyond 5 km', () => {
@@ -241,6 +241,14 @@ test('UpdatesV2 03: QR PNG generator produces valid PNG bytes and Mailjet embeds
 
     assert.match(otpHtml, /123456/);
     assert.match(invHtml, /src="cid:medicsys-qr-pass"/);
+    assert.equal(
+      /Open QR Verification Pass/i.test(invHtml),
+      false,
+      'Invoice email must display only the inline QR image without a clickable Open QR Pass link'
+    );
+    assert.equal(/\/scan-qr/i.test(invHtml), false, 'Invoice email HTML must not contain /scan-qr links');
+    assert.equal(/\/scan-qr/i.test(invMsg.TextPart || ''), false, 'Invoice email TextPart must not contain /scan-qr links');
+    assert.equal(/\/admin/i.test(invHtml), false, 'Invoice email HTML must not expose /admin links');
     assert.equal(invMsg.Attachments[0].ContentType, 'application/pdf');
     assert.equal(invMsg.InlinedAttachments[0].ContentType, 'image/png');
     assert.equal(invMsg.InlinedAttachments[0].ContentID, 'medicsys-qr-pass');
@@ -251,7 +259,7 @@ test('UpdatesV2 03: QR PNG generator produces valid PNG bytes and Mailjet embeds
   }
 });
 
-test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispatch QR -> out_for_delivery, Customer QR -> completed', async () => {
+test('UpdatesV2 04: Manual Admin assign & Pickup QR both mark out_for_delivery; only Customer QR completes; tokens stay isolated', async () => {
   const db = createTestD1();
   const env = createEnv(db);
 
@@ -270,46 +278,99 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
     .run();
 
   const riderUserId = 'user-rider-1';
+  const rider2UserId = 'user-rider-2';
   await db
     .prepare('INSERT INTO users (id, full_name, email, phone, password_hash, email_verified, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(riderUserId, 'Raju Rider', 'raju.rider@example.com', '+919876500001', passHash, 1, nowIso, nowIso)
     .run();
+  await db
+    .prepare('INSERT INTO users (id, full_name, email, phone, password_hash, email_verified, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(rider2UserId, 'Aman Rider', 'aman.rider@example.com', '+919876500002', passHash, 1, nowIso, nowIso)
+    .run();
+
   const riderToken = 'usr_tok_rider';
+  const rider2Token = 'usr_tok_rider2';
   const riderHash = await hashSessionToken(riderToken, env);
+  const rider2Hash = await hashSessionToken(rider2Token, env);
   await db
     .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind('us-1', riderUserId, riderHash, expiresAt, nowIso, nowIso)
     .run();
+  await db
+    .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind('us-2', rider2UserId, rider2Hash, expiresAt, nowIso, nowIso)
+    .run();
 
-  const orderId = '99999999-9999-4999-8999-999999999999';
-  const deliveryQrToken = await createQrVerificationToken({
+  const order1Id = '99999999-9999-4999-8999-999999999999';
+  const order2Id = '99999999-9999-4999-8999-999999999998';
+  const deliveryQrToken1 = await createQrVerificationToken({
     kind: 'order',
     refNumber: 'MED-20261214-TWOQR',
     customerName: 'Ramesh Kumar',
     stage: 'delivery',
     env,
   });
+  const deliveryQrToken2 = await createQrVerificationToken({
+    kind: 'order',
+    refNumber: 'MED-20261214-WAY01',
+    customerName: 'Sita Devi',
+    stage: 'delivery',
+    env,
+  });
 
-  const orderRow = {
-    id: orderId,
-    order_number: 'MED-20261214-TWOQR',
-    customer_name: 'Ramesh Kumar',
-    customer_phone: '9876543210',
-    fulfillment_type: 'delivery',
-    payment_method: 'razorpay',
-    payment_status: 'paid',
-    village_name: 'Satanpur',
-    address_line: 'Ward 6, Satanpur',
-    distance_km: 8,
-    total_inr: 260,
-    order_status: 'placed',
-    qr_token: deliveryQrToken,
-    assigned_delivery_email: '',
-    assigned_delivery_name: '',
-    delivery_verified_at: null,
-    delivery_verified_by: '',
-  };
-  const staffRows = [];
+  const orders = [
+    {
+      id: order1Id,
+      order_number: 'MED-20261214-TWOQR',
+      customer_name: 'Ramesh Kumar',
+      customer_phone: '9876543210',
+      fulfillment_type: 'delivery',
+      payment_method: 'razorpay',
+      payment_status: 'paid',
+      village_name: 'Satanpur',
+      address_line: 'Ward 6, Satanpur',
+      distance_km: 4,
+      total_inr: 260,
+      order_status: 'placed',
+      qr_token: deliveryQrToken1,
+      assigned_delivery_email: '',
+      assigned_delivery_name: '',
+      delivery_verified_at: null,
+      delivery_verified_by: '',
+    },
+    {
+      id: order2Id,
+      order_number: 'MED-20261214-WAY01',
+      customer_name: 'Sita Devi',
+      customer_phone: '9876543211',
+      fulfillment_type: 'delivery',
+      payment_method: 'razorpay',
+      payment_status: 'paid',
+      village_name: 'Satanpur',
+      address_line: 'Ward 3, Satanpur',
+      distance_km: 3,
+      total_inr: 180,
+      order_status: 'placed',
+      qr_token: deliveryQrToken2,
+      assigned_delivery_email: '',
+      assigned_delivery_name: '',
+      delivery_verified_at: null,
+      delivery_verified_by: '',
+    },
+  ];
+
+  const staffRows = [
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      user_id: rider2UserId,
+      full_name: 'Aman Rider',
+      email: 'aman.rider@example.com',
+      phone: '+919876500002',
+      role: 'delivery_staff',
+      can_scan_qr: true,
+      is_active: true,
+    },
+  ];
 
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -317,8 +378,15 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
     const method = (init.method || 'GET').toUpperCase();
     if (u.includes('/rest/v1/delivery_staff')) {
       if (method === 'GET') {
-        const emailMatch = staffRows.filter((s) => u.includes(encodeURIComponent(s.email)) || !u.includes('email=eq.'));
-        return new Response(JSON.stringify(emailMatch), { status: 200 });
+        const emailMatchParam = u.match(/email=eq\.([^&]+)/);
+        if (emailMatchParam) {
+          const targetEmail = decodeURIComponent(emailMatchParam[1]).toLowerCase();
+          return new Response(
+            JSON.stringify(staffRows.filter((s) => s.email.toLowerCase() === targetEmail)),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify(staffRows), { status: 200 });
       }
       if (method === 'POST') {
         const body = JSON.parse(init.body);
@@ -328,12 +396,23 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
       }
     }
     if (u.includes('/rest/v1/orders')) {
+      const idMatch = u.match(/id=eq\.([^&]+)/);
+      const refMatch = u.match(/order_number=eq\.([^&]+)/);
+      const targetOrder = orders.find(
+        (o) =>
+          (idMatch && o.id === decodeURIComponent(idMatch[1])) ||
+          (refMatch && o.order_number === decodeURIComponent(refMatch[1]))
+      );
       if (method === 'GET') {
-        return new Response(JSON.stringify([orderRow]), { status: 200 });
+        if (idMatch || refMatch) {
+          return new Response(JSON.stringify(targetOrder ? [targetOrder] : []), { status: 200 });
+        }
+        return new Response(JSON.stringify(orders), { status: 200 });
       }
       if (method === 'PATCH') {
-        Object.assign(orderRow, JSON.parse(init.body));
-        return new Response(JSON.stringify([orderRow]), { status: 200 });
+        if (!targetOrder) return new Response('[]', { status: 200 });
+        Object.assign(targetOrder, JSON.parse(init.body));
+        return new Response(JSON.stringify([targetOrder]), { status: 200 });
       }
     }
     if (u.includes('/rest/v1/order_items')) {
@@ -345,9 +424,10 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
   try {
     const adminCookie = `${ADMIN_SESSION_COOKIE_NAME}=${adminToken}`;
     const riderCookie = `${SESSION_COOKIE_NAME}=${riderToken}`;
+    const rider2Cookie = `${SESSION_COOKIE_NAME}=${rider2Token}`;
 
-    // 1. Admin assigns Delivery Partner simply by picking user ID (auto-provisions delivery_staff + generates 2 QR tokens)
-    const assignRes = await callWorker(env, `/api/admin/orders/${orderId}/delivery`, {
+    // Way 1: Admin picks partner by user ID on order 2 -> auto-provisions delivery_staff AND sets out_for_delivery!
+    const assignRes = await callWorker(env, `/api/admin/orders/${order2Id}/delivery`, {
       method: 'PATCH',
       cookie: adminCookie,
       body: { assignedDeliveryUserId: riderUserId },
@@ -355,34 +435,48 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
     assert.equal(assignRes.status, 200);
     assert.equal(assignRes.json.order.assigned_delivery_email, 'raju.rider@example.com');
     assert.equal(assignRes.json.order.assigned_delivery_name, 'Raju Rider');
+    assert.equal(assignRes.json.order.order_status, 'out_for_delivery');
     assert.ok(assignRes.json.order.dispatch_qr_token?.startsWith('MQR-D-'));
-    assert.ok(assignRes.json.order.delivery_qr_token?.startsWith('MQR-'));
     assert.match(assignRes.json.order.dispatch_qr_url, /stage=dispatch/);
-    assert.equal(staffRows.length, 1);
+    assert.equal(assignRes.json.order.delivery_qr_token, undefined, 'Admin must not receive customer delivery_qr_token');
+    assert.equal(assignRes.json.order.delivery_qr_url, undefined, 'Admin must not receive customer delivery_qr_url');
+    assert.equal(assignRes.json.order.qr_token, undefined, 'Admin must not receive customer qr_token');
+    assert.equal(staffRows.length, 2);
 
-    // 2. Forged dispatch token fails
+    // Admin overview gets Pickup QR for placed/active orders, and never customer qr_token
+    const overviewRes = await callWorker(env, '/api/admin/overview', {
+      method: 'GET',
+      cookie: adminCookie,
+    });
+    assert.equal(overviewRes.status, 200);
+    const adminOrder1 = overviewRes.json.orders.find((o) => o.id === order1Id);
+    assert.ok(adminOrder1?.dispatch_qr_token?.startsWith('MQR-D-'));
+    assert.equal(adminOrder1?.qr_token, undefined);
+    assert.equal(adminOrder1?.delivery_qr_token, undefined);
+
+    // Forged dispatch token fails
     const badDispatch = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
       cookie: riderCookie,
       body: {
         type: 'order',
-        refNumber: orderRow.order_number,
-        name: orderRow.customer_name,
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
         token: 'MQR-D-00000000000000',
         stage: 'dispatch',
       },
     });
     assert.equal(badDispatch.status, 403);
 
-    // 3. Rider scans Dispatch QR #1 -> marks order_status = out_for_delivery
+    // Way 2: Rider scans Pickup QR on unassigned order 1 -> claims order into bag & marks out_for_delivery
     const dispatchRes = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
       cookie: riderCookie,
       body: {
         type: 'order',
-        refNumber: orderRow.order_number,
-        name: orderRow.customer_name,
-        token: assignRes.json.order.dispatch_qr_token,
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
+        token: adminOrder1.dispatch_qr_token,
         stage: 'dispatch',
       },
     });
@@ -390,33 +484,76 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
     assert.equal(dispatchRes.json.qrStage, 'dispatch');
     assert.equal(dispatchRes.json.alreadyOutForDelivery, false);
     assert.equal(dispatchRes.json.record.status, 'out_for_delivery');
+    assert.equal(dispatchRes.json.record.assignedDeliveryName, 'Raju Rider');
     assert.equal(dispatchRes.json.record.isOutForDelivery, true);
     assert.equal(dispatchRes.json.record.isDone, false);
+    assert.equal(dispatchRes.json.record.qrToken, undefined, 'Scanner response must not leak customer qrToken');
+    assert.equal(dispatchRes.json.record.qrVerifyUrl, undefined, 'Scanner response must not leak customer qrVerifyUrl');
 
-    // Re-scanning dispatch QR is idempotent
+    // Re-scanning Pickup QR by the same rider is idempotent
     const dispatchAgain = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
       cookie: riderCookie,
       body: {
         type: 'order',
-        refNumber: orderRow.order_number,
-        name: orderRow.customer_name,
-        token: assignRes.json.order.dispatch_qr_token,
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
+        token: adminOrder1.dispatch_qr_token,
         stage: 'dispatch',
       },
     });
     assert.equal(dispatchAgain.status, 200);
     assert.equal(dispatchAgain.json.alreadyOutForDelivery, true);
 
-    // 4. Rider scans Customer Handover QR #2 -> marks order_status = completed
+    // Different partner trying to steal Pickup QR when already out_for_delivery gets 409
+    const otherRiderSteal = await callWorker(env, '/api/qr/complete', {
+      method: 'POST',
+      cookie: rider2Cookie,
+      body: {
+        type: 'order',
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
+        token: adminOrder1.dispatch_qr_token,
+        stage: 'dispatch',
+      },
+    });
+    assert.equal(otherRiderSteal.status, 409);
+
+    // Delivery queue & lookup never return customer qrToken to rider
+    const deskRes = await callWorker(env, '/api/qr/deliveries', {
+      method: 'GET',
+      cookie: riderCookie,
+    });
+    assert.equal(deskRes.status, 200);
+    for (const del of deskRes.json.deliveries) {
+      assert.equal(del.qrToken, undefined);
+      assert.equal(del.qrVerifyUrl, undefined);
+      assert.equal(del.dispatchQrToken, undefined);
+      assert.equal(del.dispatchQrVerifyUrl, undefined);
+    }
+
+    const lookupRes = await callWorker(env, '/api/qr/lookup', {
+      method: 'POST',
+      cookie: riderCookie,
+      body: {
+        type: 'order',
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
+      },
+    });
+    assert.equal(lookupRes.status, 200);
+    assert.equal(lookupRes.json.record.qrToken, undefined);
+    assert.equal(lookupRes.json.record.qrVerifyUrl, undefined);
+
+    // Rider scans Customer Verification QR -> marks order_status = completed (Done)
     const handoverRes = await callWorker(env, '/api/qr/complete', {
       method: 'POST',
       cookie: riderCookie,
       body: {
         type: 'order',
-        refNumber: orderRow.order_number,
-        name: orderRow.customer_name,
-        token: assignRes.json.order.delivery_qr_token,
+        refNumber: orders[0].order_number,
+        name: orders[0].customer_name,
+        token: deliveryQrToken1,
         stage: 'delivery',
       },
     });
@@ -426,6 +563,81 @@ test('UpdatesV2 04: Admin picks partner by user ID/name, opens 2-step QRs, Dispa
     assert.equal(handoverRes.json.record.status, 'completed');
     assert.equal(handoverRes.json.record.isDone, true);
     assert.equal(handoverRes.json.record.verifiedBy, 'raju.rider@example.com');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('UpdatesV2 05: Regular user session is isolated from Admin Console and QR Desk routes and UI exposes zero admin/scan links to customers', async () => {
+  const db = createTestD1();
+  const env = createEnv(db);
+
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 3600_000).toISOString();
+  const passHash = await hashPassword('CustomerPass!99');
+  const customerUserId = 'user-customer-1';
+  await db
+    .prepare('INSERT INTO users (id, full_name, email, phone, password_hash, email_verified, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(customerUserId, 'Ramesh Customer', 'customer@example.com', '+919876543210', passHash, 1, nowIso, nowIso)
+    .run();
+
+  const customerToken = 'usr_tok_customer_only';
+  const customerHash = await hashSessionToken(customerToken, env);
+  await db
+    .prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind('us-cust-1', customerUserId, customerHash, expiresAt, nowIso, nowIso)
+    .run();
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('[]', { status: 200 });
+
+  try {
+    const customerCookie = `${SESSION_COOKIE_NAME}=${customerToken}`;
+
+    const adminPageRes = await callWorker(env, '/admin', { method: 'GET', cookie: customerCookie });
+    assert.equal(adminPageRes.status, 302);
+    assert.match(adminPageRes.headers.get('location') || '', /\/admin\/login$/);
+
+    const adminOrdersPageRes = await callWorker(env, '/admin/orders', { method: 'GET', cookie: customerCookie });
+    assert.equal(adminOrdersPageRes.status, 302);
+    assert.match(adminOrdersPageRes.headers.get('location') || '', /\/admin\/login$/);
+
+    const adminApiRes = await callWorker(env, '/api/admin/overview', { method: 'GET', cookie: customerCookie });
+    assert.equal(adminApiRes.status, 401);
+
+    const adminAssignRes = await callWorker(env, '/api/admin/orders/99999999-9999-4999-8999-999999999999/delivery', {
+      method: 'PATCH',
+      cookie: customerCookie,
+      body: { orderStatus: 'out_for_delivery' },
+    });
+    assert.equal(adminAssignRes.status, 401);
+
+    const qrListRes = await callWorker(env, '/api/qr/deliveries', { method: 'GET', cookie: customerCookie });
+    assert.equal(qrListRes.status, 403);
+
+    const qrLookupRes = await callWorker(env, '/api/qr/lookup', {
+      method: 'POST',
+      cookie: customerCookie,
+      body: { type: 'order', refNumber: 'MED-TEST-1', name: 'Ramesh' },
+    });
+    assert.equal(qrLookupRes.status, 403);
+
+    const qrCompleteRes = await callWorker(env, '/api/qr/complete', {
+      method: 'POST',
+      cookie: customerCookie,
+      body: { type: 'order', refNumber: 'MED-TEST-1', name: 'Ramesh' },
+    });
+    assert.equal(qrCompleteRes.status, 403);
+
+    // Static component hygiene checks
+    const qrPassCardSrc = readFileSync(new URL('../src/components/QrPassCard.jsx', import.meta.url), 'utf8');
+    assert.equal(/showScanLink|Open in Scan QR/i.test(qrPassCardSrc), false, 'End-user QrPassCard must be image-only without Scan QR link');
+
+    const adminSrc = readFileSync(new URL('../src/pages/AdminConsolePage.jsx', import.meta.url), 'utf8');
+    assert.equal(/\/scan-qr|Open Scan QR|Customer Handover QR/i.test(adminSrc), false, 'Admin Console must not contain QR scanner desk links or Customer Handover QR');
+
+    const scanSrc = readFileSync(new URL('../src/pages/ScanQrPage.jsx', import.meta.url), 'utf8');
+    assert.equal(/QrPassCard/.test(scanSrc), false, 'Delivery Partner ScanQrPage must not render customer QrPassCard passes');
   } finally {
     globalThis.fetch = origFetch;
   }

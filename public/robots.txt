@@ -13,6 +13,7 @@ Disallow: /login
 Disallow: /signup
 Disallow: /account
 Disallow: /profile
+Disallow: /status
 Disallow: /error
 Disallow: /__pages/
 Disallow: /*?*cart=

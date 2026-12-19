@@ -98,6 +98,14 @@ ALTER TABLE public.vaccination_bookings
 CREATE INDEX IF NOT EXISTS idx_vaccination_bookings_created
   ON public.vaccination_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vaccination_bookings_unique_payment_ref
+  ON public.vaccination_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vaccination_bookings_unique_rzp_order_id
+  ON public.vaccination_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_vaccination_bookings_updated_at ON public.vaccination_bookings;
 CREATE TRIGGER trg_vaccination_bookings_updated_at
   BEFORE UPDATE ON public.vaccination_bookings

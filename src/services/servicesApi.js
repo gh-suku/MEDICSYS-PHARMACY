@@ -110,6 +110,10 @@ export function fetchQrDeliveries() {
   return serviceRequest('/api/qr/deliveries');
 }
 
+export function fetchSystemFeatureHealth() {
+  return serviceRequest('/api/health/features');
+}
+
 export function lookupQrVerification(payload) {
   return serviceRequest('/api/qr/lookup', {
     method: 'POST',

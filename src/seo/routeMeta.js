@@ -19,6 +19,14 @@ import {
 } from './structuredData.js';
 
 export const CANONICAL_ORIGIN = 'https://medicsyspharmacy.in';
+
+function safeDecodeSlug(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 export const DEFAULT_OG_IMAGE_PATH = '/images/og-medicsys.png';
 export const DEFAULT_OG_IMAGE_WIDTH = 1200;
 export const DEFAULT_OG_IMAGE_HEIGHT = 630;
@@ -58,6 +66,7 @@ export const PRIVATE_NOINDEX_ROUTES = new Set([
   '/profile',
   '/checkout',
   '/scan-qr',
+  '/status',
   '/error',
   '/error/500',
 ]);
@@ -323,6 +332,11 @@ const STATIC_ROUTE_META = {
     description: 'Authorized staff QR verification desk for Medicsys Pharmacy.',
     robots: 'noindex, nofollow, noarchive',
   },
+  '/status': {
+    title: 'Platform Status & Feature Health — Medicsys Pharmacy',
+    description: 'Live non-destructive system status and feature health diagnostics for Medicsys Pharmacy.',
+    robots: 'noindex, nofollow, noarchive',
+  },
   '/error': {
     title: 'System Notice — Medicsys Pharmacy',
     description: 'System status notice for Medicsys Pharmacy.',
@@ -389,7 +403,7 @@ export function getRouteMeta({
   }
 
   if (normPath.startsWith('/category/')) {
-    const slug = decodeURIComponent(normPath.slice('/category/'.length));
+    const slug = safeDecodeSlug(normPath.slice('/category/'.length));
     const catName = category?.name || category?.title || slug.replace(/-/g, ' ');
     const catCandidates = [
       `${catName} Online in Samastipur | Medicsys Pharmacy`,
@@ -444,7 +458,7 @@ export function getRouteMeta({
   }
 
   if (normPath.startsWith('/product/')) {
-    const slug = decodeURIComponent(normPath.slice('/product/'.length));
+    const slug = safeDecodeSlug(normPath.slice('/product/'.length));
     const prodName = product?.name || slug.replace(/-/g, ' ');
     const packPart = product?.packSize ? ` ${product.packSize}` : '';
     const isRx = Boolean(product?.requiresPrescription);

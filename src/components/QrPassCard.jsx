@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react';
 import qrcode from 'qrcode-generator';
-import { Download, ExternalLink, QrCode } from 'lucide-react';
+import { Download, QrCode } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageProvider';
-import { AppLink } from '../router/RouterContext';
 
 /**
  * Generates an accurate SVG QR path using theme CSS tokens (zero hardcoded hex colors).
@@ -22,14 +21,18 @@ function buildQrMatrix(text) {
     }
   }
   return {
+    qr,
+    count,
+    margin,
     size: count + margin * 2,
     pathData: parts.join(''),
   };
 }
 
 /**
- * Reusable Verification QR Pass card shown on Delivery Order, Doctor Consultancy,
- * Lab Test confirmation screens and inside the Scan QR Verification workflow.
+ * Verification QR Image Pass card shown to end users on Delivery Order, Doctor Consultancy,
+ * Lab Test, Physiotherapy, and Vaccination confirmation screens and on Admin's Pickup QR toggle.
+ * Displays ONLY the scannable QR image + reference details + Save QR button (no clickable scan URLs).
  */
 export function QrPassCard({
   kind = 'order',
@@ -40,7 +43,6 @@ export function QrPassCard({
   stage = '',
   title,
   subtitle,
-  showScanLink = false,
 }) {
   const { t } = useLanguage();
   const resolvedTitle = title || t('qr.defaultTitle');
@@ -66,18 +68,54 @@ export function QrPassCard({
 
   const matrix = useMemo(() => buildQrMatrix(payloadValue), [payloadValue]);
 
-  const handleDownloadSvg = () => {
+  const handleDownloadQrImage = () => {
     if (typeof document === 'undefined') return;
+
+    const triggerDownload = (blob, filename) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+
+    try {
+      const scale = 10;
+      const dim = matrix.size * scale;
+      const canvas = document.createElement('canvas');
+      canvas.width = dim;
+      canvas.height = dim;
+      const ctx = canvas.getContext('2d');
+      if (ctx && typeof canvas.toBlob === 'function') {
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, dim, dim);
+        ctx.fillStyle = 'black';
+        for (let r = 0; r < matrix.count; r += 1) {
+          for (let c = 0; c < matrix.count; c += 1) {
+            if (matrix.qr.isDark(r, c)) {
+              ctx.fillRect((c + matrix.margin) * scale, (r + matrix.margin) * scale, scale, scale);
+            }
+          }
+        }
+        canvas.toBlob((blob) => {
+          if (blob) {
+            triggerDownload(blob, `Medicsys-QR-${refNumber || 'PASS'}.png`);
+          }
+        }, 'image/png');
+        return;
+      }
+    } catch {
+      // Fall back to SVG if canvas export is unavailable
+    }
+
     const svgContent = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${matrix.size} ${matrix.size}" width="320" height="320"><rect width="${matrix.size}" height="${matrix.size}" fill="white"/><path d="${matrix.pathData}" fill="black"/></svg>`;
-    const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Medicsys-QR-${refNumber || 'PASS'}.svg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    triggerDownload(
+      new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' }),
+      `Medicsys-QR-${refNumber || 'PASS'}.svg`
+    );
   };
 
   return (
@@ -111,23 +149,11 @@ export function QrPassCard({
         {customerName && (
           <div className="tip-row-card__desc">
             {t('qr.name')} <strong>{customerName}</strong>
-            {qrToken ? (
-              <>
-                {' '}
-                &bull; {t('qr.code')} <code>{qrToken}</code>
-              </>
-            ) : null}
           </div>
         )}
         <p className="benefit-card__desc">{resolvedSubtitle}</p>
         <div className="hero-cta-group" style={{ marginTop: 'var(--space-xs)' }}>
-          {showScanLink && (
-            <AppLink to={scanPath} className="btn btn--accent btn--sm">
-              <ExternalLink size={14} aria-hidden="true" />
-              <span>{t('qr.openScan')}</span>
-            </AppLink>
-          )}
-          <button type="button" className="btn btn--secondary btn--sm" onClick={handleDownloadSvg}>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={handleDownloadQrImage}>
             <Download size={14} aria-hidden="true" />
             <span>{t('qr.save')}</span>
           </button>

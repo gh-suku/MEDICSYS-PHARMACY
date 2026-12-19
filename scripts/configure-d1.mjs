@@ -32,6 +32,10 @@ export const REQUIRED_D1_TABLES = [
   'sessions',
   'admins',
   'admin_sessions',
+  'rate_limits',
+  'auth_lockouts',
+  'redeemed_payments',
+  'security_audit_logs',
 ];
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -214,7 +218,7 @@ Options:
   --create                 Create the D1 database in Cloudflare via wrangler and bind its ID
   --migrate                Apply SQL migrations from migrations/ using wrangler.jsonc name
   --apply-sql              Apply consolidated scripts/sql/d1_complete_setup.sql directly
-  --verify                 Verify all 5 required D1 tables exist
+  --verify                 Verify all ${REQUIRED_D1_TABLES.length} required D1 tables exist
   --setup                  Run migrations + verify together
   --local                  Target local Wrangler D1 emulator (default)
   --remote                 Target remote production Cloudflare D1 database
@@ -243,7 +247,7 @@ function verifyD1Tables(databaseName, target) {
     'execute',
     databaseName,
     targetFlag,
-    '--yes',
+    '-y',
     '--json',
     '--command',
     sql,
@@ -311,7 +315,7 @@ async function main() {
     for (const target of targets) {
       const flag = target === 'remote' ? '--remote' : '--local';
       console.log(`Applying migrations to ${cfg.databaseName} (${target})...`);
-      runWrangler(['d1', 'migrations', 'apply', cfg.databaseName, flag, '--yes']);
+      runWrangler(['d1', 'migrations', 'apply', cfg.databaseName, flag, '-y']);
       console.log(`Migrations applied cleanly (${target}).`);
     }
   }
@@ -323,7 +327,7 @@ async function main() {
     for (const target of targets) {
       const flag = target === 'remote' ? '--remote' : '--local';
       console.log(`Applying scripts/sql/d1_complete_setup.sql to ${cfg.databaseName} (${target})...`);
-      runWrangler(['d1', 'execute', cfg.databaseName, flag, '--yes', '--file', COMPLETE_SQL_PATH]);
+      runWrangler(['d1', 'execute', cfg.databaseName, flag, '-y', '--file', COMPLETE_SQL_PATH]);
       console.log(`Consolidated D1 SQL executed cleanly (${target}).`);
     }
   }

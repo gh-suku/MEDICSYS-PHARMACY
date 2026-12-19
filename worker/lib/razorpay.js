@@ -234,6 +234,36 @@ export async function verifyCheckoutIntegrityToken({
   return { ok: true, orderNumber };
 }
 
+/**
+ * Resolve optional Razorpay Webhook secret cleanly from environment variables.
+ */
+export function resolveRazorpayWebhookSecret(env) {
+  return cleanRazorpayCredential(env?.RAZORPAY_WEBHOOK_SECRET || '');
+}
+
+/**
+ * Verify Razorpay webhook `X-Razorpay-Signature` header in constant time
+ * over the exact raw request body bytes.
+ */
+export async function verifyRazorpayWebhookSignature({ rawBody, signature, webhookSecret }) {
+  if (
+    typeof rawBody !== 'string' ||
+    typeof signature !== 'string' ||
+    typeof webhookSecret !== 'string'
+  ) {
+    return false;
+  }
+
+  const cleanSig = signature.trim().toLowerCase();
+  const cleanSecret = webhookSecret.trim();
+  if (!rawBody || !cleanSecret || !/^[0-9a-f]{64}$/.test(cleanSig)) {
+    return false;
+  }
+
+  const expected = await hmacSha256Hex(rawBody, cleanSecret);
+  return timingSafeEqualStrings(expected, cleanSig);
+}
+
 function sanitizeRazorpayNotes(notes) {
   const clean = {};
   if (!notes || typeof notes !== 'object') return clean;

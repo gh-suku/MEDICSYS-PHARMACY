@@ -220,11 +220,11 @@ export function buildPaymentInvoicePdfBytes({
     if (qrToken) {
       addText(46, summaryTop - 30, `Verification Code: ${qrToken}`, { size: 7.8, bold: true });
     }
-    addText(46, summaryTop - 45, 'Present QR pass at delivery / visit', {
+    addText(46, summaryTop - 45, 'Present QR image at delivery / visit', {
       size: 7.8,
       rgb: '0.325 0.400 0.357',
     });
-    addText(46, summaryTop - 58, 'Verify: medicsyspharmacy.in/scan-qr', {
+    addText(46, summaryTop - 58, 'Scan marks order or visit Done', {
       size: 7.5,
       rgb: '0.027 0.541 0.239',
     });

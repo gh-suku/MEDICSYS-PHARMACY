@@ -58,7 +58,7 @@ function hasPythonPlaywright() {
   }
 }
 
-function runPythonInline(scriptCode, args = [], { timeoutMs = 120_000 } = {}) {
+function runPythonInline(scriptCode, args = [], { timeoutMs = 240_000 } = {}) {
   return new Promise((resolveRun, rejectRun) => {
     const child = spawn('python', ['-c', scriptCode, ...args], {
       cwd: PROJECT_ROOT,
@@ -490,11 +490,20 @@ if not exe:
     print("NO_BROWSER_BINARY")
     sys.exit(2)
 
+def install_external_stubs(ctx):
+    def handle_external(route):
+        if "fonts.googleapis.com" in route.request.url:
+            route.fulfill(status=200, content_type="text/css", body="")
+            return
+        route.abort()
+    ctx.route("https://**/*", handle_external)
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=exe, headless=True)
 
     # Desktop 1440x900 flow
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    install_external_stubs(ctx)
     page = ctx.new_page()
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
     page.locator("main").wait_for(state="visible")
@@ -527,6 +536,21 @@ with sync_playwright() as p:
     desktop_overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert desktop_overflow <= 1, f"Desktop overflow in Hinglish: {desktop_overflow}"
 
+    # Verify desktop logged-out Login / Sign Up button stays inside .header-bar across tight desktop widths in Hinglish
+    for vw in (961, 1024, 1180, 1181, 1240, 1280, 1440):
+        page.set_viewport_size({"width": vw, "height": 900})
+        page.wait_for_timeout(40)
+        hdr = page.evaluate("""() => {
+            const bar = document.querySelector('.header-bar');
+            const btn = document.querySelector('.header-login-btn');
+            const br = bar.getBoundingClientRect();
+            const btr = btn.getBoundingClientRect();
+            return { barScroll: bar.scrollWidth, barClient: bar.clientWidth, barRight: br.right, btnRight: btr.right };
+        }""")
+        assert hdr["barScroll"] <= hdr["barClient"] + 1, f"Hinglish header overflow at {vw}px: {hdr}"
+        assert hdr["btnRight"] <= hdr["barRight"] - 4, f"Hinglish login button outside navbar at {vw}px: {hdr}"
+    page.set_viewport_size({"width": 1440, "height": 900})
+
     # Verify excluded Admin & Legal routes remain English even when Hinglish is active
     page.goto(f"{base_url}/admin/login", wait_until="domcontentloaded")
     page.get_by_text("Administrator Sign In").wait_for(state="visible")
@@ -538,6 +562,7 @@ with sync_playwright() as p:
 
     # Mobile 320x640 compact viewport check
     mctx = browser.new_context(viewport={"width": 320, "height": 640})
+    install_external_stubs(mctx)
     mpage = mctx.new_page()
     mpage.goto(f"{base_url}/", wait_until="domcontentloaded")
     mbanner = mpage.locator(".cookie-banner")
