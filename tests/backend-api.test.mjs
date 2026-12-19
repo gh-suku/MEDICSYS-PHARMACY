@@ -744,7 +744,7 @@ test('Admin API: expired lockout clears on login, Supabase validation, FK 409, a
     nextCategoryResult = 'conflict';
     const catForm = new FormData();
     catForm.append('name', 'Ortho Care');
-    catForm.append('imageFile', new File([new Uint8Array([1, 2, 3])], 'cat.png', { type: 'image/png' }));
+    catForm.append('imageFile', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'cat.png', { type: 'image/png' }));
     const dupCat = await callWorker(env, '/api/admin/categories', { method: 'POST', cookie, formData: catForm });
     assert.equal(dupCat.response.status, 409);
     assert.equal(uploadedPaths.size, 0, 'Duplicate category insert must roll back uploaded bucket image');
@@ -780,7 +780,7 @@ test('Admin API: expired lockout clears on login, Supabase validation, FK 409, a
     missingCatProd.append('name', 'Orphan Tablet');
     missingCatProd.append('categoryId', '99999999-9999-4999-8999-999999999999');
     missingCatProd.append('price', '50');
-    missingCatProd.append('imageFile', new File([new Uint8Array([1, 2, 3])], 'p.png', { type: 'image/png' }));
+    missingCatProd.append('imageFile', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'p.png', { type: 'image/png' }));
     const orphanRes = await callWorker(env, '/api/admin/products', { method: 'POST', cookie, formData: missingCatProd });
     assert.equal(orphanRes.response.status, 400);
     assert.equal(uploadedPaths.size, 0, 'Product creation with missing category must delete uploaded image');
@@ -792,7 +792,7 @@ test('Admin API: expired lockout clears on login, Supabase validation, FK 409, a
     dupSkuProd.append('categoryId', '11111111-1111-4111-8111-111111111111');
     dupSkuProd.append('price', '50');
     dupSkuProd.append('sku', 'DUP-01');
-    dupSkuProd.append('imageFile', new File([new Uint8Array([1, 2, 3])], 'p2.png', { type: 'image/png' }));
+    dupSkuProd.append('imageFile', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'p2.png', { type: 'image/png' }));
     const dupSkuRes = await callWorker(env, '/api/admin/products', { method: 'POST', cookie, formData: dupSkuProd });
     assert.equal(dupSkuRes.response.status, 409);
     assert.equal(uploadedPaths.size, 0, 'Duplicate SKU must delete uploaded image');

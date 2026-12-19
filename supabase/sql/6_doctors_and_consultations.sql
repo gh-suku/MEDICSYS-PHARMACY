@@ -83,6 +83,14 @@ CREATE TABLE IF NOT EXISTS public.doctor_bookings (
 CREATE INDEX IF NOT EXISTS idx_doctor_bookings_created
   ON public.doctor_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_bookings_unique_payment_ref
+  ON public.doctor_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_bookings_unique_rzp_order_id
+  ON public.doctor_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_doctor_bookings_updated_at ON public.doctor_bookings;
 CREATE TRIGGER trg_doctor_bookings_updated_at
   BEFORE UPDATE ON public.doctor_bookings

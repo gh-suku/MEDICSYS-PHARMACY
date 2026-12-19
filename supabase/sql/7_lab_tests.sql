@@ -85,6 +85,14 @@ ALTER TABLE public.lab_test_bookings
 CREATE INDEX IF NOT EXISTS idx_lab_test_bookings_created
   ON public.lab_test_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lab_test_bookings_unique_payment_ref
+  ON public.lab_test_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lab_test_bookings_unique_rzp_order_id
+  ON public.lab_test_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_lab_test_bookings_updated_at ON public.lab_test_bookings;
 CREATE TRIGGER trg_lab_test_bookings_updated_at
   BEFORE UPDATE ON public.lab_test_bookings

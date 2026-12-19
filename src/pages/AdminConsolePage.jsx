@@ -76,7 +76,7 @@ const ADMIN_TABS = [
   { id: 'physiotherapy', label: 'Physiotherapy & Slots', icon: Activity, route: '/admin/physiotherapy' },
   { id: 'vaccination', label: 'Vaccination & Slots', icon: Syringe, route: '/admin/vaccination' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, route: '/admin/orders' },
-  { id: 'delivery-staff', label: 'Delivery & QR Staff', icon: Truck, route: '/admin/delivery-staff' },
+  { id: 'delivery-staff', label: 'Delivery Partners', icon: Truck, route: '/admin/delivery-staff' },
 ];
 
 const PRESCRIPTION_STATUSES = [
@@ -1332,7 +1332,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
           : [res.staff, ...prev];
       });
       setSuccessMsg(
-        `Assigned Delivery & QR Desk access to ${res.staff.fullName} (${res.staff.email}).`
+        `Assigned Delivery Partner access to ${res.staff.fullName} (${res.staff.email}).`
       );
       setSelectedUserId('');
       setStaffEmail('');
@@ -1357,7 +1357,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       });
       setDeliveryStaff((prev) => prev.map((item) => (item.id === staffItem.id ? res.staff : item)));
       setSuccessMsg(
-        `${staffItem.fullName} QR & delivery access ${nextActive ? 'enabled' : 'paused'}.`
+        `${staffItem.fullName} delivery partner access ${nextActive ? 'enabled' : 'paused'}.`
       );
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -1370,7 +1370,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteDeliveryStaffInSupabase(staffItem.id);
       setDeliveryStaff((prev) => prev.filter((item) => item.id !== staffItem.id));
-      setSuccessMsg(`Revoked Delivery & QR access for ${staffItem.email}.`);
+      setSuccessMsg(`Revoked Delivery Partner access for ${staffItem.email}.`);
     } catch (err) {
       setErrorMsg(formatAdminError(err));
     }
@@ -1394,11 +1394,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       });
       setOrders((prev) => prev.map((item) => (item.id === order.id ? res.order : item)));
       if (nextEmail && nextEmail !== (order.assigned_delivery_email || '')) {
-        setOpenQrOrderId(order.id);
         setSuccessMsg(
           `Assigned ${
             res.order.assigned_delivery_name || nextEmail
-          } to ${order.order_number}. Dispatch QR & Customer QR passes are ready below.`
+          } to ${order.order_number}${
+            res.order.order_status === 'out_for_delivery' ? ' (Out for Delivery)' : ''
+          }.`
         );
       } else {
         setSuccessMsg(`Updated delivery assignment for order ${order.order_number}.`);
@@ -1428,10 +1429,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
           </div>
 
           <div className="admin-topbar__actions">
-            <AppLink to="/scan-qr" className="btn btn--secondary btn--sm">
-              <QrCode size={15} aria-hidden="true" />
-              <span>Scan QR</span>
-            </AppLink>
             <AppLink to="/" className="btn btn--secondary btn--sm">
               <Store size={15} aria-hidden="true" />
               <span>Storefront</span>
@@ -1617,13 +1614,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     </div>
 
                     <div className="admin-kpi-card">
-                      <span className="benefit-card__desc">Delivery &amp; QR Staff</span>
+                      <span className="benefit-card__desc">Delivery Partners</span>
                       <strong className="admin-kpi-card__value">
                         {loadingOverview
                           ? '...'
                           : deliveryStaff.filter((s) => s.isActive && s.canScanQr).length}
                       </strong>
-                      <span className="card-pill-tag">Assigned Users</span>
+                      <span className="card-pill-tag">Active Partners</span>
                     </div>
                   </div>
 
@@ -1690,12 +1687,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       onClick={() => switchTab(ADMIN_TABS.find((t) => t.id === 'delivery-staff'))}
                     >
                       <Truck size={17} aria-hidden="true" />
-                      <span>Assign Delivery &amp; QR Staff</span>
+                      <span>Manage Delivery Partners</span>
                     </button>
-                    <AppLink to="/scan-qr" className="btn btn--secondary">
-                      <QrCode size={17} aria-hidden="true" />
-                      <span>Open Scan QR Desk</span>
-                    </AppLink>
                   </div>
                 </div>
               )}
@@ -2524,15 +2517,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 {b.slotDate} {b.slotTime} &bull; <strong>₹{b.feeInr}</strong>
                               </div>
                             </div>
-                            <AppLink
-                              to={`/scan-qr?type=doctor&id=${encodeURIComponent(
-                                b.bookingNumber
-                              )}&name=${encodeURIComponent(b.patientName)}`}
-                              className="btn btn--secondary btn--sm"
-                            >
-                              <QrCode size={14} aria-hidden="true" />
-                              <span>Scan QR</span>
-                            </AppLink>
                           </div>
                         ))}
                       </div>
@@ -2854,15 +2838,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 {b.slotDate} {b.slotTime} &bull; <strong>₹{b.totalInr}</strong>
                               </div>
                             </div>
-                            <AppLink
-                              to={`/scan-qr?type=lab_test&id=${encodeURIComponent(
-                                b.bookingNumber
-                              )}&name=${encodeURIComponent(b.patientName)}`}
-                              className="btn btn--secondary btn--sm"
-                            >
-                              <QrCode size={14} aria-hidden="true" />
-                              <span>Scan QR</span>
-                            </AppLink>
                           </div>
                         ))}
                       </div>
@@ -3313,15 +3288,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 <option value="completed">Completed</option>
                                 <option value="cancelled">Cancelled</option>
                               </select>
-                              <AppLink
-                                to={`/scan-qr?type=physiotherapy&id=${encodeURIComponent(
-                                  b.bookingNumber
-                                )}&name=${encodeURIComponent(b.patientName)}`}
-                                className="btn btn--secondary btn--sm"
-                              >
-                                <QrCode size={14} aria-hidden="true" />
-                                <span>Scan QR</span>
-                              </AppLink>
                             </div>
                           </div>
                         ))}
@@ -3773,15 +3739,6 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 <option value="completed">Completed</option>
                                 <option value="cancelled">Cancelled</option>
                               </select>
-                              <AppLink
-                                to={`/scan-qr?type=vaccination&id=${encodeURIComponent(
-                                  b.bookingNumber
-                                )}&name=${encodeURIComponent(b.patientName)}`}
-                                className="btn btn--secondary btn--sm"
-                              >
-                                <QrCode size={14} aria-hidden="true" />
-                                <span>Scan QR</span>
-                              </AppLink>
                             </div>
                           </div>
                         ))}
@@ -4033,8 +3990,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                               <span className="eyebrow-badge">
                                 {order.order_status === 'completed' ? 'done' : order.order_status || order.payment_status}
                               </span>
-                              {order.fulfillment_type === 'delivery' && (
-                                <>
+                              {order.fulfillment_type === 'delivery' &&
+                                order.order_status !== 'completed' &&
+                                order.order_status !== 'cancelled' &&
+                                Boolean(order.dispatch_qr_token) && (
                                   <button
                                     type="button"
                                     className="btn btn--secondary btn--sm"
@@ -4045,19 +4004,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                     }
                                   >
                                     <QrCode size={14} aria-hidden="true" />
-                                    <span>{openQrOrderId === order.id ? 'Hide QRs' : 'Show QRs'}</span>
+                                    <span>
+                                      {openQrOrderId === order.id ? 'Hide Pickup QR' : 'Pickup QR'}
+                                    </span>
                                   </button>
-                                  <AppLink
-                                    to={`/scan-qr?type=order&id=${encodeURIComponent(
-                                      order.order_number
-                                    )}&name=${encodeURIComponent(order.customer_name)}`}
-                                    className="btn btn--secondary btn--sm"
-                                  >
-                                    <ExternalLink size={14} aria-hidden="true" />
-                                    <span>Open Scan QR</span>
-                                  </AppLink>
-                                </>
-                              )}
+                                )}
                             </div>
                           </div>
 
@@ -4076,9 +4027,17 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                         (u) =>
                                           u.email.toLowerCase() === pickedEmail.toLowerCase()
                                       );
+                                      const currentStatus = order.order_status || 'placed';
+                                      const nextStatus = pickedEmail
+                                        ? ['completed', 'cancelled'].includes(currentStatus)
+                                          ? currentStatus
+                                          : 'out_for_delivery'
+                                        : currentStatus === 'out_for_delivery'
+                                          ? 'confirmed'
+                                          : currentStatus;
                                       handleOrderDeliveryUpdate(
                                         order,
-                                        order.order_status || 'placed',
+                                        nextStatus,
                                         pickedEmail,
                                         matchedReg?.id || ''
                                       );
@@ -4104,7 +4063,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                       )
                                       .map((u) => (
                                         <option key={`user-${u.id}`} value={u.email}>
-                                          {u.fullName} (User — Auto Grant QR)
+                                          {u.fullName} (Auto-enable Partner)
                                         </option>
                                       ))}
                                   </select>
@@ -4133,8 +4092,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 </label>
                               </div>
 
-                              {openQrOrderId === order.id && (
-                                <div className="auth-two-col">
+                              {openQrOrderId === order.id &&
+                                order.order_status !== 'completed' &&
+                                order.order_status !== 'cancelled' &&
+                                Boolean(order.dispatch_qr_token) && (
                                   <QrPassCard
                                     kind="order"
                                     refNumber={order.order_number}
@@ -4142,23 +4103,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                     qrToken={order.dispatch_qr_token || ''}
                                     qrVerifyUrl={order.dispatch_qr_url || ''}
                                     stage="dispatch"
-                                    title="1. Delivery Partner Dispatch QR"
-                                    subtitle="Delivery partner scans at pharmacy dispatch to mark order Out for Delivery."
-                                    showScanLink
+                                    title="Delivery Partner Pickup QR"
+                                    subtitle="Delivery partner scans this QR at pharmacy dispatch to put the order in their bag and mark it Out for Delivery."
                                   />
-                                  <QrPassCard
-                                    kind="order"
-                                    refNumber={order.order_number}
-                                    customerName={order.customer_name}
-                                    qrToken={order.delivery_qr_token || order.qr_token || ''}
-                                    qrVerifyUrl={order.delivery_qr_url || ''}
-                                    stage="delivery"
-                                    title="2. Customer Handover QR"
-                                    subtitle="Scan customer's QR pass from their order/invoice at doorstep to mark Done."
-                                    showScanLink
-                                  />
-                                </div>
-                              )}
+                                )}
                             </>
                           )}
                         </div>
@@ -4172,10 +4120,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                 <div className="auth-form">
                   <div className="auth-row-between">
                     <div>
-                      <h2 className="auth-card__title">Assign Delivery &amp; QR Scanner Users</h2>
+                      <h2 className="auth-card__title">Delivery Partners</h2>
                       <p className="benefit-card__desc">
-                        Only users assigned here receive the Delivery &amp; QR Desk option in their
-                        interface to scan passes and complete Satanpur deliveries.
+                        Assign registered users here as active Delivery Partners so they can collect
+                        orders by scanning the Pickup QR or receiving direct assignments, and mark
+                        Satanpur deliveries complete by scanning the customer&apos;s QR pass.
                       </p>
                     </div>
                     <span className="card-pill-tag">Role-Based Access</span>
@@ -4304,12 +4253,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Assigned Delivery &amp; QR Users ({deliveryStaff.length})
+                      Assigned Delivery Partners ({deliveryStaff.length})
                     </h3>
                     {deliveryStaff.length === 0 ? (
                       <p className="benefit-card__desc">
-                        No users assigned yet. Assign a registered user above so they see the QR
-                        Desk in their UI.
+                        No partners assigned yet. Assign a registered user above so they can handle
+                        Satanpur deliveries.
                       </p>
                     ) : (
                       <div className="admin-item-list">

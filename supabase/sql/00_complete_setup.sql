@@ -160,6 +160,14 @@ ALTER TABLE public.orders
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_payment_ref
+  ON public.orders (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_rzp_order_id
+  ON public.orders (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_orders_updated_at ON public.orders;
 CREATE TRIGGER trg_orders_updated_at
   BEFORE UPDATE ON public.orders
@@ -254,6 +262,14 @@ ALTER TABLE public.doctor_bookings ADD COLUMN IF NOT EXISTS verified_by text NOT
 CREATE INDEX IF NOT EXISTS idx_doctor_bookings_created
   ON public.doctor_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_bookings_unique_payment_ref
+  ON public.doctor_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_bookings_unique_rzp_order_id
+  ON public.doctor_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_doctor_bookings_updated_at ON public.doctor_bookings;
 CREATE TRIGGER trg_doctor_bookings_updated_at
   BEFORE UPDATE ON public.doctor_bookings
@@ -346,6 +362,14 @@ ALTER TABLE public.lab_test_bookings
 CREATE INDEX IF NOT EXISTS idx_lab_test_bookings_created
   ON public.lab_test_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lab_test_bookings_unique_payment_ref
+  ON public.lab_test_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lab_test_bookings_unique_rzp_order_id
+  ON public.lab_test_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_lab_test_bookings_updated_at ON public.lab_test_bookings;
 CREATE TRIGGER trg_lab_test_bookings_updated_at
   BEFORE UPDATE ON public.lab_test_bookings
@@ -437,6 +461,14 @@ ALTER TABLE public.physiotherapy_bookings
 CREATE INDEX IF NOT EXISTS idx_physiotherapy_bookings_created
   ON public.physiotherapy_bookings (created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_physiotherapy_bookings_unique_payment_ref
+  ON public.physiotherapy_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_physiotherapy_bookings_unique_rzp_order_id
+  ON public.physiotherapy_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
+
 DROP TRIGGER IF EXISTS trg_physiotherapy_bookings_updated_at ON public.physiotherapy_bookings;
 CREATE TRIGGER trg_physiotherapy_bookings_updated_at
   BEFORE UPDATE ON public.physiotherapy_bookings
@@ -527,6 +559,14 @@ ALTER TABLE public.vaccination_bookings
 
 CREATE INDEX IF NOT EXISTS idx_vaccination_bookings_created
   ON public.vaccination_bookings (created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vaccination_bookings_unique_payment_ref
+  ON public.vaccination_bookings (payment_reference)
+  WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vaccination_bookings_unique_rzp_order_id
+  ON public.vaccination_bookings (razorpay_order_id)
+  WHERE razorpay_order_id <> '';
 
 DROP TRIGGER IF EXISTS trg_vaccination_bookings_updated_at ON public.vaccination_bookings;
 CREATE TRIGGER trg_vaccination_bookings_updated_at

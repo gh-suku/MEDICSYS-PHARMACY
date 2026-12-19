@@ -507,7 +507,11 @@ test('Supabase: uploadImageToSupabaseBucket validates file type, empty files, 5M
       secretKey: 'sb_secret_demo',
       folder: 'categories',
       slugHint: 'Ayurvedic & Care!',
-      file: new File([new Uint8Array([1, 2, 3, 4])], 'ayurvedic.webp', { type: 'image/webp' }),
+      file: new File(
+        [new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x18, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50])],
+        'ayurvedic.webp',
+        { type: 'image/webp' }
+      ),
     });
     assert.match(uploaded.objectPath, /^categories\/[0-9a-f-]+-ayurvedic-care\.webp$/);
     assert.ok(uploaded.publicUrl.startsWith('https://demo-project.supabase.co/storage/v1/object/public/medicsys-catalog/categories/'));

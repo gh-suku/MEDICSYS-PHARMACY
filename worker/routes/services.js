@@ -16,8 +16,20 @@
  */
 
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
-import { ensureSchema, resolveDatabase } from '../lib/db.js';
-import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import {
+  checkRateLimit,
+  claimRedeemedPayment,
+  ensureSchema,
+  releaseRedeemedPayment,
+  resolveDatabase,
+} from '../lib/db.js';
+import {
+  errorResponse,
+  getClientIp,
+  jsonResponse,
+  parseJsonBody,
+  verifySameOriginMutation,
+} from '../lib/http.js';
 import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
 import {
   buildQrScanUrl,
@@ -36,6 +48,7 @@ import {
   verifyRazorpayPaymentSignature,
 } from '../lib/razorpay.js';
 import {
+  buildPrivateImageHeaders,
   deleteImageFromSupabaseBucket,
   fetchObjectFromSupabaseBucket,
   isMissingColumnError,
@@ -297,12 +310,32 @@ async function verifyBookingPayment({
     }
   }
 
+  const dbCheck = resolveDatabase(env);
+  let releaseIfNeeded = null;
+  if (dbCheck.ok) {
+    const claim = await claimRedeemedPayment(dbCheck.db, {
+      paymentId: cleanPaymentId,
+      razorpayOrderId: cleanOrderId,
+      entityType: 'booking',
+      referenceNumber: bookingNumber,
+      amountPaise,
+    });
+    if (!claim.ok) {
+      return {
+        ok: false,
+        response: errorResponse(claim.error, 409),
+      };
+    }
+    releaseIfNeeded = async () => releaseRedeemedPayment(dbCheck.db, cleanPaymentId);
+  }
+
   return {
     ok: true,
     bookingNumber,
     paymentStatus: 'paid',
     paymentReference: cleanPaymentId,
     verifiedRazorpayOrderId: cleanOrderId,
+    releaseIfNeeded,
   };
 }
 
@@ -505,10 +538,12 @@ async function handleBookConsultation(request, env) {
       },
     });
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(sanitizePublicError(err, 'Unable to reserve selected time slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(
       'This time slot was just booked by another patient. Please select another available time slot.',
       409
@@ -559,7 +594,8 @@ async function handleBookConsultation(request, env) {
     });
     createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
   } catch (err) {
-    // Roll back slot lock if booking insertion failed
+    // Roll back slot lock and payment redemption if booking insertion failed
+    await paymentCheck.releaseIfNeeded?.();
     await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
@@ -945,10 +981,12 @@ async function handleBookLabTest(request, env) {
       },
     });
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(sanitizePublicError(err, 'Unable to reserve lab test slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(
       'This lab test time slot was just booked by another patient. Please pick another available time slot.',
       409
@@ -1006,6 +1044,7 @@ async function handleBookLabTest(request, env) {
     });
     createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
@@ -1340,10 +1379,12 @@ async function handleBookPhysiotherapy(request, env) {
       },
     });
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(sanitizePublicError(err, 'Unable to reserve physiotherapy slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(
       'This physiotherapy time slot was just booked by another patient. Please pick another available time slot.',
       409
@@ -1401,6 +1442,7 @@ async function handleBookPhysiotherapy(request, env) {
     });
     createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
@@ -1736,10 +1778,12 @@ async function handleBookVaccination(request, env) {
       },
     });
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(sanitizePublicError(err, 'Unable to reserve vaccination slot.'), 502);
   }
 
   if (!Array.isArray(claimedSlots) || claimedSlots.length === 0) {
+    await paymentCheck.releaseIfNeeded?.();
     return errorResponse(
       'This vaccination time slot was just booked by another patient. Please pick another available time slot.',
       409
@@ -1797,6 +1841,7 @@ async function handleBookVaccination(request, env) {
     });
     createdBooking = Array.isArray(inserted) ? inserted[0] : inserted;
   } catch (err) {
+    await paymentCheck.releaseIfNeeded?.();
     await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
@@ -2590,31 +2635,25 @@ async function handleCreatePrescription(request, env) {
 
   let uploaded;
   try {
-    try {
-      uploaded = await uploadImageToSupabaseBucket({
-        url: cfg.url,
-        secretKey: cfg.secretKey,
-        bucket: SUPABASE_PRESCRIPTIONS_BUCKET,
-        folder: 'prescriptions',
-        slugHint: referenceNumber,
-        file: imageFile,
-      });
-    } catch (bucketErr) {
-      const msg = String(bucketErr?.message || '').toLowerCase();
-      if (bucketErr?.status === 404 || msg.includes('bucket') || msg.includes('not found')) {
-        uploaded = await uploadImageToSupabaseBucket({
-          url: cfg.url,
-          secretKey: cfg.secretKey,
-          bucket: SUPABASE_CATALOG_BUCKET,
-          folder: 'prescriptions',
-          slugHint: referenceNumber,
-          file: imageFile,
-        });
-      } else {
-        throw bucketErr;
-      }
-    }
+    // Strictly upload prescriptions ONLY to the private medicsys-prescriptions bucket
+    // and disallow SVG files (never fall back to public catalog bucket).
+    uploaded = await uploadImageToSupabaseBucket({
+      url: cfg.url,
+      secretKey: cfg.secretKey,
+      bucket: SUPABASE_PRESCRIPTIONS_BUCKET,
+      folder: 'prescriptions',
+      slugHint: referenceNumber,
+      file: imageFile,
+      allowSvg: false,
+    });
   } catch (err) {
+    const msg = String(err?.message || '').toLowerCase();
+    if (err?.status === 404 || msg.includes('bucket') || msg.includes('not found')) {
+      return errorResponse(
+        'Secure prescription storage is not initialized yet. Please contact our 24 x 7 support team.',
+        503
+      );
+    }
     return errorResponse(sanitizePublicError(err, 'Unable to upload prescription image.'), err.status || 502);
   }
 
@@ -2683,10 +2722,8 @@ async function handleGetMyPrescriptions(request, env) {
   }
 
   try {
-    const cleanEmail = String(session.user.email || '').trim().toLowerCase();
-    const filter = cleanEmail
-      ? `or=(user_id.eq.${encodeURIComponent(session.user.id)},patient_email.eq.${encodeURIComponent(cleanEmail)})`
-      : `user_id=eq.${encodeURIComponent(session.user.id)}`;
+    // Strictly scope prescriptions by authenticated user_id to prevent email-claim IDOR
+    const filter = `or=(user_id.eq.${encodeURIComponent(session.user.id)})`;
     const rows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
@@ -2732,11 +2769,8 @@ async function handleGetMyPrescriptionImage(request, prescriptionId, env) {
     return errorResponse('Prescription not found.', 404);
   }
 
-  const ownsById = row.user_id && row.user_id === session.user.id;
-  const ownsByEmail =
-    row.patient_email &&
-    row.patient_email.toLowerCase() === String(session.user.email || '').toLowerCase();
-  if (!ownsById && !ownsByEmail) {
+  const ownsById = Boolean(row.user_id && row.user_id === session.user.id);
+  if (!ownsById) {
     return errorResponse('You are not authorized to view this prescription.', 403);
   }
 
@@ -2749,15 +2783,23 @@ async function handleGetMyPrescriptionImage(request, prescriptionId, env) {
     });
     return new Response(obj.body, {
       status: 200,
-      headers: {
-        'Content-Type': obj.contentType,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      },
+      headers: buildPrivateImageHeaders(obj.contentType),
     });
   } catch (err) {
     return errorResponse(sanitizePublicError(err, 'Unable to load prescription image.'), err.status || 502);
   }
+}
+
+function sanitizeQrRecordForDesk(record) {
+  if (!record || typeof record !== 'object') return record;
+  const {
+    qrToken: _omitQrToken,
+    qrVerifyUrl: _omitQrVerifyUrl,
+    dispatchQrToken: _omitDispatchQrToken,
+    dispatchQrVerifyUrl: _omitDispatchQrVerifyUrl,
+    ...safeRecord
+  } = record;
+  return safeRecord;
 }
 
 async function handleQrDeliveries(request, env) {
@@ -2773,7 +2815,7 @@ async function handleQrDeliveries(request, env) {
     orderRows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,qr_token,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
+      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
     });
   } catch (err) {
     if (isMissingColumnError(err)) {
@@ -2787,7 +2829,6 @@ async function handleQrDeliveries(request, env) {
     }
   }
 
-  const origin = resolvePublicOrigin(request);
   const actorEmailLower = String(authCheck.actor.email || '').toLowerCase();
   const isStaff = authCheck.actor.type === 'delivery_staff';
   const filteredRows = (Array.isArray(orderRows) ? orderRows : []).filter((row) => {
@@ -2796,66 +2837,28 @@ async function handleQrDeliveries(request, env) {
     return !assigned || assigned === actorEmailLower;
   });
 
-  const deliveries = await Promise.all(
-    filteredRows.map(async (row) => {
-      const dispatchQrToken = await createQrVerificationToken({
-        kind: 'order',
-        refNumber: row.order_number,
-        customerName: row.customer_name,
-        stage: 'dispatch',
-        env,
-      });
-      const deliveryQrToken =
-        row.qr_token ||
-        (await createQrVerificationToken({
-          kind: 'order',
-          refNumber: row.order_number,
-          customerName: row.customer_name,
-          stage: 'delivery',
-          env,
-        }));
-      return {
-        id: row.id,
-        orderNumber: row.order_number,
-        customerName: row.customer_name,
-        customerPhone: row.customer_phone,
-        paymentMethod: row.payment_method,
-        paymentStatus: row.payment_status,
-        villageName: row.village_name || 'Satanpur',
-        addressLine: row.address_line || '',
-        landmark: row.landmark || '',
-        distanceKm: Number(row.distance_km ?? 0),
-        totalInr: Number(row.total_inr ?? 0),
-        orderStatus: row.order_status || 'placed',
-        assignedDeliveryEmail: row.assigned_delivery_email || '',
-        assignedDeliveryName: row.assigned_delivery_name || '',
-        assignedToMe: Boolean(
-          actorEmailLower && String(row.assigned_delivery_email || '').toLowerCase() === actorEmailLower
-        ),
-        dispatchQrToken,
-        dispatchQrVerifyUrl: buildQrScanUrl({
-          origin,
-          kind: 'order',
-          refNumber: row.order_number,
-          customerName: row.customer_name,
-          token: dispatchQrToken,
-          stage: 'dispatch',
-        }),
-        qrToken: deliveryQrToken,
-        qrVerifyUrl: buildQrScanUrl({
-          origin,
-          kind: 'order',
-          refNumber: row.order_number,
-          customerName: row.customer_name,
-          token: deliveryQrToken,
-          stage: 'delivery',
-        }),
-        deliveryVerifiedAt: row.delivery_verified_at || null,
-        deliveryVerifiedBy: row.delivery_verified_by || '',
-        createdAt: row.created_at,
-      };
-    })
-  );
+  const deliveries = filteredRows.map((row) => ({
+    id: row.id,
+    orderNumber: row.order_number,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    villageName: row.village_name || 'Satanpur',
+    addressLine: row.address_line || '',
+    landmark: row.landmark || '',
+    distanceKm: Number(row.distance_km ?? 0),
+    totalInr: Number(row.total_inr ?? 0),
+    orderStatus: row.order_status || 'placed',
+    assignedDeliveryEmail: row.assigned_delivery_email || '',
+    assignedDeliveryName: row.assigned_delivery_name || '',
+    assignedToMe: Boolean(
+      actorEmailLower && String(row.assigned_delivery_email || '').toLowerCase() === actorEmailLower
+    ),
+    deliveryVerifiedAt: row.delivery_verified_at || null,
+    deliveryVerifiedBy: row.delivery_verified_by || '',
+    createdAt: row.created_at,
+  }));
 
   return jsonResponse({
     ok: true,
@@ -2886,7 +2889,7 @@ async function handleQrLookup(request, env) {
     ok: true,
     actor: authCheck.actor,
     qrStage: resolved.qrStage || normalizeQrStage(parsed.data.stage),
-    record: resolved.record,
+    record: sanitizeQrRecordForDesk(resolved.record),
   });
 }
 
@@ -2911,6 +2914,7 @@ async function handleQrComplete(request, env) {
   const { cfg, kind, row, record, qrStage = 'delivery' } = resolved;
   const nowIso = new Date().toISOString();
   const actorEmail = authCheck.actor.email || '';
+  const actorName = authCheck.actor.fullName || actorEmail;
 
   if (kind === 'order' && qrStage === 'dispatch') {
     if (record.isDone) {
@@ -2919,23 +2923,54 @@ async function handleQrComplete(request, env) {
         alreadyCompleted: true,
         alreadyOutForDelivery: true,
         qrStage: 'dispatch',
-        record,
+        record: sanitizeQrRecordForDesk(record),
       });
     }
+    if (row.order_status === 'cancelled') {
+      return errorResponse('Cancelled orders cannot be marked out for delivery.', 400);
+    }
     if (row.order_status === 'out_for_delivery') {
+      const assignedEmail = String(row.assigned_delivery_email || '').trim().toLowerCase();
+      if (
+        assignedEmail &&
+        actorEmail &&
+        assignedEmail !== actorEmail.toLowerCase() &&
+        authCheck.actor.type === 'delivery_staff'
+      ) {
+        return errorResponse(
+          `This order is already out for delivery with ${row.assigned_delivery_name || row.assigned_delivery_email}.`,
+          409
+        );
+      }
+      if (!assignedEmail && actorEmail) {
+        await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `orders?id=eq.${encodeURIComponent(row.id)}`,
+          method: 'PATCH',
+          body: {
+            assigned_delivery_email: actorEmail,
+            assigned_delivery_name: actorName,
+          },
+        }).catch(() => {});
+      }
       return jsonResponse({
         ok: true,
         alreadyCompleted: false,
         alreadyOutForDelivery: true,
         qrStage: 'dispatch',
-        record,
+        record: sanitizeQrRecordForDesk({
+          ...record,
+          assignedDeliveryEmail: row.assigned_delivery_email || actorEmail,
+          assignedDeliveryName: row.assigned_delivery_name || actorName,
+        }),
       });
     }
 
     const dispatchPatch = { order_status: 'out_for_delivery' };
-    if (!row.assigned_delivery_email && actorEmail) {
+    if (actorEmail) {
       dispatchPatch.assigned_delivery_email = actorEmail;
-      dispatchPatch.assigned_delivery_name = authCheck.actor.name || '';
+      dispatchPatch.assigned_delivery_name = actorName;
     }
 
     try {
@@ -2969,15 +3004,19 @@ async function handleQrComplete(request, env) {
       alreadyCompleted: false,
       alreadyOutForDelivery: false,
       qrStage: 'dispatch',
-      record: {
+      record: sanitizeQrRecordForDesk({
         ...record,
         status: 'out_for_delivery',
         isOutForDelivery: true,
         isDone: false,
         assignedDeliveryEmail: dispatchPatch.assigned_delivery_email || record.assignedDeliveryEmail || '',
         assignedDeliveryName: dispatchPatch.assigned_delivery_name || record.assignedDeliveryName || '',
-      },
+      }),
     });
+  }
+
+  if (kind === 'order' && row.order_status === 'cancelled') {
+    return errorResponse('Cancelled orders cannot be marked as delivered.', 400);
   }
 
   if (record.isDone) {
@@ -2985,7 +3024,7 @@ async function handleQrComplete(request, env) {
       ok: true,
       alreadyCompleted: true,
       qrStage: 'delivery',
-      record,
+      record: sanitizeQrRecordForDesk(record),
     });
   }
 
@@ -3074,14 +3113,14 @@ async function handleQrComplete(request, env) {
     ok: true,
     alreadyCompleted: false,
     qrStage: 'delivery',
-    record: {
+    record: sanitizeQrRecordForDesk({
       ...record,
       status: 'completed',
       isOutForDelivery: false,
       isDone: true,
       verifiedAt: nowIso,
       verifiedBy: actorEmail,
-    },
+    }),
   });
 }
 
@@ -3092,6 +3131,42 @@ export async function handleServicesAndQrApi(request, env) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method.toUpperCase();
+
+  if (
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    (pathname.startsWith('/api/consultations') ||
+      pathname.startsWith('/api/lab-tests') ||
+      pathname.startsWith('/api/physiotherapy') ||
+      pathname.startsWith('/api/vaccination') ||
+      pathname.startsWith('/api/prescriptions') ||
+      pathname.startsWith('/api/qr/'))
+  ) {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return errorResponse(originCheck.error, 403);
+    }
+
+    const dbCheck = resolveDatabase(env);
+    if (dbCheck.ok) {
+      const clientIp = getClientIp(request) || 'unknown';
+      const isRxOrQr = pathname.startsWith('/api/prescriptions') || pathname.startsWith('/api/qr/');
+      const rate = await checkRateLimit(dbCheck.db, {
+        key: `ip:${isRxOrQr ? 'svc_sensitive' : 'svc_book'}:${clientIp}`,
+        limit: isRxOrQr ? 40 : 60,
+        windowSeconds: 60,
+        blockSeconds: 180,
+      });
+      if (!rate.allowed) {
+        return errorResponse(
+          'Too many requests. Please wait a moment and try again.',
+          429,
+          {},
+          { 'Retry-After': String(rate.retryAfterSeconds) }
+        );
+      }
+    }
+  }
 
   if (pathname === '/api/consultations' && method === 'GET') {
     return handleGetConsultations(env);

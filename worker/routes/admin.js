@@ -12,6 +12,7 @@ import {
 import {
   ensureSchema,
   findAdminByEmail,
+  recordSecurityAuditLog,
   resolveDatabase,
   serializeAdmin,
 } from '../lib/db.js';
@@ -32,7 +33,9 @@ import {
   createQrVerificationToken,
   resolvePublicOrigin,
 } from '../lib/qr.js';
+import { handleAdminDeepDiagnostics } from './health.js';
 import {
+  buildPrivateImageHeaders,
   deleteImageFromSupabaseBucket,
   fetchObjectFromSupabaseBucket,
   isMissingColumnError,
@@ -182,7 +185,12 @@ export async function getActiveAdminSession(request, db, env) {
     return { session: null, staleCookie: true };
   }
 
-  if (Date.parse(row.session_expires_at) <= Date.now()) {
+  const nowMs = Date.now();
+  const lastSeenMs = Date.parse(row.session_last_seen_at || '');
+  const adminIdleExpired =
+    Number.isFinite(lastSeenMs) && nowMs - lastSeenMs > 4 * 60 * 60 * 1000;
+
+  if (Date.parse(row.session_expires_at) <= nowMs || adminIdleExpired) {
     await db.prepare('DELETE FROM admin_sessions WHERE id = ?').bind(row.session_id).run();
     return { session: null, staleCookie: true };
   }
@@ -192,11 +200,10 @@ export async function getActiveAdminSession(request, db, env) {
     return { session: null, staleCookie: true };
   }
 
-  const lastSeenMs = Date.parse(row.session_last_seen_at || '');
-  if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > LAST_SEEN_TOUCH_INTERVAL_MS) {
+  if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs > LAST_SEEN_TOUCH_INTERVAL_MS) {
     await db
       .prepare('UPDATE admin_sessions SET last_seen_at = ? WHERE id = ?')
-      .bind(new Date().toISOString(), row.session_id)
+      .bind(new Date(nowMs).toISOString(), row.session_id)
       .run();
   }
 
@@ -274,6 +281,14 @@ async function handleAdminLogin(request, db, env) {
           .bind(nextAttempts, lockedUntil, nowIso, admin.id)
           .run();
 
+        await recordSecurityAuditLog(db, {
+          actorType: 'admin',
+          actorId: admin.id,
+          actorEmail: admin.email,
+          action: 'admin_login_locked',
+          ipAddress: getClientIp(request),
+        });
+
         return adminErrorResponse(
           'Too many failed admin sign-in attempts. Access is temporarily locked for 15 minutes.',
           429
@@ -289,6 +304,14 @@ async function handleAdminLogin(request, db, env) {
         .bind(nextAttempts, nowIso, admin.id)
         .run();
     }
+
+    await recordSecurityAuditLog(db, {
+      actorType: 'admin',
+      actorId: admin?.id || '',
+      actorEmail: cleanEmail,
+      action: 'admin_login_failed',
+      ipAddress: getClientIp(request),
+    });
 
     return adminErrorResponse('Invalid admin email or password.', 401);
   }
@@ -320,6 +343,14 @@ async function handleAdminLogin(request, db, env) {
     .bind(sessionId, admin.id, tokenHash, ipAddress, userAgent, expiresAt, nowIso, nowIso)
     .run();
 
+  await recordSecurityAuditLog(db, {
+    actorType: 'admin',
+    actorId: admin.id,
+    actorEmail: admin.email,
+    action: 'admin_login_success',
+    ipAddress,
+  });
+
   const cookie = buildAdminSessionCookie(rawToken, { request });
   return adminJsonResponse(
     {
@@ -337,6 +368,7 @@ async function handleAdminLogout(request, db, env) {
     return adminErrorResponse(originCheck.error, 403);
   }
 
+  const { session } = await getActiveAdminSession(request, db, env);
   const cookies = parseCookies(request);
   const rawToken = cookies[ADMIN_SESSION_COOKIE_NAME];
   if (rawToken) {
@@ -344,50 +376,49 @@ async function handleAdminLogout(request, db, env) {
     await db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
   }
 
+  if (session) {
+    await recordSecurityAuditLog(db, {
+      actorType: 'admin',
+      actorId: session.admin.id,
+      actorEmail: session.admin.email,
+      action: 'admin_logout',
+      ipAddress: getClientIp(request),
+    });
+  }
+
   const clearCookie = buildAdminSessionCookie('', { request, clear: true });
   return adminJsonResponse({ ok: true }, 200, { 'Set-Cookie': clearCookie });
 }
 
 async function attachOrderQrPasses(row, origin, env) {
-  if (!row || row.fulfillment_type !== 'delivery' || !row.order_number) {
-    return row;
+  if (!row) return row;
+  const { qr_token: _omitQrToken, ...safeRow } = row;
+  if (
+    safeRow.fulfillment_type !== 'delivery' ||
+    !safeRow.order_number ||
+    safeRow.order_status === 'completed' ||
+    safeRow.order_status === 'cancelled'
+  ) {
+    return safeRow;
   }
   const dispatchQrToken = await createQrVerificationToken({
     kind: 'order',
-    refNumber: row.order_number,
-    customerName: row.customer_name,
+    refNumber: safeRow.order_number,
+    customerName: safeRow.customer_name,
     stage: 'dispatch',
     env,
   });
-  const deliveryQrToken =
-    row.qr_token ||
-    (await createQrVerificationToken({
-      kind: 'order',
-      refNumber: row.order_number,
-      customerName: row.customer_name,
-      stage: 'delivery',
-      env,
-    }));
 
   return {
-    ...row,
+    ...safeRow,
     dispatch_qr_token: dispatchQrToken,
     dispatch_qr_url: buildQrScanUrl({
       origin,
       kind: 'order',
-      refNumber: row.order_number,
-      customerName: row.customer_name,
+      refNumber: safeRow.order_number,
+      customerName: safeRow.customer_name,
       token: dispatchQrToken,
       stage: 'dispatch',
-    }),
-    delivery_qr_token: deliveryQrToken,
-    delivery_qr_url: buildQrScanUrl({
-      origin,
-      kind: 'order',
-      refNumber: row.order_number,
-      customerName: row.customer_name,
-      token: deliveryQrToken,
-      stage: 'delivery',
     }),
   };
 }
@@ -471,7 +502,7 @@ async function handleAdminOverview(env, session, db, request = null) {
           const orderRows = await supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.secretKey,
-            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,qr_token,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=50',
+            path: 'orders?select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,payment_reference,village_name,address_line,distance_km,subtotal_inr,delivery_fee_inr,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=50',
           });
           orders = Array.isArray(orderRows) ? orderRows : [];
         } catch (orderErr) {
@@ -2413,8 +2444,39 @@ export async function handleAdminApiRequest(request, env) {
     }
   }
 
+  const response = await dispatchAuthenticatedAdminRequest({
+    pathname,
+    method,
+    request,
+    db,
+    env,
+    session,
+  });
+
+  if (method !== 'GET' && method !== 'HEAD' && response.status < 400) {
+    await recordSecurityAuditLog(db, {
+      actorType: 'admin',
+      actorId: session.admin.id,
+      actorEmail: session.admin.email,
+      action: `admin_${method.toLowerCase()}`,
+      targetType: 'admin_api',
+      targetId: pathname.slice(0, 120),
+      ipAddress: getClientIp(request),
+      metadata: { status: response.status },
+    });
+  }
+
+  return response;
+}
+
+async function dispatchAuthenticatedAdminRequest({ pathname, method, request, db, env, session }) {
+
   if (pathname === '/api/admin/overview' && method === 'GET') {
     return handleAdminOverview(env, session, db, request);
+  }
+
+  if (pathname === '/api/admin/health/deep' && method === 'POST') {
+    return handleAdminDeepDiagnostics(request, env);
   }
 
   if (pathname === '/api/admin/categories' && method === 'POST') {
@@ -2589,10 +2651,7 @@ async function handleAdminGetPrescriptionImage(prescriptionId, env) {
       bucket: row.image_bucket || SUPABASE_PRESCRIPTIONS_BUCKET,
       objectPath: row.image_path,
     });
-    const headers = new Headers({
-      'Content-Type': obj.contentType,
-      'X-Content-Type-Options': 'nosniff',
-    });
+    const headers = new Headers(buildPrivateImageHeaders(obj.contentType));
     applyAdminSecurityHeaders(headers);
     return new Response(obj.body, { status: 200, headers });
   } catch (err) {
@@ -2863,6 +2922,16 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env, db = null, 
   const parsed = await parseJsonBody(request, 16 * 1024);
   if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
 
+  const existingRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.secretKey,
+    path: `orders?id=eq.${encodeURIComponent(orderId)}&select=id,order_status,fulfillment_type,assigned_delivery_email,assigned_delivery_name&limit=1`,
+  }).catch(() => null);
+  const existingOrder = Array.isArray(existingRows) ? existingRows[0] : null;
+  if (Array.isArray(existingRows) && !existingOrder) {
+    return adminErrorResponse('Order not found.', 404);
+  }
+
   const allowedStatuses = new Set([
     'placed',
     'confirmed',
@@ -2871,9 +2940,12 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env, db = null, 
     'completed',
     'cancelled',
   ]);
+  const hasExplicitStatus =
+    typeof parsed.data.orderStatus === 'string' && allowedStatuses.has(parsed.data.orderStatus);
+  const explicitOrderStatus = hasExplicitStatus ? parsed.data.orderStatus : '';
   const patch = {};
-  if (typeof parsed.data.orderStatus === 'string' && allowedStatuses.has(parsed.data.orderStatus)) {
-    patch.order_status = parsed.data.orderStatus;
+  if (hasExplicitStatus) {
+    patch.order_status = explicitOrderStatus;
   }
 
   let matchedD1User = null;
@@ -2902,6 +2974,24 @@ async function handleAdminUpdateOrderDelivery(orderId, request, env, db = null, 
       typeof parsed.data.assignedDeliveryName === 'string'
         ? parsed.data.assignedDeliveryName.trim().slice(0, 100)
         : '';
+  }
+
+  const isTerminalOrder =
+    existingOrder?.order_status === 'completed' || existingOrder?.order_status === 'cancelled';
+  if (patch.assigned_delivery_email) {
+    if (
+      !isTerminalOrder &&
+      (!hasExplicitStatus ||
+        explicitOrderStatus === 'placed' ||
+        explicitOrderStatus === 'confirmed' ||
+        explicitOrderStatus === 'ready_for_pickup')
+    ) {
+      patch.order_status = 'out_for_delivery';
+    }
+  } else if (patch.assigned_delivery_email === '' && !hasExplicitStatus) {
+    if (existingOrder?.order_status === 'out_for_delivery') {
+      patch.order_status = 'confirmed';
+    }
   }
 
   if (Object.keys(patch).length === 0) {
@@ -3016,7 +3106,7 @@ export async function handleAdminPageRequest(request, env) {
   const buildRedirect = (targetPath) => {
     const headers = new Headers();
     headers.set('Location', targetPath);
-    applyAdminSecurityHeaders(headers);
+    applyAdminSecurityHeaders(headers, { request });
     if (staleCookie) {
       headers.set('Set-Cookie', buildAdminSessionCookie('', { request, clear: true }));
     }
@@ -3045,7 +3135,7 @@ export async function handleAdminPageRequest(request, env) {
       );
     }
     const headers = new Headers(assetResponse.headers);
-    applyAdminSecurityHeaders(headers);
+    applyAdminSecurityHeaders(headers, { request, isHtml: true });
     if (staleCookie && !session) {
       headers.set('Set-Cookie', buildAdminSessionCookie('', { request, clear: true }));
     }
@@ -3057,7 +3147,7 @@ export async function handleAdminPageRequest(request, env) {
   }
 
   const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' });
-  applyAdminSecurityHeaders(headers);
+  applyAdminSecurityHeaders(headers, { request, isHtml: true });
   if (staleCookie && !session) {
     headers.set('Set-Cookie', buildAdminSessionCookie('', { request, clear: true }));
   }

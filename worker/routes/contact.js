@@ -4,7 +4,14 @@
  *   and emails the enquiry directly to `raju@medicsyspharmacy.in`.
  */
 
-import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import { checkRateLimit, resolveDatabase } from '../lib/db.js';
+import {
+  errorResponse,
+  getClientIp,
+  jsonResponse,
+  parseJsonBody,
+  verifySameOriginMutation,
+} from '../lib/http.js';
 import { CONTACT_RECIPIENT_EMAIL, sendContactEnquiryEmail } from '../lib/mailjet.js';
 import { verifyTurnstileToken } from '../lib/turnstile.js';
 import {
@@ -40,6 +47,30 @@ export async function handleContactApi(request, env) {
     return errorResponse('Method not allowed. Use POST to send an enquiry.', 405, {}, {
       Allow: 'POST',
     });
+  }
+
+  const originCheck = verifySameOriginMutation(request);
+  if (!originCheck.ok) {
+    return errorResponse(originCheck.error, 403);
+  }
+
+  const dbCheck = resolveDatabase(env);
+  if (dbCheck.ok) {
+    const clientIp = getClientIp(request) || 'unknown';
+    const rate = await checkRateLimit(dbCheck.db, {
+      key: `ip:contact:${clientIp}`,
+      limit: 15,
+      windowSeconds: 60,
+      blockSeconds: 300,
+    });
+    if (!rate.allowed) {
+      return errorResponse(
+        'Too many enquiry submissions. Please wait a few minutes and try again.',
+        429,
+        {},
+        { 'Retry-After': String(rate.retryAfterSeconds) }
+      );
+    }
   }
 
   const parsed = await parseJsonBody(request, 16 * 1024);

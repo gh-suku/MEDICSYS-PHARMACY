@@ -2,15 +2,61 @@
  * Input normalization and validation helpers shared across Worker auth endpoints.
  */
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Strict email syntax blocking whitespace, quotes, commas, parens, brackets, and control chars
+// to prevent PostgREST filter injection and header/HTML injection while accepting valid RFC emails.
+const EMAIL_REGEX =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}$/i;
 const OTP_REGEX = /^\d{6}$/;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMMON_WEAK_PASSWORDS = new Set([
+  'password',
+  'password1',
+  '12345678',
+  '123456789',
+  '1234567890',
+  'qwerty123',
+  'qwertyuiop',
+  'admin123',
+  'letmein123',
+  'welcome123',
+]);
+
+/**
+ * Strip ASCII control characters (preserving optional newlines/tabs if needed) cleanly.
+ */
+export function stripControlChars(value, { preserveNewlines = false } = {}) {
+  if (typeof value !== 'string') return '';
+  return Array.from(value)
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      if (preserveNewlines && (code === 9 || code === 10 || code === 13)) return true;
+      return code >= 32 && code !== 127;
+    })
+    .join('');
+}
+
+/**
+ * Decode a URL component without throwing URIError on malformed percent-encoding.
+ */
+export function safeDecodeURIComponent(value) {
+  if (typeof value !== 'string') return '';
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return '';
+  }
+}
+
+export function isValidUuid(value) {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
 
 /**
  * Trim and collapse internal whitespace for display names.
  */
 export function normalizeFullName(value) {
   if (typeof value !== 'string') return '';
-  return value.trim().replace(/\s+/g, ' ');
+  return stripControlChars(value).trim().replace(/\s+/g, ' ');
 }
 
 /**
@@ -18,11 +64,14 @@ export function normalizeFullName(value) {
  */
 export function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
-  return value.trim().toLowerCase();
+  return stripControlChars(value).trim().toLowerCase();
 }
 
 export function isValidEmail(email) {
-  return Boolean(email && email.length <= 254 && EMAIL_REGEX.test(email));
+  if (!email || typeof email !== 'string' || email.length > 254 || email.includes('..')) {
+    return false;
+  }
+  return EMAIL_REGEX.test(email);
 }
 
 /**
@@ -63,6 +112,12 @@ export function validatePassword(password) {
   }
   if (password.length > 128) {
     return 'Password must be 128 characters or fewer.';
+  }
+  if (password.includes('\u0000')) {
+    return 'Password contains invalid characters.';
+  }
+  if (COMMON_WEAK_PASSWORDS.has(password.toLowerCase())) {
+    return 'Please choose a stronger password that cannot be easily guessed.';
   }
   return '';
 }

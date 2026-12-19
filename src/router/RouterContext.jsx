@@ -20,6 +20,23 @@ function extractSearch(path) {
   return qIdx >= 0 ? withoutHash.slice(qIdx) : '';
 }
 
+function isSafeInternalRoute(to) {
+  if (typeof to !== 'string') return false;
+  const trimmed = to.trim();
+  if (!trimmed) return false;
+  // Block protocol-relative //evil.com, javascript:, data:, or external origins in SPA navigation
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return false;
+  return trimmed.startsWith('/') || trimmed.startsWith('#');
+}
+
+export function sanitizeHrefTarget(to) {
+  if (typeof to !== 'string') return '/';
+  const trimmed = to.trim();
+  if (isSafeInternalRoute(trimmed)) return trimmed;
+  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  return '/';
+}
+
 /**
  * Lightweight dependency-free SPA router supporting clean paths, query strings,
  * hash scrolling across routes, and browser back/forward navigation.
@@ -44,7 +61,7 @@ export function RouterProvider({ initialPath = '/', initialSearch = '', children
   }, []);
 
   const navigate = useCallback((to) => {
-    if (!to) return;
+    if (!isSafeInternalRoute(to)) return;
 
     const hashIndex = to.indexOf('#');
     const beforeHash = hashIndex >= 0 ? to.slice(0, hashIndex) : to;
@@ -92,24 +109,30 @@ export function useRouter() {
  */
 export function AppLink({ to, className = '', onClick, children, ...rest }) {
   const { navigate } = useRouter();
+  const safeTo = sanitizeHrefTarget(to);
 
   const handleClick = (e) => {
     if (onClick) onClick(e);
     if (e.defaultPrevented) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
-    const cleanTarget = (to || '').split(/[?#]/)[0];
+    const cleanTarget = safeTo.split(/[?#]/)[0];
     const isStaticAsset = /\.(xml|txt|svg|png|jpg|jpeg|webp|avif|webmanifest)$/i.test(cleanTarget);
-    if (isStaticAsset || /^https?:\/\//i.test(to || '') || /^mailto:/i.test(to || '')) {
+    if (
+      isStaticAsset ||
+      /^https?:\/\//i.test(safeTo) ||
+      /^mailto:/i.test(safeTo) ||
+      /^tel:/i.test(safeTo)
+    ) {
       return;
     }
 
     e.preventDefault();
-    navigate(to);
+    navigate(safeTo);
   };
 
   return (
-    <a href={to} className={className} onClick={handleClick} {...rest}>
+    <a href={safeTo} className={className} onClick={handleClick} {...rest}>
       {children}
     </a>
   );

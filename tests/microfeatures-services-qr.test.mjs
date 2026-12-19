@@ -890,7 +890,7 @@ test('Prescriptions 44: uploads Rx image to private medicsys-prescriptions bucke
       fd.set('patientName', 'Geeta Devi');
       fd.set('patientPhone', '9876543210');
       fd.set('patientEmail', 'rxuser@example.com');
-      fd.set('prescriptionImage', new File([new Uint8Array([137, 80, 78, 71])], 'rx.png', { type: 'image/png' }));
+      fd.set('prescriptionImage', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'rx.png', { type: 'image/png' }));
 
       const { status, json } = await callWorker(env, '/api/prescriptions', { method: 'POST', formData: fd, cookie });
       assert.equal(status, 201);

@@ -13,21 +13,29 @@ import {
   verifyPassword,
 } from '../lib/crypto.js';
 import {
+  checkRateLimit,
+  clearAuthFailures,
   ensureSchema,
   findUserByEmail,
   findUserByPhone,
+  getAuthLockoutState,
+  recordAuthFailure,
+  recordSecurityAuditLog,
   resolveDatabase,
   serializeUser,
 } from '../lib/db.js';
 import {
   buildSessionCookie,
   errorResponse,
+  getClientIp,
   jsonResponse,
   parseCookies,
   parseJsonBody,
   SESSION_COOKIE_NAME,
+  SESSION_IDLE_TIMEOUT_SECONDS,
   SESSION_MAX_AGE_SECONDS,
   SHORT_SESSION_TTL_SECONDS,
+  verifySameOriginMutation,
 } from '../lib/http.js';
 import { sendOtpEmail } from '../lib/mailjet.js';
 import { resolveDeliveryStaffAccess } from '../lib/supabase.js';
@@ -62,6 +70,7 @@ export async function getActiveSession(request, db, env) {
       `SELECT
          s.id AS session_id,
          s.expires_at AS session_expires_at,
+         s.last_seen_at AS session_last_seen_at,
          u.*
        FROM sessions s
        INNER JOIN users u ON u.id = s.user_id
@@ -73,9 +82,23 @@ export async function getActiveSession(request, db, env) {
 
   if (!row) return null;
 
-  if (Date.parse(row.session_expires_at) <= Date.now()) {
+  const nowMs = Date.now();
+  const expiresMs = Date.parse(row.session_expires_at);
+  const lastSeenMs = Date.parse(row.session_last_seen_at || '');
+  const idleExpired =
+    Number.isFinite(lastSeenMs) && nowMs - lastSeenMs > SESSION_IDLE_TIMEOUT_SECONDS * 1000;
+
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs || idleExpired) {
     await db.prepare('DELETE FROM sessions WHERE id = ?').bind(row.session_id).run();
     return null;
+  }
+
+  // Refresh idle activity timestamp periodically (at most once every 5 minutes)
+  if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs > 5 * 60 * 1000) {
+    await db
+      .prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?')
+      .bind(new Date(nowMs).toISOString(), row.session_id)
+      .run();
   }
 
   return {
@@ -212,7 +235,7 @@ async function createAndSendOtpChallenge({ db, env, purpose, email, toName, payl
   };
 }
 
-async function verifyOtpChallenge({ db, env, challengeId, purpose, otpCode }) {
+async function verifyOtpChallenge({ db, env, challengeId, purpose, otpCode, email = '' }) {
   if (!challengeId || typeof challengeId !== 'string') {
     return { ok: false, status: 400, error: 'Missing verification challenge ID.' };
   }
@@ -227,6 +250,13 @@ async function verifyOtpChallenge({ db, env, challengeId, purpose, otpCode }) {
 
   if (!challenge) {
     return { ok: false, status: 404, error: 'Verification request not found. Please request a new OTP.' };
+  }
+
+  if (email) {
+    const normalizedExpected = normalizeEmail(email);
+    if (!normalizedExpected || normalizedExpected !== String(challenge.email || '').toLowerCase()) {
+      return { ok: false, status: 403, error: 'Verification challenge does not match this account.' };
+    }
   }
 
   if (challenge.consumed_at) {
@@ -288,6 +318,22 @@ async function verifyOtpChallenge({ db, env, challengeId, purpose, otpCode }) {
 }
 
 async function handleSignupRequestOtp(request, db, env) {
+  const clientIp = getClientIp(request) || 'unknown';
+  const rate = await checkRateLimit(db, {
+    key: `ip:otp_req:${clientIp}`,
+    limit: 20,
+    windowSeconds: 60,
+    blockSeconds: 300,
+  });
+  if (!rate.allowed) {
+    return errorResponse(
+      'Too many verification requests from this network. Please try again shortly.',
+      429,
+      {},
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -373,13 +419,14 @@ async function handleSignupVerifyOtp(request, db, env) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
-  const { challengeId, otp, rememberMe = true } = parsed.data;
+  const { challengeId, email, otp, rememberMe = true } = parsed.data;
   const otpResult = await verifyOtpChallenge({
     db,
     env,
     challengeId,
     purpose: 'signup',
     otpCode: normalizeOtpCode(otp),
+    email: typeof email === 'string' ? email : '',
   });
 
   if (!otpResult.ok) {
@@ -442,6 +489,22 @@ async function handleSignupVerifyOtp(request, db, env) {
 }
 
 async function handleLoginPassword(request, db, env) {
+  const clientIp = getClientIp(request) || 'unknown';
+  const ipRate = await checkRateLimit(db, {
+    key: `ip:login_pw:${clientIp}`,
+    limit: 35,
+    windowSeconds: 60,
+    blockSeconds: 300,
+  });
+  if (!ipRate.allowed) {
+    return errorResponse(
+      'Too many login requests. Please wait a few minutes and try again.',
+      429,
+      {},
+      { 'Retry-After': String(ipRate.retryAfterSeconds) }
+    );
+  }
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -462,23 +525,55 @@ async function handleLoginPassword(request, db, env) {
   }
 
   const trimmed = identifier.trim();
+  let normalizedKey = trimmed.toLowerCase();
   let user = null;
   if (trimmed.includes('@')) {
     const email = normalizeEmail(trimmed);
+    normalizedKey = email || normalizedKey;
     if (isValidEmail(email)) {
       user = await findUserByEmail(db, email);
     }
   } else {
     const phone = normalizePhone(trimmed);
+    normalizedKey = phone || normalizedKey;
     if (phone) {
       user = await findUserByPhone(db, phone);
     }
   }
 
+  const lockKey = `cust_pw:${user?.id || normalizedKey}`;
+  const lockState = await getAuthLockoutState(db, lockKey);
+  if (lockState.locked) {
+    return errorResponse(
+      'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+      429,
+      {},
+      { 'Retry-After': String(lockState.retryAfterSeconds) }
+    );
+  }
+
   const passwordValid = await verifyPassword(password, user?.password_hash || DUMMY_PASSWORD_HASH);
   if (!user || !passwordValid) {
+    const failure = await recordAuthFailure(db, { lockKey, maxAttempts: 5, lockoutSeconds: 900 });
+    await recordSecurityAuditLog(db, {
+      actorType: 'customer',
+      actorId: user?.id || '',
+      actorEmail: user?.email || '',
+      action: failure.locked ? 'customer_login_locked' : 'customer_login_failed',
+      ipAddress: clientIp,
+    });
+    if (failure.locked) {
+      return errorResponse(
+        'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+        429,
+        {},
+        { 'Retry-After': String(failure.retryAfterSeconds) }
+      );
+    }
     return errorResponse('Invalid email/mobile number or password.', 401);
   }
+
+  await clearAuthFailures(db, lockKey);
 
   if (!user.email_verified) {
     const challengeResult = await createAndSendOtpChallenge({
@@ -514,6 +609,22 @@ async function handleLoginPassword(request, db, env) {
 }
 
 async function handleLoginRequestOtp(request, db, env) {
+  const clientIp = getClientIp(request) || 'unknown';
+  const ipRate = await checkRateLimit(db, {
+    key: `ip:otp_req:${clientIp}`,
+    limit: 20,
+    windowSeconds: 60,
+    blockSeconds: 300,
+  });
+  if (!ipRate.allowed) {
+    return errorResponse(
+      'Too many OTP requests. Please wait a moment and try again.',
+      429,
+      {},
+      { 'Retry-After': String(ipRate.retryAfterSeconds) }
+    );
+  }
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -536,10 +647,15 @@ async function handleLoginRequestOtp(request, db, env) {
 
   const user = await findUserByEmail(db, cleanEmail);
   if (!user) {
-    return errorResponse(
-      'No Medicsys account is registered with that email address. Please create an account first.',
-      404
-    );
+    // Return uniform response shape to prevent customer account enumeration
+    return jsonResponse({
+      ok: true,
+      challengeId: crypto.randomUUID(),
+      maskedEmail: maskEmail(cleanEmail),
+      expiresInSeconds: OTP_TTL_SECONDS,
+      resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      message: 'If an account is registered with that email address, an OTP has been sent.',
+    });
   }
 
   const challengeResult = await createAndSendOtpChallenge({
@@ -571,13 +687,14 @@ async function handleLoginVerifyOtp(request, db, env) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
-  const { challengeId, otp, rememberMe = true } = parsed.data;
+  const { challengeId, email, otp, rememberMe = true } = parsed.data;
   const otpResult = await verifyOtpChallenge({
     db,
     env,
     challengeId,
     purpose: 'login',
     otpCode: normalizeOtpCode(otp),
+    email: typeof email === 'string' ? email : '',
   });
 
   if (!otpResult.ok) {
@@ -609,6 +726,22 @@ async function handleLoginVerifyOtp(request, db, env) {
 }
 
 async function handlePasswordResetRequestOtp(request, db, env) {
+  const clientIp = getClientIp(request) || 'unknown';
+  const ipRate = await checkRateLimit(db, {
+    key: `ip:otp_req:${clientIp}`,
+    limit: 20,
+    windowSeconds: 60,
+    blockSeconds: 300,
+  });
+  if (!ipRate.allowed) {
+    return errorResponse(
+      'Too many password reset requests. Please wait a moment and try again.',
+      429,
+      {},
+      { 'Retry-After': String(ipRate.retryAfterSeconds) }
+    );
+  }
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
@@ -631,7 +764,15 @@ async function handlePasswordResetRequestOtp(request, db, env) {
 
   const user = await findUserByEmail(db, cleanEmail);
   if (!user) {
-    return errorResponse('No Medicsys account found for that email address.', 404);
+    // Return uniform response shape to prevent customer account enumeration
+    return jsonResponse({
+      ok: true,
+      challengeId: crypto.randomUUID(),
+      maskedEmail: maskEmail(cleanEmail),
+      expiresInSeconds: OTP_TTL_SECONDS,
+      resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      message: 'If an account is registered with that email address, a password reset OTP has been sent.',
+    });
   }
 
   const challengeResult = await createAndSendOtpChallenge({
@@ -663,7 +804,7 @@ async function handlePasswordResetConfirm(request, db, env) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
 
-  const { challengeId, otp, newPassword } = parsed.data;
+  const { challengeId, email, otp, newPassword } = parsed.data;
   const passwordError = validatePassword(newPassword);
   if (passwordError) {
     return errorResponse(passwordError, 400);
@@ -675,6 +816,7 @@ async function handlePasswordResetConfirm(request, db, env) {
     challengeId,
     purpose: 'reset_password',
     otpCode: normalizeOtpCode(otp),
+    email: typeof email === 'string' ? email : '',
   });
 
   if (!otpResult.ok) {
@@ -694,8 +836,18 @@ async function handlePasswordResetConfirm(request, db, env) {
     .bind(newHash, nowIso, user.id)
     .run();
 
-  // Revoke existing sessions after password change.
+  // Revoke existing sessions and clear password brute-force lockouts after password change.
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
+  await clearAuthFailures(db, `cust_pw:${user.id}`);
+  await clearAuthFailures(db, `cust_pw:${user.email}`);
+  await clearAuthFailures(db, `cust_pw:${user.phone}`);
+  await recordSecurityAuditLog(db, {
+    actorType: 'customer',
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'customer_password_reset',
+    ipAddress: getClientIp(request),
+  });
 
   user.email_verified = 1;
   user.updated_at = nowIso;
@@ -848,6 +1000,10 @@ export async function handleApiRequest(request, env) {
   }
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return errorResponse(originCheck.error, 403);
+    }
     const cookies = parseCookies(request);
     const rawToken = cookies[SESSION_COOKIE_NAME];
     if (rawToken) {
@@ -856,6 +1012,13 @@ export async function handleApiRequest(request, env) {
     }
     const clearCookie = buildSessionCookie('', { request, clear: true });
     return jsonResponse({ ok: true }, 200, { 'Set-Cookie': clearCookie });
+  }
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return errorResponse(originCheck.error, 403);
+    }
   }
 
   if (pathname === '/api/auth/signup/request-otp' && method === 'POST') {

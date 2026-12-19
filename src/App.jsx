@@ -26,9 +26,18 @@ import { getRouteMeta } from './seo/routeMeta';
 import { setupAnalyticsConsentListener, trackEvent } from './utils/analytics';
 import {
   CART_CACHE_KEY,
+  clearCachedPlacedOrders,
   loadCachedCart,
   saveCachedCart,
 } from './utils/localStoreCache';
+
+function safeDecodeSegment(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
@@ -47,6 +56,7 @@ const VaccinationPage = lazyNamed(() => import('./pages/VaccinationPage'), 'Vacc
 const PrescriptionMedicinesPage = lazyNamed(() => import('./pages/PrescriptionMedicinesPage'), 'PrescriptionMedicinesPage');
 const ServiceGuidePage = lazyNamed(() => import('./pages/ServiceGuidePage'), 'ServiceGuidePage');
 const ScanQrPage = lazyNamed(() => import('./pages/ScanQrPage'), 'ScanQrPage');
+const SystemStatusPage = lazyNamed(() => import('./pages/SystemStatusPage'), 'SystemStatusPage');
 const PolicyPage = lazyNamed(() => import('./pages/PolicyPage'), 'PolicyPage');
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
@@ -186,11 +196,11 @@ function AppShell() {
     let activeCategory = null;
     let activeProduct = null;
     if (pathname.startsWith('/category/')) {
-      const slug = decodeURIComponent(pathname.slice('/category/'.length));
+      const slug = safeDecodeSegment(pathname.slice('/category/'.length));
       activeCategory =
         catalogCategories.find((c) => c.slug === slug || c.id === slug) || null;
     } else if (pathname.startsWith('/product/')) {
-      const slug = decodeURIComponent(pathname.slice('/product/'.length));
+      const slug = safeDecodeSegment(pathname.slice('/product/'.length));
       activeProduct =
         catalogProducts.find((p) => p.slug === slug || p.id === slug) || null;
     }
@@ -439,7 +449,7 @@ function AppShell() {
 
     if (pathname === '/products' || pathname.startsWith('/category/')) {
       const categorySlug = pathname.startsWith('/category/')
-        ? decodeURIComponent(pathname.slice('/category/'.length))
+        ? safeDecodeSegment(pathname.slice('/category/'.length))
         : '';
       return (
         <ActiveCategoryPage
@@ -457,7 +467,7 @@ function AppShell() {
     }
 
     if (pathname.startsWith('/product/')) {
-      const productSlug = decodeURIComponent(pathname.slice('/product/'.length));
+      const productSlug = safeDecodeSegment(pathname.slice('/product/'.length));
       return (
         <ActiveProductDetailPage
           productSlug={productSlug}
@@ -550,12 +560,21 @@ function AppShell() {
       return <ActiveScanQrPage currentUser={currentUser} />;
     }
 
+    if (pathname === '/status') {
+      return <SystemStatusPage />;
+    }
+
+    const handleUserLogout = () => {
+      setCurrentUser(null);
+      clearCachedPlacedOrders();
+    };
+
     if (pathname === '/login') {
       return (
         <ActiveLoginPage
           currentUser={currentUser}
           onAuthSuccess={(u) => setCurrentUser(u)}
-          onLogout={() => setCurrentUser(null)}
+          onLogout={handleUserLogout}
         />
       );
     }
@@ -565,7 +584,7 @@ function AppShell() {
         <ActiveSignupPage
           currentUser={currentUser}
           onAuthSuccess={(u) => setCurrentUser(u)}
-          onLogout={() => setCurrentUser(null)}
+          onLogout={handleUserLogout}
         />
       );
     }
@@ -576,7 +595,7 @@ function AppShell() {
           initialUser={currentUser}
           authLoading={authLoading}
           onUserUpdated={(u) => setCurrentUser(u)}
-          onLogout={() => setCurrentUser(null)}
+          onLogout={handleUserLogout}
           onOpenCookiePrefs={() => setCookieModalOpen(true)}
         />
       );
@@ -600,7 +619,7 @@ function AppShell() {
 
     if (pathname === '/health-tips' || pathname.startsWith('/health-tips/')) {
       const tipSlug = pathname.startsWith('/health-tips/')
-        ? decodeURIComponent(pathname.slice('/health-tips/'.length))
+        ? safeDecodeSegment(pathname.slice('/health-tips/'.length))
         : '';
       return <ActiveHealthTipPage slug={tipSlug} />;
     }

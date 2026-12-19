@@ -6,11 +6,13 @@
  *   `X-Robots-Tag: noindex, nofollow` & strict `Referrer-Policy` headers on private/QR routes.
  */
 
-import { errorResponse } from './lib/http.js';
+import { applyPublicSecurityHeaders, errorResponse } from './lib/http.js';
+import { safeDecodeURIComponent } from './lib/validation.js';
 import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js';
 import { handleApiRequest } from './routes/auth.js';
 import { handleCatalogAndOrderApi } from './routes/catalog.js';
 import { handleContactApi } from './routes/contact.js';
+import { handleFeatureHealthApi } from './routes/health.js';
 import { handleServicesAndQrApi } from './routes/services.js';
 import {
   getRouteMeta,
@@ -130,10 +132,21 @@ async function routeApiRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
 
+  if (path === '/api/health/features') {
+    try {
+      const res = await handleFeatureHealthApi(request, env);
+      if (res) return withRobotsHeader(res);
+    } catch (err) {
+      console.error('Worker Feature Health API error:', err);
+      return withRobotsHeader(errorResponse('Unable to complete feature health check.', 500));
+    }
+  }
+
   if (
     path === '/api/catalog' ||
     path === '/api/orders' ||
-    path === '/api/payments/razorpay/order'
+    path === '/api/payments/razorpay/order' ||
+    path === '/api/payments/razorpay/webhook'
   ) {
     try {
       const res = await handleCatalogAndOrderApi(request, env);
@@ -577,9 +590,12 @@ async function handlePublicHtmlRequest(request, env) {
       }
       if (targetNorm.startsWith('/category/') || targetNorm.startsWith('/product/')) {
         const isCat = targetNorm.startsWith('/category/');
-        const slug = decodeURIComponent(
+        const slug = safeDecodeURIComponent(
           targetNorm.slice(isCat ? '/category/'.length : '/product/'.length)
         );
+        if (!slug) {
+          return serveErrorPage(env, url, { pathname: targetNorm, statusCode: 404 });
+        }
         const lookup = await lookupDynamicCatalogEntry(env, isCat ? 'category' : 'product', slug);
         if (lookup.status === 'active') {
           const md = buildPageMarkdown({
@@ -691,9 +707,12 @@ async function handlePublicHtmlRequest(request, env) {
 
   if (pathname.startsWith('/category/') || pathname.startsWith('/product/')) {
     const isCategory = pathname.startsWith('/category/');
-    const slug = decodeURIComponent(
+    const slug = safeDecodeURIComponent(
       pathname.slice(isCategory ? '/category/'.length : '/product/'.length)
     );
+    if (!slug) {
+      return serveErrorPage(env, url, { pathname, statusCode: 404 });
+    }
     const prerenderPath = routeToPrerenderAssetPath(pathname);
     const [prerenderRes, liveLookup] = await Promise.all([
       prerenderPath ? fetchAsset(env, url, prerenderPath) : Promise.resolve(null),
@@ -831,6 +850,17 @@ export default {
       }
     }
 
-    return handlePublicHtmlRequest(request, env);
+    const publicRes = await handlePublicHtmlRequest(request, env);
+    const ct = String(publicRes.headers.get('Content-Type') || '').toLowerCase();
+    const h = new Headers(publicRes.headers);
+    applyPublicSecurityHeaders(h, {
+      request,
+      isHtml: ct.includes('text/html'),
+    });
+    return new Response(publicRes.body, {
+      status: publicRes.status,
+      statusText: publicRes.statusText,
+      headers: h,
+    });
   },
 };

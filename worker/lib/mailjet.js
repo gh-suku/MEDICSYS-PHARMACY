@@ -417,13 +417,13 @@ export async function sendPaymentInvoiceEmail({
         <tr>
           <td align="center" style="padding:18px 16px;">
             <div style="font-size:12px; font-weight:700; color:#078A3D; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:6px;">
-              Delivery &amp; Verification QR Pass
+              Delivery &amp; Verification QR Image
             </div>
             <p style="margin:0 0 14px; font-size:13px; color:#53665B; line-height:1.5;">
-              Show this QR code image to the Medicsys delivery partner or clinic desk. Verification ID:
-              <strong style="color:#064B32;">${escapeHtml(qrToken || referenceNumber)}</strong>
+              Show this QR code image to the Medicsys delivery partner or clinic desk to mark Reference
+              <strong style="color:#064B32;">${safeRef}</strong> as Done.
             </p>
-            <div style="display:inline-block; background-color:#FFFFFF; padding:10px; border:2px solid #078A3D; border-radius:14px; margin-bottom:14px;">
+            <div style="display:inline-block; background-color:#FFFFFF; padding:10px; border:2px solid #078A3D; border-radius:14px;">
               <img
                 src="cid:${QR_CID}"
                 alt="Verification QR Code for ${safeRef}"
@@ -431,11 +431,6 @@ export async function sendPaymentInvoiceEmail({
                 height="176"
                 style="display:block; width:176px; height:176px; max-width:100%; height:auto; margin:0 auto;"
               />
-            </div>
-            <div>
-              <a href="${escapeHtml(qrVerifyUrl)}" style="display:inline-block; background-color:#F3272F; color:#FFFFFF; text-decoration:none; font-weight:700; font-size:13px; padding:10px 20px; border-radius:999px;">
-                Open QR Verification Pass
-              </a>
             </div>
           </td>
         </tr>
@@ -461,7 +456,9 @@ export async function sendPaymentInvoiceEmail({
     `Subtotal: Rs. ${Number(subtotalInr || 0).toFixed(2)}`,
     `${extraFeeLabel}: ${Number(extraFeeInr) === 0 ? 'FREE' : `Rs. ${Number(extraFeeInr).toFixed(2)}`}`,
     `Total Paid: Rs. ${Number(totalInr || 0).toFixed(2)}`,
-    qrVerifyUrl ? `\nQR Verification Pass (attached inline QR image & link): ${qrVerifyUrl}` : null,
+    qrVerifyUrl
+      ? `\nDelivery / Verification QR Image attached inline for Reference ${referenceNumber}. Show this QR image upon delivery or visit.`
+      : null,
     '',
     'Thank you for trusting Medicsys Pharmacy — Healthy Life. Happier You.',
     'Accounts Desk: account@medicsyspharmacy.in | Support: support@medicsyspharmacy.in',

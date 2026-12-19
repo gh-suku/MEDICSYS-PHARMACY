@@ -13,7 +13,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { QrPassCard } from '../components/QrPassCard';
 import { AppLink, useRouter } from '../router/RouterContext';
 import {
   completeQrVerification,
@@ -80,8 +79,6 @@ export function ScanQrPage({ currentUser = null }) {
   const [recordType, setRecordType] = useState('auto');
   const [customerName, setCustomerName] = useState('');
   const [refNumber, setRefNumber] = useState('');
-  const [qrToken, setQrToken] = useState('');
-  const [qrStage, setQrStage] = useState('auto');
 
   const [loading, setLoading] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -93,6 +90,7 @@ export function ScanQrPage({ currentUser = null }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
+  const lastAutoScanSearchRef = useRef('');
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) {
@@ -108,9 +106,11 @@ export function ScanQrPage({ currentUser = null }) {
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
-  const loadDeliveryDesk = useCallback(async () => {
-    setAuthState('checking');
-    setAuthMessage('');
+  const loadDeliveryDesk = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setAuthState('checking');
+      setAuthMessage('');
+    }
     try {
       const res = await fetchQrDeliveries();
       setActor(res?.actor || null);
@@ -123,11 +123,11 @@ export function ScanQrPage({ currentUser = null }) {
         setAuthState('denied');
         setAuthMessage(
           err.message ||
-            'Only authorized delivery staff accounts can access the Delivery & QR Desk.'
+            'Only authorized delivery partners can access the Delivery & QR Desk.'
         );
       } else {
         setAuthState('authorized');
-        setErrorMsg(err.message || 'Unable to load pending deliveries.');
+        setErrorMsg(err.message || 'Unable to load deliveries.');
       }
     }
   }, []);
@@ -149,45 +149,86 @@ export function ScanQrPage({ currentUser = null }) {
         stage: stage === 'auto' ? '' : stage,
       });
       setRecord(res.record);
-      if (res.record?.type === 'order') {
-        const resolvedStage =
-          res.record.qrStage || (stage && stage !== 'auto' ? stage : 'delivery');
-        setQrStage(resolvedStage);
-      }
       if (res.record?.isDone) {
-        setStatusMsg('This QR verification pass is already marked as Done / Completed.');
-      } else if (res.record?.isOutForDelivery && res.record?.qrStage === 'dispatch') {
+        setStatusMsg('This order or booking is already marked as Done / Completed.');
+      } else if (res.record?.isOutForDelivery) {
         setStatusMsg(
-          'This delivery order is already Out for Delivery. Scan the Customer QR upon handover to mark Done.'
+          'This delivery order is Out for Delivery. Scan the customer QR image at handover to mark Done.'
         );
       }
     } catch (err) {
       setRecord(null);
-      setErrorMsg(err.message || 'Could not find a matching QR pass.');
+      setErrorMsg(err.message || 'Could not find a matching record.');
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const executeQrScanConfirm = useCallback(
+    async ({ type = 'auto', name = '', id = '', token = '', stage = '' }) => {
+      if (!token) {
+        setErrorMsg(
+          'Scanned QR code is missing a verification token. Please scan the complete Medicsys QR image.'
+        );
+        return;
+      }
+      setErrorMsg('');
+      setStatusMsg('');
+      setCompleting(true);
+      try {
+        const res = await completeQrVerification({
+          type: type === 'auto' ? '' : type,
+          refNumber: id,
+          name,
+          token,
+          stage: stage === 'auto' ? '' : stage,
+        });
+        setRecord(res.record);
+        if (res.qrStage === 'dispatch') {
+          setStatusMsg(
+            res.alreadyOutForDelivery
+              ? `${res.record.refNumber} is already in your delivery bag (Out for Delivery). Scan the customer's QR image at doorstep to mark Done.`
+              : `Picked up ${res.record.refNumber} into your bag — order is now OUT FOR DELIVERY!`
+          );
+        } else {
+          setStatusMsg(
+            res.alreadyCompleted
+              ? `${res.record.typeLabel} ${res.record.refNumber} was already marked as Done.`
+              : `${res.record.typeLabel} ${res.record.refNumber} has been scanned and marked as DONE!`
+          );
+        }
+        await loadDeliveryDesk({ silent: true });
+      } catch (err) {
+        setErrorMsg(err.message || 'Unable to verify scanned QR code.');
+      } finally {
+        setCompleting(false);
+      }
+    },
+    [loadDeliveryDesk]
+  );
+
   useEffect(() => {
     if (authState !== 'authorized') return;
-    const params = new URLSearchParams(search || '');
+    const rawSearch = String(search || '');
+    if (!rawSearch || lastAutoScanSearchRef.current === rawSearch) return;
+    const params = new URLSearchParams(rawSearch);
     const id = params.get('id') || '';
     const name = params.get('name') || '';
     const type = params.get('type') || 'auto';
     const token = params.get('token') || '';
     const stage = params.get('stage') || 'auto';
     if (id || name) {
+      lastAutoScanSearchRef.current = rawSearch;
       setRecordType(type);
       setCustomerName(name);
       setRefNumber(id);
-      setQrToken(token);
-      setQrStage(stage);
-      if (id && name) {
-        runLookup({ type, name, id, token, stage });
+      if (token) {
+        executeQrScanConfirm({ type, name, id, token, stage });
+      } else if (id && name) {
+        runLookup({ type, name, id, stage });
       }
     }
-  }, [search, authState, runLookup]);
+  }, [search, authState, executeQrScanConfirm, runLookup]);
 
   const handleDecodedQr = useCallback(
     async (rawText) => {
@@ -200,11 +241,9 @@ export function ScanQrPage({ currentUser = null }) {
       setRecordType(parsed.type || 'auto');
       setCustomerName(parsed.name);
       setRefNumber(parsed.id);
-      setQrToken(parsed.token || '');
-      setQrStage(parsed.stage || 'auto');
-      await runLookup(parsed);
+      await executeQrScanConfirm(parsed);
     },
-    [runLookup, stopCamera]
+    [executeQrScanConfirm, stopCamera]
   );
 
   const startCameraScanner = async () => {
@@ -302,47 +341,29 @@ export function ScanQrPage({ currentUser = null }) {
       type: recordType,
       name: customerName,
       id: refNumber,
-      token: qrToken,
-      stage: qrStage,
     });
   };
 
-  const handleMarkAsDone = async () => {
-    if (!record) return;
+  const handleCompleteBooking = async () => {
+    if (!record || record.type === 'order') return;
     setErrorMsg('');
     setStatusMsg('');
     setCompleting(true);
-    const activeStage =
-      record.type === 'order' ? (qrStage === 'dispatch' ? 'dispatch' : 'delivery') : '';
-    const activeToken =
-      activeStage === 'dispatch'
-        ? record.dispatchQrToken || qrToken
-        : record.qrToken || qrToken;
     try {
       const res = await completeQrVerification({
         type: record.type,
         refNumber: record.refNumber,
         name: record.customerName,
-        token: activeToken,
-        stage: activeStage,
       });
       setRecord(res.record);
-      if (res.qrStage === 'dispatch') {
-        setStatusMsg(
-          res.alreadyOutForDelivery
-            ? `${res.record.typeLabel} ${res.record.refNumber} is already Out for Delivery. Scan the Customer's Handover QR upon delivery to finish.`
-            : `${res.record.typeLabel} ${res.record.refNumber} is now marked OUT FOR DELIVERY! Scan the customer's QR on doorstep handover.`
-        );
-      } else {
-        setStatusMsg(
-          res.alreadyCompleted
-            ? `${res.record.typeLabel} ${res.record.refNumber} was already marked as Done.`
-            : `${res.record.typeLabel} ${res.record.refNumber} has been verified and marked as Done!`
-        );
-      }
-      await loadDeliveryDesk();
+      setStatusMsg(
+        res.alreadyCompleted
+          ? `${res.record.typeLabel} ${res.record.refNumber} was already marked as Done.`
+          : `${res.record.typeLabel} ${res.record.refNumber} has been confirmed and marked as Done!`
+      );
+      await loadDeliveryDesk({ silent: true });
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to confirm QR completion.');
+      setErrorMsg(err.message || 'Unable to mark booking as Done.');
     } finally {
       setCompleting(false);
     }
@@ -403,7 +424,15 @@ export function ScanQrPage({ currentUser = null }) {
     );
   }
 
-  const pendingDeliveries = deliveries.filter((d) => d.orderStatus !== 'completed' && d.orderStatus !== 'cancelled');
+  const pendingDeliveries = deliveries.filter(
+    (d) => d.orderStatus !== 'completed' && d.orderStatus !== 'cancelled'
+  );
+  const myBagDeliveries = pendingDeliveries.filter(
+    (d) => d.assignedToMe || d.orderStatus === 'out_for_delivery'
+  );
+  const waitingPickupDeliveries = pendingDeliveries.filter(
+    (d) => !d.assignedToMe && d.orderStatus !== 'out_for_delivery'
+  );
   const completedDeliveries = deliveries.filter((d) => d.orderStatus === 'completed');
 
   return (
@@ -419,8 +448,8 @@ export function ScanQrPage({ currentUser = null }) {
           </h1>
           <p className="section-subtitle">
             {actor?.fullName ? `Signed in as ${actor.fullName} (${actor.email}). ` : ''}
-            Verify customer Name and Order/Booking ID or scan the QR pass to mark Home Deliveries,
-            Doctor Consultancies, Lab Tests, Physiotherapy, and Vaccination appointments as Done.
+            Scan the pharmacy Pickup QR to collect an order into your bag (Out for Delivery), or
+            scan the customer&apos;s QR pass at doorstep to mark Done automatically.
           </p>
         </div>
 
@@ -445,134 +474,125 @@ export function ScanQrPage({ currentUser = null }) {
             <div className="card checkout-step-card">
               <div className="auth-row-between">
                 <div>
-                  <h2 className="auth-card__title">Open QR by Name &amp; ID</h2>
+                  <h2 className="auth-card__title">Scan QR Code</h2>
                   <p className="benefit-card__desc">
-                    Works for Home Delivery orders (<code>MED-...</code>), Doctor Consultancy (
-                    <code>DOC-...</code>), Lab Tests (<code>LAB-...</code>), Physiotherapy (
-                    <code>PHY-...</code>), and Vaccination (<code>VAC-...</code>).
+                    Use your camera or upload a QR image. Scanning a pharmacy{' '}
+                    <strong>Pickup QR</strong> assigns the order to you (Out for Delivery), and
+                    scanning the <strong>Customer QR</strong> marks it Done immediately.
                   </p>
                 </div>
-                <span className="card-pill-tag">Verify &amp; Complete</span>
+                <span className="card-pill-tag">
+                  {completing ? 'Verifying QR...' : 'Instant Scan'}
+                </span>
               </div>
 
-              <form className="auth-form" onSubmit={handleLookupSubmit}>
-                <div className="checkout-distance-pills" role="group" aria-label="Booking type">
-                  {[
-                    { id: 'auto', label: 'Auto-Detect' },
-                    { id: 'order', label: 'Home Delivery' },
-                    { id: 'doctor', label: 'Doctor Consultancy' },
-                    { id: 'lab_test', label: 'Lab Test' },
-                    { id: 'physiotherapy', label: 'Physiotherapy' },
-                    { id: 'vaccination', label: 'Vaccination' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`policy-pill-link ${
-                        recordType === opt.id ? 'policy-pill-link--active' : ''
-                      }`}
-                      onClick={() => setRecordType(opt.id)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {(recordType === 'auto' || recordType === 'order') && (
-                  <div className="checkout-distance-pills" role="group" aria-label="QR verification step">
-                    {[
-                      { id: 'auto', label: 'QR Step: Auto' },
-                      { id: 'dispatch', label: '1. Dispatch QR (Out for Delivery)' },
-                      { id: 'delivery', label: '2. Customer QR (Mark Done)' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`policy-pill-link ${
-                          qrStage === opt.id ? 'policy-pill-link--active' : ''
-                        }`}
-                        onClick={() => {
-                          setQrStage(opt.id);
-                          setQrToken('');
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="services-cta-group">
+                {!cameraActive ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={completing}
+                    onClick={startCameraScanner}
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    <span>Scan with Camera</span>
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn--secondary" onClick={stopCamera}>
+                    <X size={16} aria-hidden="true" />
+                    <span>Stop Camera</span>
+                  </button>
                 )}
 
-                <div className="auth-two-col">
-                  <label className="field-group">
-                    <span className="field-label">Customer / Patient Name</span>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Ramesh Kumar"
-                      minLength={2}
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      required
-                    />
-                  </label>
-
-                  <label className="field-group">
-                    <span className="field-label">Order / Booking ID</span>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. MED-20261209-ABC123"
-                      minLength={4}
-                      value={refNumber}
-                      onChange={(e) => setRefNumber(e.target.value.toUpperCase())}
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="services-cta-group">
-                  <button type="submit" className="btn btn--primary" disabled={loading}>
-                    <Search size={16} aria-hidden="true" />
-                    <span>{loading ? 'Opening QR...' : 'Open QR & Details'}</span>
-                  </button>
-
-                  {!cameraActive ? (
-                    <button
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={startCameraScanner}
-                    >
-                      <Camera size={16} aria-hidden="true" />
-                      <span>Scan with Camera</span>
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn--secondary" onClick={stopCamera}>
-                      <X size={16} aria-hidden="true" />
-                      <span>Stop Camera</span>
-                    </button>
-                  )}
-
-                  <label className="btn btn--secondary" style={{ cursor: 'pointer' }}>
-                    <Upload size={16} aria-hidden="true" />
-                    <span>Upload QR Image</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleQrImageUpload}
-                      style={{ display: 'none' }}
-                    />
-                  </label>
-                </div>
-              </form>
+                <label className="btn btn--secondary" style={{ cursor: 'pointer' }}>
+                  <Upload size={16} aria-hidden="true" />
+                  <span>Upload QR Image</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={completing}
+                    onChange={handleQrImageUpload}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+              </div>
 
               {cameraActive && (
                 <div className="qr-scanner-frame">
                   <video ref={videoRef} className="qr-scanner-video" muted playsInline />
                   <p className="benefit-card__desc">
-                    Point your camera at the Medicsys Delivery or Appointment QR code...
+                    Point your camera at the Pharmacy Pickup QR or Customer Verification QR code...
                   </p>
                 </div>
               )}
+
+              <details className="benefit-card" style={{ marginTop: 'var(--space-sm)' }}>
+                <summary className="field-label" style={{ cursor: 'pointer' }}>
+                  Manual Status Check / Clinic Booking Lookup by Name &amp; ID
+                </summary>
+                <form
+                  className="auth-form"
+                  style={{ marginTop: 'var(--space-sm)' }}
+                  onSubmit={handleLookupSubmit}
+                >
+                  <div className="checkout-distance-pills" role="group" aria-label="Booking type">
+                    {[
+                      { id: 'auto', label: 'Auto-Detect' },
+                      { id: 'order', label: 'Home Delivery' },
+                      { id: 'doctor', label: 'Doctor Consultancy' },
+                      { id: 'lab_test', label: 'Lab Test' },
+                      { id: 'physiotherapy', label: 'Physiotherapy' },
+                      { id: 'vaccination', label: 'Vaccination' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`policy-pill-link ${
+                          recordType === opt.id ? 'policy-pill-link--active' : ''
+                        }`}
+                        onClick={() => setRecordType(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="auth-two-col">
+                    <label className="field-group">
+                      <span className="field-label">Customer / Patient Name</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. Ramesh Kumar"
+                        minLength={2}
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        required
+                      />
+                    </label>
+
+                    <label className="field-group">
+                      <span className="field-label">Order / Booking ID</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. MED-20261209-ABC123"
+                        minLength={4}
+                        value={refNumber}
+                        onChange={(e) => setRefNumber(e.target.value.toUpperCase())}
+                        required
+                      />
+                    </label>
+                  </div>
+
+                  <div className="services-cta-group">
+                    <button type="submit" className="btn btn--secondary btn--sm" disabled={loading}>
+                      <Search size={15} aria-hidden="true" />
+                      <span>{loading ? 'Looking up...' : 'Check Status'}</span>
+                    </button>
+                  </div>
+                </form>
+              </details>
             </div>
 
             {record && (
@@ -592,44 +612,21 @@ export function ScanQrPage({ currentUser = null }) {
                       ? 'DONE / COMPLETED'
                       : record.status === 'out_for_delivery'
                         ? 'OUT FOR DELIVERY'
-                        : record.status.toUpperCase()}
+                        : String(record.status || '').toUpperCase()}
                   </span>
                 </div>
-
-                {record.type === 'order' && !record.isDone && (
-                  <div className="checkout-distance-pills" role="group" aria-label="Switch order QR pass">
-                    <button
-                      type="button"
-                      className={`policy-pill-link ${
-                        qrStage === 'dispatch' ? 'policy-pill-link--active' : ''
-                      }`}
-                      onClick={() => {
-                        setQrStage('dispatch');
-                        setQrToken(record.dispatchQrToken || '');
-                      }}
-                    >
-                      1. Partner Dispatch QR (Out for Delivery)
-                    </button>
-                    <button
-                      type="button"
-                      className={`policy-pill-link ${
-                        qrStage !== 'dispatch' ? 'policy-pill-link--active' : ''
-                      }`}
-                      onClick={() => {
-                        setQrStage('delivery');
-                        setQrToken(record.qrToken || '');
-                      }}
-                    >
-                      2. Customer Handover QR (Mark Done)
-                    </button>
-                  </div>
-                )}
 
                 <div className="cart-summary-box">
                   <div className="auth-row-between">
                     <span className="benefit-card__desc">Details</span>
                     <strong>{record.summary}</strong>
                   </div>
+                  {record.assignedDeliveryName && (
+                    <div className="auth-row-between">
+                      <span className="benefit-card__desc">Assigned Partner</span>
+                      <strong>{record.assignedDeliveryName}</strong>
+                    </div>
+                  )}
                   <div className="auth-row-between">
                     <span className="benefit-card__desc">Phone</span>
                     <span>{record.customerPhone}</span>
@@ -638,7 +635,8 @@ export function ScanQrPage({ currentUser = null }) {
                     <span className="benefit-card__desc">Payment</span>
                     <span>
                       {record.paymentMethod === 'razorpay' ? 'Razorpay' : 'Offline'} (
-                      {record.paymentStatus}) &bull; <strong>₹{Number(record.totalInr).toFixed(2)}</strong>
+                      {record.paymentStatus}) &bull;{' '}
+                      <strong>₹{Number(record.totalInr).toFixed(2)}</strong>
                     </span>
                   </div>
                   {record.verifiedAt && (
@@ -662,64 +660,28 @@ export function ScanQrPage({ currentUser = null }) {
                   </div>
                 )}
 
-                <QrPassCard
-                  kind={record.type}
-                  refNumber={record.refNumber}
-                  customerName={record.customerName}
-                  qrToken={
-                    record.type === 'order' && qrStage === 'dispatch'
-                      ? record.dispatchQrToken || record.qrToken
-                      : record.qrToken
-                  }
-                  qrVerifyUrl={
-                    record.type === 'order' && qrStage === 'dispatch'
-                      ? record.dispatchQrVerifyUrl || record.qrVerifyUrl
-                      : record.qrVerifyUrl
-                  }
-                  stage={record.type === 'order' && qrStage === 'dispatch' ? 'dispatch' : ''}
-                  title={
-                    record.isDone
-                      ? 'Verified & Done QR Pass'
-                      : record.type === 'order' && qrStage === 'dispatch'
-                        ? 'Partner Dispatch QR Pass (Out for Delivery)'
-                        : 'Customer Handover QR Pass (Mark Delivered)'
-                  }
-                  subtitle={
-                    record.type === 'order' && qrStage === 'dispatch'
-                      ? 'Delivery partner scans this QR when leaving pharmacy to mark order Out for Delivery.'
-                      : 'Scan or confirm the customer QR pass upon delivery or visit completion to mark Done.'
-                  }
-                  showScanLink={false}
-                />
+                {record.type === 'order' && !record.isDone && (
+                  <div className="demo-notice">
+                    {record.isOutForDelivery
+                      ? 'This order is Out for Delivery. Scan the customer’s QR image on handover using Camera or Upload QR Image above to mark it Done.'
+                      : 'Scan the pharmacy Pickup QR to collect this order into your bag, or scan the customer’s QR image upon delivery.'}
+                  </div>
+                )}
 
                 <div className="services-cta-group">
-                  <button
-                    type="button"
-                    className="btn btn--accent"
-                    disabled={
-                      completing ||
-                      record.isDone ||
-                      (record.type === 'order' &&
-                        qrStage === 'dispatch' &&
-                        record.isOutForDelivery)
-                    }
-                    onClick={handleMarkAsDone}
-                  >
-                    <CheckCircle2 size={17} aria-hidden="true" />
-                    <span>
-                      {record.isDone
-                        ? 'Already Marked as Done'
-                        : record.type === 'order' && qrStage === 'dispatch'
-                          ? record.isOutForDelivery
-                            ? 'Already Out for Delivery (Scan Customer QR Next)'
-                            : completing
-                              ? 'Marking Out for Delivery...'
-                              : 'Scan & Confirm — Mark Out for Delivery'
-                          : completing
-                            ? 'Marking as Done...'
-                            : 'Scan & Confirm — Mark as Done'}
-                    </span>
-                  </button>
+                  {record.type !== 'order' && !record.isDone && (
+                    <button
+                      type="button"
+                      className="btn btn--accent"
+                      disabled={completing}
+                      onClick={handleCompleteBooking}
+                    >
+                      <CheckCircle2 size={17} aria-hidden="true" />
+                      <span>
+                        {completing ? 'Marking as Done...' : 'Confirm & Mark Booking Done'}
+                      </span>
+                    </button>
+                  )}
                   <AppLink to="/" className="btn btn--secondary">
                     Back to Homepage
                   </AppLink>
@@ -735,33 +697,34 @@ export function ScanQrPage({ currentUser = null }) {
                     Satanpur Home Delivery Queue
                   </span>
                   <h2 className="auth-card__title" style={{ marginTop: 'var(--space-xs)' }}>
-                    Pending Deliveries ({pendingDeliveries.length})
+                    In Your Bag ({myBagDeliveries.length})
                   </h2>
                 </div>
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
-                  onClick={loadDeliveryDesk}
+                  onClick={() => loadDeliveryDesk({ silent: true })}
                 >
                   <RefreshCw size={14} aria-hidden="true" />
                   <span>Refresh</span>
                 </button>
               </div>
 
-              {pendingDeliveries.length === 0 ? (
+              {myBagDeliveries.length === 0 ? (
                 <p className="benefit-card__desc">
-                  All assigned Satanpur Home Delivery orders are currently completed.
+                  No orders assigned to your bag yet. Scan the pharmacy Pickup QR on an order to
+                  collect it and mark it Out for Delivery.
                 </p>
               ) : (
                 <div className="admin-item-list">
-                  {pendingDeliveries.map((del) => (
+                  {myBagDeliveries.map((del) => (
                     <div key={del.id} className="cart-item-row">
                       <div>
                         <div className="admin-item-row__title">
                           <span className="tip-row-card__title">{del.orderNumber}</span>
                           <span className="card-pill-tag">{del.orderStatus}</span>
                           {del.assignedToMe && (
-                            <span className="eyebrow-badge">Assigned to You</span>
+                            <span className="eyebrow-badge">In Your Bag</span>
                           )}
                         </div>
                         <div className="tip-row-card__desc">
@@ -770,56 +733,43 @@ export function ScanQrPage({ currentUser = null }) {
                         </div>
                         <div className="benefit-card__desc">
                           {del.addressLine} ({del.distanceKm} km)
+                          {del.assignedDeliveryName
+                            ? ` • Partner: ${del.assignedDeliveryName}`
+                            : ''}
                         </div>
                       </div>
-                      <div className="qty-controls">
-                        {del.orderStatus !== 'out_for_delivery' && (
-                          <button
-                            type="button"
-                            className="btn btn--secondary btn--sm"
-                            onClick={() => {
-                              setRecordType('order');
-                              setCustomerName(del.customerName);
-                              setRefNumber(del.orderNumber);
-                              setQrStage('dispatch');
-                              setQrToken(del.dispatchQrToken || '');
-                              runLookup({
-                                type: 'order',
-                                name: del.customerName,
-                                id: del.orderNumber,
-                                token: del.dispatchQrToken || '',
-                                stage: 'dispatch',
-                              });
-                            }}
-                          >
-                            <Truck size={14} aria-hidden="true" />
-                            <span>Dispatch QR</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--sm"
-                          onClick={() => {
-                            setRecordType('order');
-                            setCustomerName(del.customerName);
-                            setRefNumber(del.orderNumber);
-                            setQrStage('delivery');
-                            setQrToken(del.qrToken || '');
-                            runLookup({
-                              type: 'order',
-                              name: del.customerName,
-                              id: del.orderNumber,
-                              token: del.qrToken || '',
-                              stage: 'delivery',
-                            });
-                          }}
-                        >
-                          <QrCode size={14} aria-hidden="true" />
-                          <span>Customer QR</span>
-                        </button>
-                      </div>
+                      <span className="card-pill-tag">Scan Customer QR at Doorstep</span>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {waitingPickupDeliveries.length > 0 && (
+                <div className="admin-list-section" style={{ marginTop: 'var(--space-md)' }}>
+                  <h3 className="tip-row-card__title">
+                    Waiting at Pharmacy ({waitingPickupDeliveries.length})
+                  </h3>
+                  <div className="admin-item-list">
+                    {waitingPickupDeliveries.map((del) => (
+                      <div key={del.id} className="cart-item-row">
+                        <div>
+                          <div className="admin-item-row__title">
+                            <span className="tip-row-card__title">{del.orderNumber}</span>
+                            <span className="card-pill-tag">{del.orderStatus}</span>
+                          </div>
+                          <div className="tip-row-card__desc">
+                            {del.customerName} ({del.customerPhone}) &bull;{' '}
+                            <strong>₹{Number(del.totalInr).toFixed(2)}</strong> ({del.paymentStatus}
+                            )
+                          </div>
+                          <div className="benefit-card__desc">
+                            {del.addressLine} ({del.distanceKm} km)
+                          </div>
+                        </div>
+                        <span className="card-pill-tag">Scan Pickup QR at Store</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -832,51 +782,33 @@ export function ScanQrPage({ currentUser = null }) {
           </div>
 
           <aside className="card account-sidebar">
-            <h2 className="auth-card__title">How QR Verification Works</h2>
+            <h2 className="auth-card__title">How Delivery &amp; QR Scan Works</h2>
             <div className="tips-list">
               <div className="cart-item-row">
                 <div>
-                  <div className="tip-row-card__title">1. Home Delivery Orders (2-Step QR)</div>
+                  <div className="tip-row-card__title">1. Pick Up Order (Out for Delivery)</div>
                   <div className="tip-row-card__desc">
-                    First scan the <strong>Partner Dispatch QR</strong> when leaving to mark{' '}
-                    <code>MED-...</code> Out for Delivery; then scan the customer&apos;s QR pass at
-                    their doorstep to mark Done.
+                    Either an Admin assigns the order to you or you scan the{' '}
+                    <strong>Pickup QR</strong> at the pharmacy counter &mdash; both put{' '}
+                    <code>MED-...</code> into your bag as Out for Delivery.
                   </div>
                 </div>
               </div>
               <div className="cart-item-row">
                 <div>
-                  <div className="tip-row-card__title">2. Doctor Consultancy</div>
+                  <div className="tip-row-card__title">2. Customer QR Completes Order</div>
                   <div className="tip-row-card__desc">
-                    Each booked doctor slot issues a <code>DOC-...</code> QR pass to mark the
-                    consultation completed.
+                    Only the customer receives the verification QR image. Scan the customer&apos;s
+                    QR at delivery to mark <code>MED-...</code> as Done immediately.
                   </div>
                 </div>
               </div>
               <div className="cart-item-row">
                 <div>
-                  <div className="tip-row-card__title">3. Lab Test Bookings</div>
+                  <div className="tip-row-card__title">3. Doctor &amp; Diagnostic Bookings</div>
                   <div className="tip-row-card__desc">
-                    Booked lab tests issue a <code>LAB-...</code> QR pass to confirm sample
-                    collection or lab visit completion.
-                  </div>
-                </div>
-              </div>
-              <div className="cart-item-row">
-                <div>
-                  <div className="tip-row-card__title">4. Physiotherapy Bookings</div>
-                  <div className="tip-row-card__desc">
-                    Booked physiotherapy sessions issue a <code>PHY-...</code> QR pass to confirm
-                    in-clinic therapy or Satanpur home visit completion.
-                  </div>
-                </div>
-              </div>
-              <div className="cart-item-row">
-                <div>
-                  <div className="tip-row-card__title">5. Vaccination Bookings</div>
-                  <div className="tip-row-card__desc">
-                    Booked vaccination appointments issue a <code>VAC-...</code> QR pass to confirm
-                    in-clinic immunization or Satanpur home visit completion.
+                    Scan <code>DOC-...</code>, <code>LAB-...</code>, <code>PHY-...</code>, or{' '}
+                    <code>VAC-...</code> customer QR passes to mark clinic or home visits Done.
                   </div>
                 </div>
               </div>

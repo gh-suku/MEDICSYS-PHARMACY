@@ -8,7 +8,21 @@
  */
 
 import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
-import { errorResponse, jsonResponse, parseJsonBody } from '../lib/http.js';
+import {
+  checkRateLimit,
+  claimRedeemedPayment,
+  recordSecurityAuditLog,
+  releaseRedeemedPayment,
+  resolveDatabase,
+} from '../lib/db.js';
+import {
+  errorResponse,
+  getClientIp,
+  jsonResponse,
+  parseJsonBody,
+  readRawRequestBody,
+  verifySameOriginMutation,
+} from '../lib/http.js';
 import { sendPaymentInvoiceEmail } from '../lib/mailjet.js';
 import {
   buildQrScanUrl,
@@ -21,8 +35,10 @@ import {
   fetchRazorpayOrder,
   getRazorpayUnconfiguredMessage,
   resolveRazorpayConfig,
+  resolveRazorpayWebhookSecret,
   verifyCheckoutIntegrityToken,
   verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
 } from '../lib/razorpay.js';
 import {
   isMissingColumnError,
@@ -228,27 +244,73 @@ async function validateAndPrepareOrderData(payload, env) {
 
   // Verify authoritative product prices from Admin-added Supabase products
   const cfg = resolveSupabaseConfig(env);
-  const uuidIds = items
-    .map((item) => (typeof item?.id === 'string' && UUID_REGEX.test(item.id) ? item.id : null))
-    .filter(Boolean);
+  const uniqueUuidIds = [
+    ...new Set(
+      items
+        .map((item) =>
+          typeof item?.id === 'string' && UUID_REGEX.test(item.id.trim()) ? item.id.trim() : null
+        )
+        .filter(Boolean)
+    ),
+  ];
 
   const liveProductsById = new Map();
-  if (cfg.hasReadAccess && uuidIds.length > 0) {
-    try {
-      const rows = await supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `products?select=id,name,price,is_active&id=in.(${uuidIds.join(',')})`,
-      });
-      if (Array.isArray(rows)) {
-        for (const row of rows) {
-          if (row.is_active !== false) {
-            liveProductsById.set(row.id, row);
+  let catalogHasProducts = false;
+
+  if (cfg.hasReadAccess) {
+    if (uniqueUuidIds.length > 0) {
+      try {
+        const rows = await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `products?select=id,name,price,is_active&id=in.(${uniqueUuidIds.join(',')})`,
+        });
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (row.is_active !== false) {
+              liveProductsById.set(row.id, row);
+            }
           }
         }
+        if (liveProductsById.size > 0) {
+          catalogHasProducts = true;
+        }
+      } catch (err) {
+        if (cfg.hasWriteAccess && !isMissingRelationError(err)) {
+          return {
+            ok: false,
+            response: errorResponse(
+              'Unable to verify product pricing right now. Please try again.',
+              502
+            ),
+          };
+        }
       }
-    } catch {
-      // Handled below
+    }
+
+    // When any item lacked an active UUID match, probe whether the live catalog has products
+    // so attackers cannot bypass server-side pricing using fake slugs or unknown UUIDs.
+    if (liveProductsById.size < uniqueUuidIds.length || uniqueUuidIds.length < items.length) {
+      try {
+        const activeProbe = await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: 'products?select=id&is_active=eq.true&limit=1',
+        });
+        if (Array.isArray(activeProbe) && activeProbe.length > 0) {
+          catalogHasProducts = true;
+        }
+      } catch (err) {
+        if (cfg.hasWriteAccess && !isMissingRelationError(err)) {
+          return {
+            ok: false,
+            response: errorResponse(
+              'Unable to verify product pricing right now. Please try again.',
+              502
+            ),
+          };
+        }
+      }
     }
   }
 
@@ -267,7 +329,7 @@ async function validateAndPrepareOrderData(payload, env) {
     const itemId = typeof rawItem?.id === 'string' ? rawItem.id.trim() : '';
     const liveMatch = liveProductsById.get(itemId);
 
-    if (cfg.hasReadAccess && liveProductsById.size > 0 && !liveMatch) {
+    if (cfg.hasReadAccess && catalogHasProducts && !liveMatch) {
       return {
         ok: false,
         response: errorResponse('One or more selected products are unavailable in our active catalog.', 400),
@@ -411,15 +473,7 @@ async function handleCreateOrder(request, env) {
     return errorResponse('Please select either Razorpay Online Payment or Offline payment.', 400);
   }
 
-  const preparedResult = await validateAndPrepareOrderData(parsed.data, env);
-  if (!preparedResult.ok) return preparedResult.response;
-  const prepared = preparedResult.data;
-
-  let orderNumber = generateOrderNumber();
-  let paymentStatus = 'pending';
-  let paymentReference = 'OFFLINE-PAY';
-  let verifiedRazorpayOrderId = '';
-
+  let preVerifiedRazorpay = null;
   if (paymentMethod === 'razorpay') {
     const rzp = resolveRazorpayConfig(env);
     if (!rzp.configured) {
@@ -449,6 +503,21 @@ async function handleCreateOrder(request, env) {
         400
       );
     }
+
+    preVerifiedRazorpay = { rzp, cleanOrderId, cleanPaymentId };
+  }
+
+  const preparedResult = await validateAndPrepareOrderData(parsed.data, env);
+  if (!preparedResult.ok) return preparedResult.response;
+  const prepared = preparedResult.data;
+
+  let orderNumber = generateOrderNumber();
+  let paymentStatus = 'pending';
+  let paymentReference = 'OFFLINE-PAY';
+  let verifiedRazorpayOrderId = '';
+
+  if (preVerifiedRazorpay) {
+    const { rzp, cleanOrderId, cleanPaymentId } = preVerifiedRazorpay;
 
     if (typeof checkoutToken === 'string' && checkoutToken.trim()) {
       const tokenSecret = String(env?.AUTH_SESSION_SECRET || '').trim() || rzp.keySecret;
@@ -496,6 +565,22 @@ async function handleCreateOrder(request, env) {
     paymentStatus = 'paid';
     paymentReference = cleanPaymentId;
     verifiedRazorpayOrderId = cleanOrderId;
+  }
+
+  const dbCheck = resolveDatabase(env);
+  let redeemedClaimed = false;
+  if (paymentMethod === 'razorpay' && dbCheck.ok) {
+    const claim = await claimRedeemedPayment(dbCheck.db, {
+      paymentId: paymentReference,
+      razorpayOrderId: verifiedRazorpayOrderId,
+      entityType: 'order',
+      referenceNumber: orderNumber,
+      amountPaise: prepared.amountPaise,
+    });
+    if (!claim.ok) {
+      return errorResponse(claim.error, 409);
+    }
+    redeemedClaimed = true;
   }
 
   const origin = resolvePublicOrigin(request);
@@ -699,6 +784,13 @@ async function handleCreateOrder(request, env) {
         );
       }
     } catch (err) {
+      if (redeemedClaimed && dbCheck.ok) {
+        await releaseRedeemedPayment(dbCheck.db, paymentReference);
+      }
+      const errMsg = String(err?.message || '').toLowerCase();
+      if (String(err?.code || '') === '23505' || err?.status === 409 || errMsg.includes('duplicate')) {
+        return errorResponse('This payment transaction has already been applied to an order.', 409);
+      }
       if (!isMissingRelationError(err)) {
         return errorResponse('Unable to save your order right now. Please try again.', 502);
       }
@@ -721,8 +813,136 @@ async function handleCreateOrder(request, env) {
 }
 
 /**
+ * Handle server-to-server Razorpay Webhook callbacks (`POST /api/payments/razorpay/webhook`)
+ * with fail-closed HMAC-SHA256 verification over raw bytes and idempotent replay prevention.
+ */
+async function handleRazorpayWebhook(request, env) {
+  const webhookSecret = resolveRazorpayWebhookSecret(env);
+  if (!webhookSecret) {
+    return errorResponse('Webhook verification is not configured on this server.', 503);
+  }
+
+  const signature = request.headers.get('X-Razorpay-Signature') || '';
+  if (!signature) {
+    return errorResponse('Missing webhook signature header.', 401);
+  }
+
+  const rawBodyCheck = await readRawRequestBody(request, 128 * 1024);
+  if (!rawBodyCheck.ok) {
+    return errorResponse(rawBodyCheck.error, rawBodyCheck.status);
+  }
+
+  const sigValid = await verifyRazorpayWebhookSignature({
+    rawBody: rawBodyCheck.rawText,
+    signature,
+    webhookSecret,
+  });
+  if (!sigValid) {
+    return errorResponse('Invalid webhook signature.', 401);
+  }
+
+  let event;
+  try {
+    event = JSON.parse(rawBodyCheck.rawText);
+  } catch {
+    return errorResponse('Invalid webhook JSON payload.', 400);
+  }
+
+  const eventType = String(event?.event || '').trim();
+  const paymentEntity = event?.payload?.payment?.entity || null;
+  const orderEntity = event?.payload?.order?.entity || null;
+  const razorpayPaymentId = String(paymentEntity?.id || '').trim();
+  const razorpayOrderId = String(orderEntity?.id || paymentEntity?.order_id || '').trim();
+  const paidAmountPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? orderEntity?.amount ?? 0);
+  const currency = String(paymentEntity?.currency || orderEntity?.currency || 'INR').toUpperCase();
+  const eventId =
+    String(request.headers.get('X-Razorpay-Event-Id') || '').trim() ||
+    (razorpayPaymentId ? `webhook:${eventType}:${razorpayPaymentId}` : '');
+
+  if (currency !== 'INR') {
+    return errorResponse('Unsupported webhook payment currency.', 400);
+  }
+
+  const dbCheck = resolveDatabase(env);
+  if (dbCheck.ok && eventId) {
+    const claim = await claimRedeemedPayment(dbCheck.db, {
+      paymentId: eventId,
+      razorpayOrderId: '',
+      entityType: 'webhook',
+      referenceNumber: razorpayOrderId || eventType,
+      amountPaise: paidAmountPaise,
+    });
+    if (!claim.ok) {
+      return jsonResponse({ ok: true, idempotent: true, event: eventType });
+    }
+  }
+
+  if (eventType !== 'payment.captured' && eventType !== 'order.paid') {
+    return jsonResponse({ ok: true, ignored: true, event: eventType });
+  }
+
+  const cfg = resolveSupabaseConfig(env);
+  if (!cfg.hasWriteAccess || !razorpayOrderId) {
+    return jsonResponse({ ok: true, verified: true, event: eventType });
+  }
+
+  const targets = [
+    { table: 'orders', totalField: 'total_inr', multiplier: 100 },
+    { table: 'doctor_bookings', totalField: 'consultation_fee', multiplier: 1 },
+    { table: 'lab_test_bookings', totalField: 'total_inr', multiplier: 100 },
+    { table: 'physiotherapy_bookings', totalField: 'total_inr', multiplier: 100 },
+    { table: 'vaccination_bookings', totalField: 'total_inr', multiplier: 100 },
+  ];
+
+  let updatedCount = 0;
+  for (const target of targets) {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `${target.table}?razorpay_order_id=eq.${encodeURIComponent(razorpayOrderId)}&limit=1`,
+    }).catch(() => []);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) continue;
+
+    const expectedPaise = Math.round(Number(row[target.totalField] || 0) * target.multiplier);
+    if (!Number.isFinite(paidAmountPaise) || paidAmountPaise < expectedPaise || expectedPaise <= 0) {
+      return errorResponse('Webhook payment amount mismatch.', 400);
+    }
+
+    if (row.payment_status !== 'paid') {
+      await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `${target.table}?id=eq.${encodeURIComponent(row.id)}`,
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: {
+          payment_status: 'paid',
+          ...(razorpayPaymentId ? { payment_reference: razorpayPaymentId } : {}),
+        },
+      }).catch(() => null);
+      updatedCount += 1;
+    }
+    break;
+  }
+
+  if (dbCheck.ok) {
+    await recordSecurityAuditLog(dbCheck.db, {
+      actorType: 'webhook',
+      action: 'razorpay_webhook_verified',
+      targetType: 'razorpay_order',
+      targetId: razorpayOrderId,
+      ipAddress: getClientIp(request),
+      metadata: { eventType, paidAmountPaise, updatedCount },
+    });
+  }
+
+  return jsonResponse({ ok: true, verified: true, event: eventType, updatedCount });
+}
+
+/**
  * Dispatch public catalog, Razorpay order creation, and order checkout requests
- * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/orders`).
+ * (`/api/catalog`, `/api/payments/razorpay/order`, `/api/payments/razorpay/webhook`, `/api/orders`).
  */
 export async function handleCatalogAndOrderApi(request, env) {
   const url = new URL(request.url);
@@ -741,6 +961,39 @@ export async function handleCatalogAndOrderApi(request, env) {
       },
       ...catalog,
     });
+  }
+
+  if (pathname === '/api/payments/razorpay/webhook' && method === 'POST') {
+    return handleRazorpayWebhook(request, env);
+  }
+
+  if (
+    (pathname === '/api/payments/razorpay/order' || pathname === '/api/orders') &&
+    method === 'POST'
+  ) {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return errorResponse(originCheck.error, 403);
+    }
+
+    const dbCheck = resolveDatabase(env);
+    if (dbCheck.ok) {
+      const clientIp = getClientIp(request) || 'unknown';
+      const rate = await checkRateLimit(dbCheck.db, {
+        key: `ip:checkout:${clientIp}`,
+        limit: 60,
+        windowSeconds: 60,
+        blockSeconds: 180,
+      });
+      if (!rate.allowed) {
+        return errorResponse(
+          'Too many checkout attempts. Please wait a moment and try again.',
+          429,
+          {},
+          { 'Retry-After': String(rate.retryAfterSeconds) }
+        );
+      }
+    }
   }
 
   if (pathname === '/api/payments/razorpay/order' && method === 'POST') {

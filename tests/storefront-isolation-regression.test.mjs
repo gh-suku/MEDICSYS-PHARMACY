@@ -50,7 +50,7 @@ function findBrowserExecutable() {
   return candidates.find((p) => p && existsSync(p)) || '';
 }
 
-function runPythonInline(script, args, { timeoutMs = 60_000 } = {}) {
+function runPythonInline(script, args, { timeoutMs = 180_000 } = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn('python', ['-c', script, ...args], {
       cwd: PROJECT_ROOT,
@@ -294,9 +294,28 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
     };
 
     let mode = 'delayed'; // 'delayed' | 'empty'
+    let releaseResolvers = [];
+    let catalogReleased = false;
+    const releaseCatalog = () => {
+      catalogReleased = true;
+      for (const fn of releaseResolvers.splice(0)) fn();
+    };
     server = await new Promise((resolveServer) => {
       const srv = http.createServer(async (req, res) => {
         const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+        if (pathname === '/__test-mode/release') {
+          releaseCatalog();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, released: true }));
+          return;
+        }
+        if (pathname === '/__test-mode/empty') {
+          releaseCatalog();
+          mode = 'empty';
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, mode }));
+          return;
+        }
         const sendJson = (obj, status = 200) => {
           res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(obj));
@@ -304,7 +323,9 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
 
         if (pathname === '/api/catalog') {
           if (mode === 'delayed') {
-            await new Promise((r) => setTimeout(r, 450));
+            if (!catalogReleased) {
+              await new Promise((r) => releaseResolvers.push(r));
+            }
             return sendJson({
               ok: true,
               source: 'supabase',
@@ -365,47 +386,16 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
           setMode: (m) => {
             mode = m;
           },
-          close: () => new Promise((r) => srv.close(r)),
+          close: () => {
+            releaseCatalog();
+            return new Promise((r) => srv.close(r));
+          },
         });
       });
     });
 
     const pyScript = `
-import json, sys
-from playwright.sync_api import sync_playwright
-
-base_url, exe = sys.argv[1], sys.argv[2]
-with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=exe, headless=True)
-    try:
-        ctx = browser.new_context(viewport={"width": 414, "height": 896})
-        ctx.route("https://**/*", lambda route: route.abort())
-        page = ctx.new_page()
-
-        # Phase 1: Delayed catalog load must show loading card (never Store Catalog Updating / Admin copy)
-        page.goto(f"{base_url}/", wait_until="domcontentloaded")
-        page.wait_for_selector("#products")
-        loading_text = page.locator("#products").inner_text()
-        assert "Loading Pharmacy Categories" in loading_text, loading_text
-        assert "Store Catalog Updating" not in loading_text, loading_text
-        assert "Admin" not in loading_text, loading_text
-
-        # Once /api/catalog resolves, live category appears cleanly
-        page.wait_for_selector("#products .product-card", timeout=5000)
-        loaded_text = page.locator("#products").inner_text()
-        assert "Skin Cleanser" in loaded_text, loaded_text
-        ctx.close()
-    finally:
-        browser.close()
-print(json.dumps({"ok": True}))
-`;
-
-    const res1 = await runPythonInline(pyScript, [server.url, executable]);
-    assert.equal(res1.code, 0, `${res1.stdout}\n${res1.stderr}`);
-
-    server.setMode('empty');
-    const pyEmptyScript = `
-import json, sys
+import json, sys, urllib.request
 from playwright.sync_api import sync_playwright
 
 base_url, exe = sys.argv[1], sys.argv[2]
@@ -413,22 +403,43 @@ forbidden = ["Admin portal", "Admin Console", "Admin-approved", "Add Category", 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=exe, headless=True)
     try:
+        # Phase 1: Delayed catalog load must show loading card (never Store Catalog Updating / Admin copy)
         ctx = browser.new_context(viewport={"width": 414, "height": 896})
         ctx.route("https://**/*", lambda route: route.abort())
         page = ctx.new_page()
+
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        page.wait_for_selector("#products")
+        loading_text = page.locator("#products").inner_text()
+        assert "Loading Pharmacy Categories" in loading_text, loading_text
+        assert "Store Catalog Updating" not in loading_text, loading_text
+        assert "Admin" not in loading_text, loading_text
+
+        # Release /api/catalog and confirm live category appears cleanly
+        urllib.request.urlopen(f"{base_url}/__test-mode/release", timeout=5).read()
+        page.wait_for_selector("#products .product-card", timeout=10000)
+        loaded_text = page.locator("#products").inner_text()
+        assert "Skin Cleanser" in loaded_text, loaded_text
+        ctx.close()
+
+        # Phase 2: Switch mock server to empty catalog and verify clean storefront empty state
+        urllib.request.urlopen(f"{base_url}/__test-mode/empty", timeout=5).read()
+        ctx2 = browser.new_context(viewport={"width": 414, "height": 896})
+        ctx2.route("https://**/*", lambda route: route.abort())
+        page2 = ctx2.new_page()
         for route in ["/", "/products", "/doctor-consultancy", "/lab-tests"]:
-            page.goto(f"{base_url}{route}", wait_until="networkidle")
-            body_text = page.locator("main").inner_text()
+            page2.goto(f"{base_url}{route}", wait_until="networkidle")
+            body_text = page2.locator("main").inner_text()
             for needle in forbidden:
                 assert needle.lower() not in body_text.lower(), f"Found '{needle}' on {route}: {body_text}"
-        ctx.close()
+        ctx2.close()
     finally:
         browser.close()
 print(json.dumps({"ok": True}))
 `;
 
-    const res2 = await runPythonInline(pyEmptyScript, [server.url, executable]);
-    assert.equal(res2.code, 0, `${res2.stdout}\n${res2.stderr}`);
+    const res = await runPythonInline(pyScript, [server.url, executable]);
+    assert.equal(res.code, 0, `${res.stdout}\n${res.stderr}`);
   } finally {
     if (server) await server.close();
     rmSync(tempDist, { recursive: true, force: true });
