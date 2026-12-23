@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Globe, Menu, QrCode, Search, ShoppingCart, User, X } from 'lucide-react';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { navigationLinks } from '../data/siteData';
 import { LANGUAGE_META, LANGUAGE_OPTIONS } from '../i18n/languages';
 import { useLanguage } from '../i18n/LanguageProvider';
@@ -181,7 +182,7 @@ export function Header({
       label: navLabel,
       dropdown: [
         { label: t('nav.allProducts'), href: '/products', routeTo: '/products' },
-        ...prodList.slice(0, 12).map((prod) => ({
+        ...prodList.slice(0, CATALOG_PAGE_SIZE).map((prod) => ({
           label: prod.name || prod.title || prod.slug,
           href: `/product/${encodeURIComponent(prod.slug)}`,
           routeTo: `/product/${encodeURIComponent(prod.slug)}`,

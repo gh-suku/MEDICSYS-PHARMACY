@@ -7,6 +7,7 @@
  */
 
 import { applyPublicSecurityHeaders, errorResponse } from './lib/http.js';
+import { withSingleflightCache } from './lib/queryCache.js';
 import { safeDecodeURIComponent } from './lib/validation.js';
 import { handleAdminApiRequest, handleAdminPageRequest } from './routes/admin.js';
 import { handleApiRequest } from './routes/auth.js';
@@ -144,6 +145,7 @@ async function routeApiRequest(request, env) {
 
   if (
     path === '/api/catalog' ||
+    path.startsWith('/api/catalog/') ||
     path === '/api/orders' ||
     path === '/api/payments/razorpay/order' ||
     path === '/api/payments/razorpay/webhook'
@@ -231,70 +233,80 @@ async function lookupDynamicCatalogEntry(env, kind, slug) {
 
   const encodedSlug = encodeURIComponent(slug);
 
-  try {
-    if (kind === 'category') {
-      const rows = await safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&slug=eq.${encodedSlug}&limit=1`,
-        })
-      );
-      if (!Array.isArray(rows) || rows.length === 0) {
-        return { status: 'not_found' };
-      }
-      const row = rows[0];
-      const category = serializeCategoryRow(row);
-      if (row.is_active === false) {
-        return { status: 'gone', category };
-      }
-      const prodRows = await safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&category_id=eq.${encodeURIComponent(category.id)}&is_active=eq.true&order=created_at.desc&limit=24`,
-        })
-      ).catch(() => []);
-      const categoryMap = new Map([[category.id, category]]);
-      const products = (Array.isArray(prodRows) ? prodRows : []).map((r) =>
-        serializeProductRow(r, categoryMap)
-      );
-      return { status: 'active', category, products };
-    }
+  const { value } = await withSingleflightCache({
+    namespace: 'seo',
+    key: `dyn:${cfg.url}:${kind}:${slug.toLowerCase()}`,
+    ttlMs: 60_000,
+    shouldCache: (res) => res?.status === 'active' || res?.status === 'gone',
+    loader: async () => {
+      try {
+        if (kind === 'category') {
+          const rows = await safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&slug=eq.${encodedSlug}&limit=1`,
+            })
+          );
+          if (!Array.isArray(rows) || rows.length === 0) {
+            return { status: 'not_found' };
+          }
+          const row = rows[0];
+          const category = serializeCategoryRow(row);
+          if (row.is_active === false) {
+            return { status: 'gone', category };
+          }
+          const prodRows = await safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&category_id=eq.${encodeURIComponent(category.id)}&is_active=eq.true&order=created_at.desc&limit=3`,
+            })
+          ).catch(() => []);
+          const categoryMap = new Map([[category.id, category]]);
+          const products = (Array.isArray(prodRows) ? prodRows : []).map((r) =>
+            serializeProductRow(r, categoryMap)
+          );
+          return { status: 'active', category, products };
+        }
 
-    const prodRows = await safeSupabaseQuery(
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&slug=eq.${encodedSlug}&limit=1`,
-      })
-    );
-    if (!Array.isArray(prodRows) || prodRows.length === 0) {
-      return { status: 'not_found' };
-    }
-    const prodRow = prodRows[0];
-    let parentCat = null;
-    if (prodRow.category_id) {
-      const catRows = await safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&id=eq.${encodeURIComponent(prodRow.category_id)}&limit=1`,
-        })
-      ).catch(() => []);
-      if (Array.isArray(catRows) && catRows[0]) {
-        parentCat = serializeCategoryRow(catRows[0]);
+        const prodRows = await safeSupabaseQuery(
+          supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active&slug=eq.${encodedSlug}&limit=1`,
+          })
+        );
+        if (!Array.isArray(prodRows) || prodRows.length === 0) {
+          return { status: 'not_found' };
+        }
+        const prodRow = prodRows[0];
+        let parentCat = null;
+        if (prodRow.category_id) {
+          const catRows = await safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&id=eq.${encodeURIComponent(prodRow.category_id)}&limit=1`,
+            })
+          ).catch(() => []);
+          if (Array.isArray(catRows) && catRows[0]) {
+            parentCat = serializeCategoryRow(catRows[0]);
+          }
+        }
+        const categoryMap = parentCat ? new Map([[parentCat.id, parentCat]]) : new Map();
+        const product = serializeProductRow(prodRow, categoryMap);
+        if (prodRow.is_active === false) {
+          return { status: 'gone', product, category: parentCat };
+        }
+        return { status: 'active', product, category: parentCat };
+      } catch {
+        return { status: 'error' };
       }
-    }
-    const categoryMap = parentCat ? new Map([[parentCat.id, parentCat]]) : new Map();
-    const product = serializeProductRow(prodRow, categoryMap);
-    if (prodRow.is_active === false) {
-      return { status: 'gone', product, category: parentCat };
-    }
-    return { status: 'active', product, category: parentCat };
-  } catch {
-    return { status: 'error' };
-  }
+    },
+  });
+
+  return value;
 }
 
 async function serveErrorPage(env, requestUrl, { pathname, statusCode, category = null, product = null }) {
@@ -370,14 +382,21 @@ async function handleSitemapRequest(request, env, url) {
     let rows = [];
     if (cfg.hasReadAccess) {
       try {
-        const res = await safeSupabaseQuery(
-          supabaseRestRequest({
-            url: cfg.url,
-            apiKey: cfg.readKey,
-            path: 'categories?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=display_order.asc,created_at.asc',
-          })
-        );
-        if (Array.isArray(res)) rows = res;
+        const { value } = await withSingleflightCache({
+          namespace: 'seo',
+          key: `sitemap-cats:${cfg.url}`,
+          ttlMs: 120_000,
+          shouldCache: (res) => Array.isArray(res) && res.length > 0,
+          loader: () =>
+            safeSupabaseQuery(
+              supabaseRestRequest({
+                url: cfg.url,
+                apiKey: cfg.readKey,
+                path: 'categories?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=display_order.asc,created_at.asc&limit=500',
+              })
+            ),
+        });
+        if (Array.isArray(value)) rows = value;
       } catch {
         const assetFallback = await fetchAsset(env, url, '/sitemap-categories.xml', request.method);
         if (assetFallback && assetFallback.status === 200) return assetFallback;
@@ -394,14 +413,21 @@ async function handleSitemapRequest(request, env, url) {
     let rows = [];
     if (cfg.hasReadAccess) {
       try {
-        const res = await safeSupabaseQuery(
-          supabaseRestRequest({
-            url: cfg.url,
-            apiKey: cfg.readKey,
-            path: 'products?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=created_at.desc',
-          })
-        );
-        if (Array.isArray(res)) rows = res;
+        const { value } = await withSingleflightCache({
+          namespace: 'seo',
+          key: `sitemap-prods:${cfg.url}`,
+          ttlMs: 120_000,
+          shouldCache: (res) => Array.isArray(res) && res.length > 0,
+          loader: () =>
+            safeSupabaseQuery(
+              supabaseRestRequest({
+                url: cfg.url,
+                apiKey: cfg.readKey,
+                path: 'products?select=slug,is_active,created_at,updated_at&is_active=eq.true&order=created_at.desc&limit=500',
+              })
+            ),
+        });
+        if (Array.isArray(value)) rows = value;
       } catch {
         const assetFallback = await fetchAsset(env, url, '/sitemap-products.xml', request.method);
         if (assetFallback && assetFallback.status === 200) return assetFallback;
@@ -422,91 +448,100 @@ async function fetchPublicMarkdownCatalog(env) {
   if (!cfg.hasReadAccess) {
     return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [], vaccinationServices: [] };
   }
-  try {
-    const [catRows, prodRows, docRows, labRows, physioRows, vacRows] = await Promise.all([
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'categories?select=id,name,slug,badge,subtitle,description,is_active&is_active=eq.true&order=display_order.asc&limit=40',
-        })
-      ).catch(() => []),
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'products?select=id,category_id,name,slug,sku,brand,pack_size,price,mrp,stock_count,requires_prescription,description,is_active&is_active=eq.true&order=created_at.desc&limit=60',
-        })
-      ).catch(() => []),
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'doctors?select=id,full_name,specialty,consultation_fee,is_active&is_active=eq.true&limit=25',
-        })
-      ).catch(() => []),
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'lab_tests?select=id,name,sample_type,report_time,price_inr,is_active&is_active=eq.true&limit=40',
-        })
-      ).catch(() => []),
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'physiotherapy_services?select=id,name,category,therapist_name,session_duration,price_inr,is_active&is_active=eq.true&limit=40',
-        })
-      ).catch(() => []),
-      safeSupabaseQuery(
-        supabaseRestRequest({
-          url: cfg.url,
-          apiKey: cfg.readKey,
-          path: 'vaccination_services?select=id,name,category,age_group,dose_info,price_inr,is_active&is_active=eq.true&limit=40',
-        })
-      ).catch(() => []),
-    ]);
-    const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
-    const catMap = new Map(categories.map((c) => [c.id, c]));
-    const products = (Array.isArray(prodRows) ? prodRows : []).map((r) => serializeProductRow(r, catMap));
-    const doctors = (Array.isArray(docRows) ? docRows : []).map((d) => ({
-      id: d.id,
-      fullName: d.full_name,
-      specialty: d.specialty,
-      consultationFeeInr: Number(d.consultation_fee || 0) / 100,
-      isActive: d.is_active !== false,
-    }));
-    const labTests = (Array.isArray(labRows) ? labRows : []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      sampleType: t.sample_type,
-      reportTime: t.report_time,
-      priceInr: Number(t.price_inr ?? t.price ?? 0),
-      isActive: t.is_active !== false,
-    }));
-    const physiotherapyServices = (Array.isArray(physioRows) ? physioRows : []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      category: p.category,
-      therapistName: p.therapist_name,
-      sessionDuration: p.session_duration,
-      priceInr: Number(p.price_inr ?? 0),
-      isActive: p.is_active !== false,
-    }));
-    const vaccinationServices = (Array.isArray(vacRows) ? vacRows : []).map((v) => ({
-      id: v.id,
-      name: v.name,
-      category: v.category,
-      ageGroup: v.age_group,
-      doseInfo: v.dose_info,
-      priceInr: Number(v.price_inr ?? 0),
-      isActive: v.is_active !== false,
-    }));
-    return { categories, products, doctors, labTests, physiotherapyServices, vaccinationServices };
-  } catch {
-    return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [], vaccinationServices: [] };
-  }
+  const { value } = await withSingleflightCache({
+    namespace: 'seo',
+    key: `llms-md:${cfg.url}`,
+    ttlMs: 120_000,
+    shouldCache: (res) => Boolean(res && (res.categories.length > 0 || res.products.length > 0)),
+    loader: async () => {
+      try {
+        const [catRows, prodRows, docRows, labRows, physioRows, vacRows] = await Promise.all([
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'categories?select=id,name,slug,badge,subtitle,description,is_active&is_active=eq.true&order=display_order.asc&limit=40',
+            })
+          ).catch(() => []),
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'products?select=id,category_id,name,slug,sku,brand,pack_size,price,mrp,stock_count,requires_prescription,description,is_active&is_active=eq.true&order=created_at.desc&limit=60',
+            })
+          ).catch(() => []),
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'doctors?select=id,full_name,specialty,consultation_fee,is_active&is_active=eq.true&limit=25',
+            })
+          ).catch(() => []),
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'lab_tests?select=id,name,sample_type,report_time,price_inr,is_active&is_active=eq.true&limit=40',
+            })
+          ).catch(() => []),
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'physiotherapy_services?select=id,name,category,therapist_name,session_duration,price_inr,is_active&is_active=eq.true&limit=40',
+            })
+          ).catch(() => []),
+          safeSupabaseQuery(
+            supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: 'vaccination_services?select=id,name,category,age_group,dose_info,price_inr,is_active&is_active=eq.true&limit=40',
+            })
+          ).catch(() => []),
+        ]);
+        const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
+        const catMap = new Map(categories.map((c) => [c.id, c]));
+        const products = (Array.isArray(prodRows) ? prodRows : []).map((r) => serializeProductRow(r, catMap));
+        const doctors = (Array.isArray(docRows) ? docRows : []).map((d) => ({
+          id: d.id,
+          fullName: d.full_name,
+          specialty: d.specialty,
+          consultationFeeInr: Number(d.consultation_fee || 0) / 100,
+          isActive: d.is_active !== false,
+        }));
+        const labTests = (Array.isArray(labRows) ? labRows : []).map((t) => ({
+          id: t.id,
+          name: t.name,
+          sampleType: t.sample_type,
+          reportTime: t.report_time,
+          priceInr: Number(t.price_inr ?? t.price ?? 0),
+          isActive: t.is_active !== false,
+        }));
+        const physiotherapyServices = (Array.isArray(physioRows) ? physioRows : []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          therapistName: p.therapist_name,
+          sessionDuration: p.session_duration,
+          priceInr: Number(p.price_inr ?? 0),
+          isActive: p.is_active !== false,
+        }));
+        const vaccinationServices = (Array.isArray(vacRows) ? vacRows : []).map((v) => ({
+          id: v.id,
+          name: v.name,
+          category: v.category,
+          ageGroup: v.age_group,
+          doseInfo: v.dose_info,
+          priceInr: Number(v.price_inr ?? 0),
+          isActive: v.is_active !== false,
+        }));
+        return { categories, products, doctors, labTests, physiotherapyServices, vaccinationServices };
+      } catch {
+        return { categories: [], products: [], doctors: [], labTests: [], physiotherapyServices: [], vaccinationServices: [] };
+      }
+    },
+  });
+  return value;
 }
 
 function buildMarkdownResponse(markdown, canonicalPath, method = 'GET', isLocalHost = false) {

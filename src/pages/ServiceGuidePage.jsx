@@ -61,7 +61,7 @@ export function ServiceGuidePage({
       const hay = `${p.name || ''} ${p.categoryName || ''} ${p.dosageForm || ''} ${p.description || ''}`.toLowerCase();
       return guide.keywords.some((kw) => hay.includes(kw));
     });
-    return (matched.length > 0 ? matched : products).slice(0, 4);
+    return (matched.length > 0 ? matched : products).slice(0, 3);
   }, [products, guide]);
 
   const prefix = `guide.${guide.id}`;

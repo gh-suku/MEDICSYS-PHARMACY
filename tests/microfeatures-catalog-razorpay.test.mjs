@@ -71,9 +71,9 @@ test('Catalog Defaults 01: starter categories and products arrays stay permanent
   assert.deepEqual(STARTER_PRODUCTS, []);
 });
 
-test('Catalog Defaults 02: desktop shows 6 categories initially and mobile shows 4', () => {
-  assert.equal(DESKTOP_INITIAL_CATEGORY_COUNT, 6);
-  assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 4);
+test('Catalog Defaults 02: desktop and mobile both show 3 categories initially', () => {
+  assert.equal(DESKTOP_INITIAL_CATEGORY_COUNT, 3);
+  assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 3);
 });
 
 test('Catalog Defaults 03: delivery rules lock to Satanpur, 15 km max (first 5 km free), and Rs 20/km after 5 km', () => {

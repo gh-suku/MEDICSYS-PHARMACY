@@ -77,6 +77,12 @@ CREATE TABLE IF NOT EXISTS public.products (
 CREATE INDEX IF NOT EXISTS idx_products_category_active
   ON public.products (category_id, is_active, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_products_active_created
+  ON public.products (is_active, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_products_created_at
+  ON public.products (created_at DESC);
+
 DROP TRIGGER IF EXISTS trg_products_updated_at ON public.products;
 CREATE TRIGGER trg_products_updated_at
   BEFORE UPDATE ON public.products
@@ -159,6 +165,9 @@ ALTER TABLE public.orders
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_orders_fulfillment_created
+  ON public.orders (fulfillment_type, created_at DESC);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_payment_ref
   ON public.orders (payment_reference)

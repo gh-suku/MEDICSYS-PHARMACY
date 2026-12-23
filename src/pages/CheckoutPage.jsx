@@ -25,6 +25,7 @@ import { createRazorpayCheckoutOrder, submitCheckoutOrder } from '../services/ca
 import { openRazorpayCheckout } from '../services/razorpayCheckout';
 import { theme } from '../theme/theme';
 import { trackEvent } from '../utils/analytics';
+import { applySafeImageFallback } from '../utils/catalogCache';
 import { loadCachedPlacedOrders, saveCachedPlacedOrder } from '../utils/localStoreCache';
 
 const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
@@ -422,6 +423,9 @@ export function CheckoutPage({
                           src={item.imageUrl || DEFAULT_PRODUCT_THUMB}
                           alt={itemName}
                           className="cart-item-thumb"
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => applySafeImageFallback(e, DEFAULT_PRODUCT_THUMB)}
                         />
                         <div className="checkout-item-compact__text">
                           <div className="tip-row-card__title">{itemName}</div>
@@ -956,6 +960,9 @@ export function CheckoutPage({
                         src={item.imageUrl || DEFAULT_PRODUCT_THUMB}
                         alt={item.name}
                         className="cart-item-thumb"
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => applySafeImageFallback(e, DEFAULT_PRODUCT_THUMB)}
                       />
                       <div className="checkout-item-compact__text">
                         <div className="tip-row-card__title">{item.name}</div>

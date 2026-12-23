@@ -2,6 +2,7 @@ import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
+import { applySafeImageFallback } from '../utils/catalogCache';
 
 /**
  * Shared 1mg-inspired Pharmacy Product Card.
@@ -37,6 +38,7 @@ export function ProductCard({
           className="sku-card__img"
           loading="lazy"
           decoding="async"
+          onError={(e) => applySafeImageFallback(e, fallbackImage)}
         />
       </AppLink>
 

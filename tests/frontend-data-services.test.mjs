@@ -41,8 +41,8 @@ function flattenAssetPaths(obj) {
 test('Data: hardcoded starter catalog is removed so only Admin-added categories and products appear', () => {
   assert.equal(STARTER_CATEGORIES.length, 0);
   assert.equal(STARTER_PRODUCTS.length, 0);
-  assert.equal(DESKTOP_INITIAL_CATEGORY_COUNT, 6);
-  assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 4);
+  assert.equal(DESKTOP_INITIAL_CATEGORY_COUNT, 3);
+  assert.equal(MOBILE_INITIAL_CATEGORY_COUNT, 3);
   assert.equal(DELIVERY_CONFIG.allowedVillage, 'Satanpur');
   assert.equal(DELIVERY_CONFIG.ratePerKmInr, 20);
   assert.equal(DELIVERY_CONFIG.freeDistanceKm, 5);

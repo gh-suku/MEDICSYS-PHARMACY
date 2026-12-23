@@ -321,7 +321,7 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
           res.end(JSON.stringify(obj));
         };
 
-        if (pathname === '/api/catalog') {
+        if (pathname === '/api/catalog' || pathname === '/api/catalog/home') {
           if (mode === 'delayed') {
             if (!catalogReleased) {
               await new Promise((r) => releaseResolvers.push(r));
@@ -329,6 +329,8 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
             return sendJson({
               ok: true,
               source: 'supabase',
+              supabaseConfigured: true,
+              supabaseTablesReady: true,
               categories: [
                 {
                   id: '11111111-1111-4111-8111-111111111111',
@@ -340,6 +342,8 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
                   productCount: 1,
                 },
               ],
+              categoriesTotal: 1,
+              categoriesHasMore: false,
               products: [
                 {
                   id: '22222222-2222-4222-8222-222222222222',
@@ -354,9 +358,22 @@ test('Storefront Browser E2E 04: Chromium verifies delayed catalog loading -> li
                   imageUrl: '/images/products/personal-care.svg',
                 },
               ],
+              productsTotal: 1,
+              productsHasMore: false,
             });
           }
-          return sendJson({ ok: true, source: 'supabase', categories: [], products: [] });
+          return sendJson({
+            ok: true,
+            source: 'supabase',
+            supabaseConfigured: true,
+            supabaseTablesReady: true,
+            categories: [],
+            categoriesTotal: 0,
+            categoriesHasMore: false,
+            products: [],
+            productsTotal: 0,
+            productsHasMore: false,
+          });
         }
         if (pathname === '/api/consultations') {
           return sendJson({ ok: true, tablesReady: true, doctors: [], slots: [] });

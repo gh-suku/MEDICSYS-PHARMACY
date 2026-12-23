@@ -25,8 +25,10 @@ export function calculateDeliveryFeeInr(distanceKm) {
   return Math.round(chargeableKm * DELIVERY_CONFIG.ratePerKmInr * 100) / 100;
 }
 
-export const DESKTOP_INITIAL_CATEGORY_COUNT = 6;
-export const MOBILE_INITIAL_CATEGORY_COUNT = 4;
+export const CATALOG_PAGE_SIZE = 3;
+export const MAX_CATALOG_PAGE_SIZE = 50;
+export const DESKTOP_INITIAL_CATEGORY_COUNT = 3;
+export const MOBILE_INITIAL_CATEGORY_COUNT = 3;
 
 export const STARTER_CATEGORIES = [];
 

@@ -430,8 +430,8 @@ def check_homepage_layout_by_viewport(page, vp):
         assert products_cols == 2, f"[{label}] Expected 2 category columns, got {products_cols}"
         assert sku_cols == 2, f"[{label}] Expected 2 SKU columns, got {sku_cols}"
         assert footer_cols == 2, f"[{label}] Expected 2 footer columns, got {footer_cols}"
-        assert visible_categories == 4, f"[{label}] Expected 4 collapsed categories on mobile, got {visible_categories}"
-        assert visible_popular == 4, f"[{label}] Expected 4 popular products on mobile, got {visible_popular}"
+        assert visible_categories == 3, f"[{label}] Expected 3 collapsed categories on mobile, got {visible_categories}"
+        assert visible_popular == 3, f"[{label}] Expected 3 popular products on mobile, got {visible_popular}"
 
         # Cookie consent banner fits cleanly within mobile width
         assert_box_within_viewport(page, ".cookie-banner", f"{label} cookie-banner")
@@ -464,16 +464,17 @@ def check_homepage_layout_by_viewport(page, vp):
         assert products_cols == 3, f"[{label}] Expected 3 category columns at {w}px, got {products_cols}"
         assert sku_cols == 4, f"[{label}] Expected 4 SKU columns at {w}px, got {sku_cols}"
         assert footer_cols == 5, f"[{label}] Expected 5 footer columns at {w}px, got {footer_cols}"
-        assert visible_categories == 6, f"[{label}] Expected 6 collapsed categories on desktop, got {visible_categories}"
-        assert visible_popular == 8, f"[{label}] Expected 8 popular products on desktop, got {visible_popular}"
+        assert visible_categories == 3, f"[{label}] Expected 3 collapsed categories on desktop, got {visible_categories}"
+        assert visible_popular == 3, f"[{label}] Expected 3 popular products on desktop, got {visible_popular}"
         assert_laptop_nav_dropdowns(page, label)
 
-    # Expand View More Categories to reveal all 16
+    # Expand "Load More" to load strictly the next batch of 3 categories (3 -> 6, never all 16)
     if "/physiotherapy" in page.url:
         navigate_and_wait(page, page.url.replace("/physiotherapy", "/"))
-    page.get_by_role("button", name="View More Categories", exact=False).click()
+    page.locator("#products").get_by_role("button", name="Load More", exact=False).click()
+    page.wait_for_function("() => document.querySelectorAll('#products .product-card').length === 6", timeout=5000)
     expanded_count = page.locator("#products .product-card:visible").count()
-    assert expanded_count == 16, f"[{label}] Expected 16 expanded categories, got {expanded_count}"
+    assert expanded_count == 6, f"[{label}] Expected 6 categories after Load More, got {expanded_count}"
     assert_no_horizontal_overflow(page, f"{label} expanded-categories")
 
     # Footer mini-map sits in right column on desktop, stays within viewport, and supports +/- zoom controls
@@ -528,6 +529,7 @@ def check_interactive_flows(base_url, browser):
         page.get_by_label("Search medicines and tips").click()
         assert_box_within_viewport(page, ".modal-panel", f"{vp['name']} SearchModal")
         page.locator(".modal-panel input[type='search']").fill("Vitamin")
+        page.locator(".modal-panel .cart-item-row").first.wait_for(timeout=5000)
         assert page.locator(".modal-panel .cart-item-row").count() >= 1
         assert_no_horizontal_overflow(page, f"{vp['name']} SearchModal")
         page.get_by_label("Close Search Medicsys Pharmacy").click()

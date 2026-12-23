@@ -136,7 +136,8 @@ export function LanguageProvider({ initialLanguage = DEFAULT_LANGUAGE, children 
     [applyLanguage]
   );
 
-  const t = useMemo(() => createTranslator(messages, enMessages), [messages]);
+  const activeMessages = language === DEFAULT_LANGUAGE ? enMessages : messages;
+  const t = useMemo(() => createTranslator(activeMessages, enMessages), [activeMessages]);
 
   const value = useMemo(
     () => ({

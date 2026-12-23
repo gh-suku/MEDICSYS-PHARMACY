@@ -35,8 +35,18 @@ import {
 } from '../lib/qr.js';
 import { handleAdminDeepDiagnostics } from './health.js';
 import {
+  handleAdminCountsOverview,
+  handleAdminPaginatedList,
+  handleAdminPickerOptions,
+} from './adminPaged.js';
+import {
+  invalidateCatalogCaches,
+  invalidateServicesCaches,
+} from '../lib/queryCache.js';
+import {
   buildPrivateImageHeaders,
   deleteImageFromSupabaseBucket,
+  extractCatalogObjectPathFromUrl,
   fetchObjectFromSupabaseBucket,
   isMissingColumnError,
   isMissingRelationError,
@@ -459,7 +469,7 @@ async function handleAdminOverview(env, session, db, request = null) {
           `SELECT id, full_name, email, phone, email_verified, created_at
            FROM users
            ORDER BY created_at DESC
-           LIMIT 200`
+           LIMIT 50`
         )
         .all();
       registeredUsers = (Array.isArray(userRes?.results) ? userRes.results : []).map((u) => ({
@@ -481,12 +491,12 @@ async function handleAdminOverview(env, session, db, request = null) {
         supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.readKey,
-          path: 'categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at&order=display_order.asc,created_at.asc',
+          path: 'categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at&order=display_order.asc,created_at.asc&limit=50',
         }),
         supabaseRestRequest({
           url: cfg.url,
           apiKey: cfg.readKey,
-          path: 'products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at&order=created_at.desc',
+          path: 'products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at&order=created_at.desc&limit=50',
         }),
       ]);
 
@@ -525,22 +535,22 @@ async function handleAdminOverview(env, session, db, request = null) {
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&order=created_at.desc',
+            path: 'doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&order=created_at.desc&limit=50',
           }),
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+            path: 'doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=50',
           }),
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+            path: 'lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc&limit=50',
           }),
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+            path: 'lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=50',
           }),
         ]);
         servicesTablesReady = true;
@@ -586,12 +596,12 @@ async function handleAdminOverview(env, session, db, request = null) {
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+            path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc&limit=50',
           }),
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+            path: 'physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=50',
           }),
         ]);
         physiotherapyTablesReady = true;
@@ -623,12 +633,12 @@ async function handleAdminOverview(env, session, db, request = null) {
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc',
+            path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&order=created_at.desc&limit=50',
           }),
           supabaseRestRequest({
             url: cfg.url,
             apiKey: cfg.readKey,
-            path: 'vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=250',
+            path: 'vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&order=slot_date.asc,slot_time.asc&limit=50',
           }),
         ]);
         vaccinationTablesReady = true;
@@ -835,6 +845,384 @@ async function handleAdminCreateCategory(request, env) {
   }
 }
 
+function resolveStoredCatalogImagePath(row, cfg) {
+  const directPath = typeof row?.image_path === 'string' ? row.image_path.trim() : '';
+  if (directPath) return directPath;
+  return extractCatalogObjectPathFromUrl(row?.image_url || '', cfg.url, SUPABASE_CATALOG_BUCKET);
+}
+
+async function isCatalogImagePathInUse({
+  cfg,
+  objectPath,
+  excludeCategoryId = '',
+  matchPublicUrl = '',
+}) {
+  const encodedPath = encodeURIComponent(objectPath);
+  const encodedUrl = matchPublicUrl ? encodeURIComponent(matchPublicUrl) : '';
+
+  const checkTableRows = (rows, tableName) => {
+    if (!Array.isArray(rows)) return false;
+    return rows.some((row) => {
+      if (tableName === 'categories' && excludeCategoryId && row?.id === excludeCategoryId) {
+        return false;
+      }
+      const rowPath = typeof row?.image_path === 'string' ? row.image_path.trim() : '';
+      const rowUrl = typeof row?.image_url === 'string' ? row.image_url.trim() : '';
+      if (rowPath && rowPath === objectPath) return true;
+      if (matchPublicUrl && rowUrl && rowUrl === matchPublicUrl) return true;
+      return false;
+    });
+  };
+
+  try {
+    const [catPathRows, prodPathRows] = await Promise.all([
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `categories?select=id,image_path,image_url&image_path=eq.${encodedPath}&limit=5`,
+      }),
+      supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `products?select=id,image_path,image_url&image_path=eq.${encodedPath}&limit=5`,
+      }),
+    ]);
+
+    if (checkTableRows(catPathRows, 'categories') || checkTableRows(prodPathRows, 'products')) {
+      return { ok: true, inUse: true };
+    }
+
+    if (encodedUrl) {
+      const [catUrlRows, prodUrlRows] = await Promise.all([
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `categories?select=id,image_path,image_url&image_url=eq.${encodedUrl}&limit=5`,
+        }),
+        supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.secretKey,
+          path: `products?select=id,image_path,image_url&image_url=eq.${encodedUrl}&limit=5`,
+        }),
+      ]);
+      if (checkTableRows(catUrlRows, 'categories') || checkTableRows(prodUrlRows, 'products')) {
+        return { ok: true, inUse: true };
+      }
+    }
+  } catch (err) {
+    return { ok: false, inUse: true, error: err?.message || 'Unable to verify image usage.' };
+  }
+
+  // Also check optional clinical service tables if present (ignore missing-relation errors).
+  const optionalTables = ['doctors', 'lab_tests', 'physiotherapy_services', 'vaccination_services'];
+  for (const table of optionalTables) {
+    try {
+      const rows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.secretKey,
+        path: `${table}?select=id,image_path,image_url&image_path=eq.${encodedPath}&limit=2`,
+      });
+      if (checkTableRows(rows, table)) {
+        return { ok: true, inUse: true };
+      }
+    } catch (err) {
+      if (!isMissingRelationError(err)) {
+        // Non-core tables might not exist in minimal setups or test mocks; treat unknown errors safely if they look like connectivity failures.
+        if (err?.status >= 500 || err?.status === 0) {
+          return { ok: false, inUse: true, error: err?.message || 'Unable to verify image usage.' };
+        }
+      }
+    }
+  }
+
+  return { ok: true, inUse: false };
+}
+
+async function cleanupUnusedCatalogImage({ cfg, existingRow, excludeCategoryId = '' }) {
+  const objectPath = resolveStoredCatalogImagePath(existingRow, cfg);
+  if (!objectPath) {
+    return { status: 'none', deleted: false, objectPath: '' };
+  }
+
+  const existingUrl = typeof existingRow?.image_url === 'string' ? existingRow.image_url.trim() : '';
+  const urlMatchesObject =
+    extractCatalogObjectPathFromUrl(existingUrl, cfg.url, SUPABASE_CATALOG_BUCKET) === objectPath;
+
+  const usage = await isCatalogImagePathInUse({
+    cfg,
+    objectPath,
+    excludeCategoryId,
+    matchPublicUrl: urlMatchesObject ? existingUrl : '',
+  });
+
+  if (!usage.ok) {
+    return { status: 'check_failed', deleted: false, objectPath };
+  }
+  if (usage.inUse) {
+    return { status: 'still_in_use', deleted: false, objectPath };
+  }
+
+  const delResult = await deleteImageFromSupabaseBucket({
+    url: cfg.url,
+    secretKey: cfg.secretKey,
+    bucket: SUPABASE_CATALOG_BUCKET,
+    objectPath,
+  });
+
+  return {
+    status: delResult.ok ? 'deleted' : 'delete_failed',
+    deleted: Boolean(delResult.ok),
+    objectPath,
+  };
+}
+
+async function handleAdminUpdateCategory(categoryId, request, env) {
+  if (!UUID_REGEX.test(categoryId)) {
+    return adminErrorResponse('Invalid category ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  let existing;
+  try {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `categories?id=eq.${encodeURIComponent(categoryId)}&select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&limit=1`,
+    });
+    existing = Array.isArray(rows) ? rows[0] : null;
+  } catch (err) {
+    return adminErrorResponse('Unable to load the selected category.', err.status || 502);
+  }
+
+  if (!existing) {
+    return adminErrorResponse('Category not found.', 404);
+  }
+
+  const parsed = await parseMultipartOrJson(request);
+  if (!parsed.ok) return adminErrorResponse(parsed.error, parsed.status);
+
+  const { fields, imageFile } = parsed;
+  const patch = {};
+
+  if (fields.name !== undefined) {
+    const cleanName =
+      typeof fields.name === 'string' ? fields.name.trim().replace(/\s+/g, ' ') : '';
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return adminErrorResponse('Category name must be between 2 and 80 characters.', 400);
+    }
+    patch.name = cleanName;
+  }
+
+  if (fields.slug !== undefined) {
+    const cleanSlug = slugify(fields.slug);
+    if (!cleanSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)) {
+      return adminErrorResponse(
+        'Category slug must contain lowercase letters, numbers, or hyphens.',
+        400
+      );
+    }
+    patch.slug = cleanSlug;
+  }
+
+  if (fields.badge !== undefined) {
+    const rawBadge = typeof fields.badge === 'string' ? fields.badge.trim() : '';
+    patch.badge = rawBadge ? rawBadge.slice(0, 40) : 'Essential Care';
+  }
+
+  if (fields.subtitle !== undefined) {
+    patch.subtitle = typeof fields.subtitle === 'string' ? fields.subtitle.trim().slice(0, 120) : '';
+  }
+
+  if (fields.description !== undefined) {
+    patch.description =
+      typeof fields.description === 'string' ? fields.description.trim().slice(0, 400) : '';
+  }
+
+  if (fields.displayOrder !== undefined && String(fields.displayOrder).trim() !== '') {
+    const parsedOrder = Number.parseInt(String(fields.displayOrder), 10);
+    if (!Number.isFinite(parsedOrder) || parsedOrder < 0 || parsedOrder > 9999) {
+      return adminErrorResponse('Display order must be a whole number between 0 and 9999.', 400);
+    }
+    patch.display_order = parsedOrder;
+  }
+
+  if (fields.isActive !== undefined) {
+    patch.is_active = parseBooleanInput(fields.isActive, existing.is_active !== false);
+  }
+
+  const existingStoredPath = resolveStoredCatalogImagePath(existing, cfg);
+  let newImagePath = '';
+  let shouldCleanupOldImage = false;
+  const removeImageRequested = parseBooleanInput(fields.removeImage, false);
+
+  if (imageFile && imageFile.size > 0) {
+    try {
+      const uploaded = await uploadImageToSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        bucket: SUPABASE_CATALOG_BUCKET,
+        folder: 'categories',
+        slugHint: patch.slug || existing.slug || 'category',
+        file: imageFile,
+      });
+      patch.image_url = uploaded.publicUrl;
+      patch.image_path = uploaded.objectPath;
+      newImagePath = uploaded.objectPath;
+      shouldCleanupOldImage = Boolean(existingStoredPath && existingStoredPath !== newImagePath);
+    } catch (err) {
+      return adminErrorResponse(err.message, err.status || 502);
+    }
+  } else if (removeImageRequested) {
+    const requestedFallback =
+      typeof fields.imageUrl === 'string' && isSafeImageUrl(fields.imageUrl)
+        ? fields.imageUrl.trim()
+        : '';
+    const candidateMatchesOld =
+      requestedFallback &&
+      existingStoredPath &&
+      extractCatalogObjectPathFromUrl(requestedFallback, cfg.url, SUPABASE_CATALOG_BUCKET) ===
+        existingStoredPath;
+    patch.image_url =
+      requestedFallback && !candidateMatchesOld
+        ? requestedFallback
+        : '/images/products/tablets-capsules.svg';
+    patch.image_path = '';
+    shouldCleanupOldImage = Boolean(existingStoredPath);
+  } else if (fields.imageUrl !== undefined) {
+    const trimmedImageUrl = typeof fields.imageUrl === 'string' ? fields.imageUrl.trim() : '';
+    if (!trimmedImageUrl || !isSafeImageUrl(trimmedImageUrl)) {
+      return adminErrorResponse(
+        'Please choose a valid preset image or upload a JPEG, PNG, WebP, or SVG image.',
+        400
+      );
+    }
+    if (trimmedImageUrl !== existing.image_url) {
+      const nextPath = extractCatalogObjectPathFromUrl(
+        trimmedImageUrl,
+        cfg.url,
+        SUPABASE_CATALOG_BUCKET
+      );
+      patch.image_url = trimmedImageUrl;
+      patch.image_path = nextPath;
+      shouldCleanupOldImage = Boolean(existingStoredPath && existingStoredPath !== nextPath);
+    }
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return adminErrorResponse('No category updates provided.', 400);
+  }
+
+  let updatedRow;
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `categories?id=eq.${encodeURIComponent(categoryId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    });
+    updatedRow = Array.isArray(updated) ? updated[0] : updated;
+    if (!updatedRow) {
+      if (newImagePath) {
+        await deleteImageFromSupabaseBucket({
+          url: cfg.url,
+          secretKey: cfg.secretKey,
+          objectPath: newImagePath,
+        });
+      }
+      return adminErrorResponse('Category not found.', 404);
+    }
+  } catch (err) {
+    if (newImagePath) {
+      await deleteImageFromSupabaseBucket({
+        url: cfg.url,
+        secretKey: cfg.secretKey,
+        objectPath: newImagePath,
+      });
+    }
+    const status = err.code === '23505' ? 409 : err.status || 502;
+    return adminErrorResponse(
+      err.code === '23505'
+        ? `A category with slug "${patch.slug || existing.slug}" already exists.`
+        : 'Unable to update this category right now.',
+      status
+    );
+  }
+
+  const cleanup = shouldCleanupOldImage
+    ? await cleanupUnusedCatalogImage({ cfg, existingRow: existing, excludeCategoryId: categoryId })
+    : { status: 'none', deleted: false };
+
+  return adminJsonResponse({
+    ok: true,
+    category: serializeCategoryRow(updatedRow),
+    previousImageDeleted: cleanup.deleted,
+    imageCleanupStatus: cleanup.status,
+  });
+}
+
+async function handleAdminDeleteCategoryImage(categoryId, env) {
+  if (!UUID_REGEX.test(categoryId)) {
+    return adminErrorResponse('Invalid category ID.', 400);
+  }
+  const writeCheck = requireSupabaseWriteAccess(env);
+  if (!writeCheck.ok) return writeCheck.response;
+  const { cfg } = writeCheck;
+
+  let existing;
+  try {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `categories?id=eq.${encodeURIComponent(categoryId)}&select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active&limit=1`,
+    });
+    existing = Array.isArray(rows) ? rows[0] : null;
+  } catch (err) {
+    return adminErrorResponse('Unable to load the selected category.', err.status || 502);
+  }
+
+  if (!existing) {
+    return adminErrorResponse('Category not found.', 404);
+  }
+
+  let updatedRow;
+  try {
+    const updated = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.secretKey,
+      path: `categories?id=eq.${encodeURIComponent(categoryId)}`,
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        image_url: '/images/products/tablets-capsules.svg',
+        image_path: '',
+      },
+    });
+    updatedRow = Array.isArray(updated) ? updated[0] : updated;
+    if (!updatedRow) {
+      return adminErrorResponse('Category not found.', 404);
+    }
+  } catch (err) {
+    return adminErrorResponse('Unable to remove category image right now.', err.status || 502);
+  }
+
+  const cleanup = await cleanupUnusedCatalogImage({
+    cfg,
+    existingRow: existing,
+    excludeCategoryId: categoryId,
+  });
+
+  return adminJsonResponse({
+    ok: true,
+    category: serializeCategoryRow(updatedRow),
+    previousImageDeleted: cleanup.deleted,
+    imageCleanupStatus: cleanup.status,
+  });
+}
+
 async function handleAdminDeleteCategory(categoryId, env) {
   if (!UUID_REGEX.test(categoryId)) {
     return adminErrorResponse('Invalid category ID.', 400);
@@ -848,15 +1236,15 @@ async function handleAdminDeleteCategory(categoryId, env) {
     const rows = await supabaseRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `categories?id=eq.${encodeURIComponent(categoryId)}&select=id,image_path&limit=1`,
+      path: `categories?id=eq.${encodeURIComponent(categoryId)}&select=id,image_url,image_path&limit=1`,
     });
     existing = Array.isArray(rows) ? rows[0] : null;
   } catch (err) {
-    return adminErrorResponse(err.message, err.status || 502);
+    return adminErrorResponse('Unable to load the selected category.', err.status || 502);
   }
 
   if (!existing) {
-    return adminErrorResponse('Category not found in Supabase.', 404);
+    return adminErrorResponse('Category not found.', 404);
   }
 
   try {
@@ -873,18 +1261,21 @@ async function handleAdminDeleteCategory(categoryId, env) {
         409
       );
     }
-    return adminErrorResponse(err.message, err.status || 502);
+    return adminErrorResponse('Unable to delete this category right now.', err.status || 502);
   }
 
-  if (existing.image_path) {
-    await deleteImageFromSupabaseBucket({
-      url: cfg.url,
-      secretKey: cfg.secretKey,
-      objectPath: existing.image_path,
-    });
-  }
+  const cleanup = await cleanupUnusedCatalogImage({
+    cfg,
+    existingRow: existing,
+    excludeCategoryId: categoryId,
+  });
 
-  return adminJsonResponse({ ok: true, deletedId: categoryId });
+  return adminJsonResponse({
+    ok: true,
+    deletedId: categoryId,
+    previousImageDeleted: cleanup.deleted,
+    imageCleanupStatus: cleanup.status,
+  });
 }
 
 async function handleAdminCreateProduct(request, env) {
@@ -2454,6 +2845,19 @@ export async function handleAdminApiRequest(request, env) {
   });
 
   if (method !== 'GET' && method !== 'HEAD' && response.status < 400) {
+    if (
+      pathname.startsWith('/api/admin/categories') ||
+      pathname.startsWith('/api/admin/products')
+    ) {
+      invalidateCatalogCaches();
+    } else if (
+      pathname.startsWith('/api/admin/doctors') ||
+      pathname.startsWith('/api/admin/lab-tests') ||
+      pathname.startsWith('/api/admin/physiotherapy') ||
+      pathname.startsWith('/api/admin/vaccination')
+    ) {
+      invalidateServicesCaches();
+    }
     await recordSecurityAuditLog(db, {
       actorType: 'admin',
       actorId: session.admin.id,
@@ -2472,7 +2876,21 @@ export async function handleAdminApiRequest(request, env) {
 async function dispatchAuthenticatedAdminRequest({ pathname, method, request, db, env, session }) {
 
   if (pathname === '/api/admin/overview' && method === 'GET') {
+    const reqUrl = new URL(request.url);
+    if (reqUrl.searchParams.get('countsOnly') === '1') {
+      return handleAdminCountsOverview(env, session, db);
+    }
     return handleAdminOverview(env, session, db, request);
+  }
+
+  if (pathname.startsWith('/api/admin/list/') && method === 'GET') {
+    const resource = pathname.slice('/api/admin/list/'.length).replace(/\/+$/, '');
+    return handleAdminPaginatedList(resource, request, db, env);
+  }
+
+  if (pathname.startsWith('/api/admin/options/') && method === 'GET') {
+    const resource = pathname.slice('/api/admin/options/'.length).replace(/\/+$/, '');
+    return handleAdminPickerOptions(resource, request, db, env);
   }
 
   if (pathname === '/api/admin/health/deep' && method === 'POST') {
@@ -2481,6 +2899,20 @@ async function dispatchAuthenticatedAdminRequest({ pathname, method, request, db
 
   if (pathname === '/api/admin/categories' && method === 'POST') {
     return handleAdminCreateCategory(request, env);
+  }
+
+  if (
+    pathname.startsWith('/api/admin/categories/') &&
+    pathname.endsWith('/image') &&
+    method === 'DELETE'
+  ) {
+    const categoryId = pathname.slice('/api/admin/categories/'.length, -'/image'.length);
+    return handleAdminDeleteCategoryImage(categoryId, env);
+  }
+
+  if (pathname.startsWith('/api/admin/categories/') && method === 'PATCH') {
+    const categoryId = pathname.slice('/api/admin/categories/'.length);
+    return handleAdminUpdateCategory(categoryId, request, env);
   }
 
   if (pathname.startsWith('/api/admin/categories/') && method === 'DELETE') {

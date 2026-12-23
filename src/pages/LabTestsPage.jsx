@@ -15,7 +15,7 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
-import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, CATALOG_PAGE_SIZE, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
@@ -27,6 +27,11 @@ import {
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
 import { trackEvent } from '../utils/analytics';
+import {
+  applySafeImageFallback,
+  fetchWithCatalogCache,
+  invalidateClientCatalogCache,
+} from '../utils/catalogCache';
 
 const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
@@ -50,6 +55,9 @@ export function LabTestsPage({
   const [selectedTestId, setSelectedTestId] = useState(() =>
     hasInitial && initialLabTests[0] ? initialLabTests[0].id : ''
   );
+  const [totalTests, setTotalTests] = useState(() => (hasInitial ? initialLabTests.length : 0));
+  const [hasMoreTests, setHasMoreTests] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState('');
 
@@ -78,14 +86,21 @@ export function LabTestsPage({
     }
   }, [currentUser]);
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
+  const loadData = useCallback(async ({ silent = false, forceRefresh = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetchLabTestsCatalog();
+      const res = await fetchWithCatalogCache({
+        key: `lab-tests:0:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        forceRefresh,
+        fetcher: () => fetchLabTestsCatalog({ offset: 0, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
       const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setLabTests(loadedTests);
       setSlots(loadedSlots);
+      setTotalTests(Number(res?.total ?? loadedTests.length));
+      setHasMoreTests(Boolean(res?.hasMore));
       onLabTestsLoaded?.(loadedTests);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
@@ -103,9 +118,36 @@ export function LabTestsPage({
     }
   }, [onLabTestsLoaded, t]);
 
+  const handleLoadMoreTests = async () => {
+    if (loadingMore || !hasMoreTests) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchWithCatalogCache({
+        key: `lab-tests:${labTests.length}:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        fetcher: () => fetchLabTestsCatalog({ offset: labTests.length, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
+      const nextTests = Array.isArray(res?.labTests) ? res.labTests : [];
+      const nextSlots = Array.isArray(res?.slots) ? res.slots : [];
+      setLabTests((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...nextTests.filter((x) => !seen.has(x.id))];
+      });
+      setSlots((prev) => {
+        const seen = new Set(prev.map((s) => s.id));
+        return [...prev, ...nextSlots.filter((s) => !seen.has(s.id))];
+      });
+      setTotalTests(Number(res?.total ?? labTests.length + nextTests.length));
+      setHasMoreTests(Boolean(res?.hasMore));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
+    if (hasInitial && initialLabTests.length > 0) return;
     loadData({ silent: hasInitial });
-  }, [loadData, hasInitial]);
+  }, [loadData, hasInitial, initialLabTests]);
 
   const categories = useMemo(() => {
     const set = new Set(['All']);
@@ -196,7 +238,8 @@ export function LabTestsPage({
           collection_mode: collectionMode,
           payment_type: 'offline',
         });
-        await loadData();
+        await loadData({ forceRefresh: true });
+        invalidateClientCatalogCache();
         return;
       }
 
@@ -235,10 +278,11 @@ export function LabTestsPage({
         collection_mode: collectionMode,
         payment_type: 'razorpay',
       });
-      await loadData();
+      await loadData({ forceRefresh: true });
+      invalidateClientCatalogCache();
     } catch (err) {
       setErrorMsg(err.message || t('lab.errGeneric'));
-      await loadData();
+      await loadData({ forceRefresh: true });
     } finally {
       setSubmitting(false);
     }
@@ -441,6 +485,9 @@ export function LabTestsPage({
                           src={testItem.imageUrl || '/images/products/medical-devices.svg'}
                           alt={testItem.name}
                           className="admin-item-thumb"
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => applySafeImageFallback(e, '/images/products/medical-devices.svg')}
                         />
                         <div>
                           <div className="tip-row-card__title">{testItem.name}</div>
@@ -466,6 +513,19 @@ export function LabTestsPage({
                   );
                 })}
               </div>
+
+              {hasMoreTests && (
+                <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-md)' }}>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={loadingMore}
+                    onClick={handleLoadMoreTests}
+                  >
+                    {loadingMore ? t('common.loadingMore') : t('common.showNextMore')}
+                  </button>
+                </div>
+              )}
 
               {selectedTest && (
                 <form className="card checkout-step-card" onSubmit={handleLabSubmit}>

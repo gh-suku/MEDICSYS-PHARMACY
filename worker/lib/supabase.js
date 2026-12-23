@@ -234,6 +234,98 @@ export async function supabaseRestRequest({
   return parsed;
 }
 
+/**
+ * Parse PostgREST `Content-Range` header (e.g. `0-2/500` or `*\/42`) into total row count.
+ */
+export function parsePostgrestContentRangeTotal(contentRangeHeader) {
+  if (typeof contentRangeHeader !== 'string') return null;
+  const slashIdx = contentRangeHeader.lastIndexOf('/');
+  if (slashIdx < 0) return null;
+  const totalRaw = contentRangeHeader.slice(slashIdx + 1).trim();
+  if (!totalRaw || totalRaw === '*') return null;
+  const parsed = Number.parseInt(totalRaw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/**
+ * Execute a paginated Supabase PostgREST GET request returning `{ rows, total }`.
+ * Requests `Prefer: count=exact` so exact totals come directly from Postgres without
+ * transferring all rows across the network.
+ */
+export async function supabasePagedRestRequest({
+  url,
+  apiKey,
+  path,
+  prefer = 'count=exact',
+}) {
+  const endpoint = `${url}/rest/v1/${path.replace(/^\/+/, '')}`;
+  const extraHeaders = {};
+  if (prefer) {
+    extraHeaders.Prefer = prefer;
+  }
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: buildSupabaseHeaders(apiKey, extraHeaders),
+    });
+  } catch {
+    const err = new Error('Unable to reach Supabase REST endpoint.');
+    err.status = 502;
+    throw err;
+  }
+
+  const text = await response.text();
+  let parsed = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    const msg =
+      parsed?.message ||
+      parsed?.error_description ||
+      parsed?.error ||
+      `Supabase query failed (${response.status}).`;
+    const err = new Error(msg);
+    err.status = response.status;
+    err.code = parsed?.code || '';
+    err.details = parsed?.details || '';
+    throw err;
+  }
+
+  const rows = Array.isArray(parsed) ? parsed : [];
+  const rangeTotal = parsePostgrestContentRangeTotal(response.headers?.get?.('Content-Range'));
+  return {
+    rows,
+    total: rangeTotal !== null ? rangeTotal : rows.length,
+    hasExactCount: rangeTotal !== null,
+  };
+}
+
+/**
+ * Retrieve exact row count for a Supabase PostgREST filter with 0 row data transferred.
+ * Uses `limit=0` + `Prefer: count=exact` so even mocked GET handlers return cleanly.
+ */
+export async function supabaseCountRows({ url, apiKey, path }) {
+  const cleanPath = path.replace(/^\/+/, '');
+  const hasLimit = /(?:^|[?&])limit=/.test(cleanPath);
+  const sep = cleanPath.includes('?') ? '&' : '?';
+  const countPath = hasLimit ? cleanPath : `${cleanPath}${sep}limit=0`;
+  const result = await supabasePagedRestRequest({
+    url,
+    apiKey,
+    path: countPath,
+    prefer: 'count=exact',
+  });
+  return result.hasExactCount ? result.total : result.rows.length;
+}
+
 function encodeObjectPath(objectPath) {
   return objectPath
     .split('/')
@@ -421,8 +513,48 @@ export function buildPrivateImageHeaders(rawContentType) {
   };
 }
 
+function isSafeObjectPath(objectPath) {
+  if (typeof objectPath !== 'string') return false;
+  const trimmed = objectPath.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return false;
+  }
+  const segments = trimmed.split('/');
+  return segments.every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+}
+
 /**
- * Remove an object from Supabase Storage bucket (used for cleanup on delete or rollback).
+ * Extract the bucket object path from a public Supabase Storage URL when it belongs
+ * to the configured project URL and bucket.
+ */
+export function extractCatalogObjectPathFromUrl(
+  imageUrl,
+  supabaseUrl,
+  bucket = SUPABASE_CATALOG_BUCKET
+) {
+  if (typeof imageUrl !== 'string' || typeof supabaseUrl !== 'string') return '';
+  const cleanBase = supabaseUrl.trim().replace(/\/+$/, '');
+  const trimmedUrl = imageUrl.trim();
+  if (!cleanBase || !trimmedUrl) return '';
+
+  const prefix = `${cleanBase}/storage/v1/object/public/${encodeURIComponent(bucket)}/`;
+  if (!trimmedUrl.startsWith(prefix)) return '';
+
+  const rawRemainder = trimmedUrl.slice(prefix.length).split(/[?#]/)[0];
+  if (!rawRemainder) return '';
+  try {
+    const decoded = rawRemainder
+      .split('/')
+      .map((seg) => decodeURIComponent(seg))
+      .join('/');
+    return isSafeObjectPath(decoded) ? decoded : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Remove an object from Supabase Storage bucket (used for cleanup on delete, replace, or rollback).
  */
 export async function deleteImageFromSupabaseBucket({
   url,
@@ -430,16 +562,22 @@ export async function deleteImageFromSupabaseBucket({
   bucket = SUPABASE_CATALOG_BUCKET,
   objectPath,
 }) {
-  if (!url || !secretKey || !objectPath) return;
-  const encodedPath = encodeObjectPath(objectPath);
+  if (!url || !secretKey || !isSafeObjectPath(objectPath)) {
+    return { ok: false, status: 0, skipped: true };
+  }
+  const encodedPath = encodeObjectPath(objectPath.trim());
   const deleteUrl = `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
   try {
-    await fetch(deleteUrl, {
+    const response = await fetch(deleteUrl, {
       method: 'DELETE',
       headers: buildSupabaseHeaders(secretKey),
     });
+    if (response.ok || response.status === 404) {
+      return { ok: true, status: response.status, skipped: false };
+    }
+    return { ok: false, status: response.status, skipped: false };
   } catch {
-    // Best-effort cleanup
+    return { ok: false, status: 502, skipped: false };
   }
 }
 
