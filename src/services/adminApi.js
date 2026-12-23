@@ -59,10 +59,42 @@ export function fetchAdminOverview() {
   return adminApiRequest('/api/admin/overview');
 }
 
+export function fetchAdminCountsOverview() {
+  return adminApiRequest('/api/admin/overview?countsOnly=1');
+}
+
+export function fetchAdminList(resource, { offset = 0, limit = 3, q = '' } = {}) {
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(limit),
+  });
+  if (q && q.trim()) params.set('q', q.trim());
+  return adminApiRequest(`/api/admin/list/${encodeURIComponent(resource)}?${params.toString()}`);
+}
+
+export function fetchAdminOptions(resource, { limit = 50, q = '' } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (q && q.trim()) params.set('q', q.trim());
+  return adminApiRequest(`/api/admin/options/${encodeURIComponent(resource)}?${params.toString()}`);
+}
+
 export function createCategoryInSupabase(formDataOrPayload) {
   return adminApiRequest('/api/admin/categories', {
     method: 'POST',
     body: formDataOrPayload,
+  });
+}
+
+export function updateCategoryInSupabase(categoryId, formDataOrPayload) {
+  return adminApiRequest(`/api/admin/categories/${encodeURIComponent(categoryId)}`, {
+    method: 'PATCH',
+    body: formDataOrPayload,
+  });
+}
+
+export function deleteCategoryImageInSupabase(categoryId) {
+  return adminApiRequest(`/api/admin/categories/${encodeURIComponent(categoryId)}/image`, {
+    method: 'DELETE',
   });
 }
 

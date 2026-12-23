@@ -13,6 +13,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { AppLink, useRouter } from '../router/RouterContext';
 import {
   completeQrVerification,
@@ -75,6 +76,9 @@ export function ScanQrPage({ currentUser = null }) {
   const [authMessage, setAuthMessage] = useState('');
   const [actor, setActor] = useState(null);
   const [deliveries, setDeliveries] = useState([]);
+  const [deliveriesTotal, setDeliveriesTotal] = useState(0);
+  const [deliveriesHasMore, setDeliveriesHasMore] = useState(false);
+  const [loadingMoreDeliveries, setLoadingMoreDeliveries] = useState(false);
 
   const [recordType, setRecordType] = useState('auto');
   const [customerName, setCustomerName] = useState('');
@@ -112,9 +116,12 @@ export function ScanQrPage({ currentUser = null }) {
       setAuthMessage('');
     }
     try {
-      const res = await fetchQrDeliveries();
+      const res = await fetchQrDeliveries({ offset: 0, limit: CATALOG_PAGE_SIZE });
+      const list = Array.isArray(res?.deliveries) ? res.deliveries : [];
       setActor(res?.actor || null);
-      setDeliveries(Array.isArray(res?.deliveries) ? res.deliveries : []);
+      setDeliveries(list);
+      setDeliveriesTotal(Number(res?.total ?? list.length));
+      setDeliveriesHasMore(Boolean(res?.hasMore));
       setAuthState('authorized');
     } catch (err) {
       setDeliveries([]);
@@ -131,6 +138,26 @@ export function ScanQrPage({ currentUser = null }) {
       }
     }
   }, []);
+
+  const handleLoadMoreDeliveries = async () => {
+    if (loadingMoreDeliveries || !deliveriesHasMore) return;
+    setLoadingMoreDeliveries(true);
+    try {
+      const res = await fetchQrDeliveries({
+        offset: deliveries.length,
+        limit: CATALOG_PAGE_SIZE,
+      });
+      const next = Array.isArray(res?.deliveries) ? res.deliveries : [];
+      setDeliveries((prev) => {
+        const seen = new Set(prev.map((d) => d.id));
+        return [...prev, ...next.filter((d) => !seen.has(d.id))];
+      });
+      setDeliveriesTotal(Number(res?.total ?? deliveries.length + next.length));
+      setDeliveriesHasMore(Boolean(res?.hasMore));
+    } finally {
+      setLoadingMoreDeliveries(false);
+    }
+  };
 
   useEffect(() => {
     loadDeliveryDesk();
@@ -777,6 +804,19 @@ export function ScanQrPage({ currentUser = null }) {
                 <p className="benefit-card__desc">
                   Recently completed deliveries: <strong>{completedDeliveries.length}</strong>
                 </p>
+              )}
+
+              {deliveriesHasMore && (
+                <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-sm)' }}>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={loadingMoreDeliveries}
+                    onClick={handleLoadMoreDeliveries}
+                  >
+                    {loadingMoreDeliveries ? 'Loading...' : 'Load More'}
+                  </button>
+                </div>
               )}
             </div>
           </div>

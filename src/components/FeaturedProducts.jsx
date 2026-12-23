@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw, ShoppingBag } from 'lucide-react';
-import {
-  DESKTOP_INITIAL_CATEGORY_COUNT,
-  MOBILE_INITIAL_CATEGORY_COUNT,
-} from '../data/catalogDefaults';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
+import { applySafeImageFallback } from '../utils/catalogCache';
 
 /**
  * Section 4 — Featured Products & Categories
+ * Renders strictly 3 categories initially and appends 3 more per click
+ * ("Show Next 3 More") from the paginated backend API + client cache.
  */
 export function FeaturedProducts({
   categories = [],
+  categoriesTotal = null,
+  categoriesHasMore = false,
+  loadingMoreCategories = false,
+  onLoadMoreCategories = null,
   products = [],
   loading = false,
   loadError = false,
@@ -19,19 +23,7 @@ export function FeaturedProducts({
   onSelectCategory,
 }) {
   const { t } = useLanguage();
-  const [expanded, setExpanded] = useState(false);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(max-width: 640px)');
-    const onChange = (e) => setIsMobile(e.matches);
-    setIsMobile(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const [visibleLimit, setVisibleLimit] = useState(CATALOG_PAGE_SIZE);
 
   const productCountByCategory = useMemo(() => {
     const counts = new Map();
@@ -44,9 +36,29 @@ export function FeaturedProducts({
     return counts;
   }, [products]);
 
-  const initialCount = isMobile ? MOBILE_INITIAL_CATEGORY_COUNT : DESKTOP_INITIAL_CATEGORY_COUNT;
-  const visibleCategories = expanded ? categories : categories.slice(0, initialCount);
-  const hiddenCount = Math.max(0, categories.length - initialCount);
+  const totalCount =
+    Number.isFinite(Number(categoriesTotal)) && Number(categoriesTotal) >= categories.length
+      ? Number(categoriesTotal)
+      : categories.length;
+
+  const visibleCategories = categories.slice(0, visibleLimit);
+  const hasMoreLocal = visibleLimit < categories.length;
+  const hasMoreRemote = Boolean(categoriesHasMore && onLoadMoreCategories);
+  const hasMore = hasMoreLocal || hasMoreRemote;
+
+  const handleShowNext = async () => {
+    const nextLimit = visibleLimit + CATALOG_PAGE_SIZE;
+    if (nextLimit <= categories.length || !hasMoreRemote) {
+      setVisibleLimit(nextLimit);
+      return;
+    }
+    await onLoadMoreCategories?.();
+    setVisibleLimit(nextLimit);
+  };
+
+  const handleShowFewer = () => {
+    setVisibleLimit(CATALOG_PAGE_SIZE);
+  };
 
   return (
     <section id="products" className="section">
@@ -59,11 +71,11 @@ export function FeaturedProducts({
               <span className="text-accent">{t('featured.titleAccent')}</span>
             </h2>
             <p className="section-subtitle">
-              {categories.length > 0
+              {totalCount > 0
                 ? t('featured.subtitleCount', {
-                    count: categories.length,
+                    count: totalCount,
                     noun:
-                      categories.length === 1
+                      totalCount === 1
                         ? t('common.categorySingular').toLowerCase()
                         : t('common.categoryPlural').toLowerCase(),
                   })
@@ -120,9 +132,9 @@ export function FeaturedProducts({
           <>
             <div className="catalog-category-strip" role="navigation" aria-label={t('common.categories')}>
               <AppLink to="/products" className="policy-pill-link catalog-strip-pill policy-pill-link--active">
-                {t('featured.allCats', { count: categories.length })}
+                {t('featured.allCats', { count: totalCount })}
               </AppLink>
-              {categories.map((cat) => (
+              {visibleCategories.map((cat) => (
                 <AppLink
                   key={`strip-${cat.id || cat.slug}`}
                   to={`/category/${encodeURIComponent(cat.slug || cat.id)}`}
@@ -133,10 +145,10 @@ export function FeaturedProducts({
               ))}
             </div>
 
-            <div className={`products-grid ${expanded ? '' : 'products-grid--collapsed'}`}>
+            <div className="products-grid">
               {visibleCategories.map((category) => {
                 const title = category.name || category.title;
-                const imageSrc = category.imageUrl || category.image;
+                const imageSrc = category.imageUrl || category.image || '/images/products/tablets-capsules.svg';
                 const count =
                   category.productCount ??
                   productCountByCategory.get(category.id) ??
@@ -167,6 +179,7 @@ export function FeaturedProducts({
                         className="product-card__img"
                         loading="lazy"
                         decoding="async"
+                        onError={(e) => applySafeImageFallback(e)}
                       />
                     </div>
 
@@ -189,25 +202,33 @@ export function FeaturedProducts({
               })}
             </div>
 
-            {categories.length > initialCount && (
+            {(hasMore || visibleLimit > CATALOG_PAGE_SIZE) && (
               <div className="products-view-more-wrap">
-                <button
-                  type="button"
-                  className="btn btn--secondary"
-                  onClick={() => setExpanded((prev) => !prev)}
-                >
-                  {expanded ? (
-                    <>
-                      <span>{t('featured.showFewer')}</span>
-                      <ChevronUp size={17} aria-hidden="true" />
-                    </>
-                  ) : (
-                    <>
-                      <span>{t('featured.viewMore', { count: hiddenCount })}</span>
-                      <ChevronDown size={17} aria-hidden="true" />
-                    </>
-                  )}
-                </button>
+                {hasMore && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={loadingMoreCategories}
+                    onClick={handleShowNext}
+                  >
+                    <span>
+                      {loadingMoreCategories
+                        ? t('common.loadingMore')
+                        : t('featured.showNext')}
+                    </span>
+                    <ChevronDown size={17} aria-hidden="true" />
+                  </button>
+                )}
+                {visibleLimit > CATALOG_PAGE_SIZE && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={handleShowFewer}
+                  >
+                    <span>{t('featured.showFewer')}</span>
+                    <ChevronUp size={16} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             )}
           </>

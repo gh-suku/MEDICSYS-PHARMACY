@@ -15,6 +15,7 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
@@ -26,6 +27,11 @@ import {
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
 import { trackEvent } from '../utils/analytics';
+import {
+  applySafeImageFallback,
+  fetchWithCatalogCache,
+  invalidateClientCatalogCache,
+} from '../utils/catalogCache';
 
 /**
  * Doctor Consultancy Booking Page (`/doctor-consultancy`).
@@ -47,6 +53,9 @@ export function DoctorConsultancyPage({
   const [selectedDoctorId, setSelectedDoctorId] = useState(() =>
     hasInitial && initialDoctors[0] ? initialDoctors[0].id : ''
   );
+  const [totalDoctors, setTotalDoctors] = useState(() => (hasInitial ? initialDoctors.length : 0));
+  const [hasMoreDoctors, setHasMoreDoctors] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [consultationMode, setConsultationMode] = useState('clinic');
@@ -70,14 +79,21 @@ export function DoctorConsultancyPage({
     }
   }, [currentUser]);
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
+  const loadData = useCallback(async ({ silent = false, forceRefresh = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetchConsultationsCatalog();
+      const res = await fetchWithCatalogCache({
+        key: `consultations:0:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        forceRefresh,
+        fetcher: () => fetchConsultationsCatalog({ offset: 0, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
       const loadedDoctors = Array.isArray(res?.doctors) ? res.doctors : [];
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setDoctors(loadedDoctors);
       setSlots(loadedSlots);
+      setTotalDoctors(Number(res?.total ?? loadedDoctors.length));
+      setHasMoreDoctors(Boolean(res?.hasMore));
       onDoctorsLoaded?.(loadedDoctors);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
@@ -95,9 +111,36 @@ export function DoctorConsultancyPage({
     }
   }, [onDoctorsLoaded, t]);
 
+  const handleLoadMoreDoctors = async () => {
+    if (loadingMore || !hasMoreDoctors) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchWithCatalogCache({
+        key: `consultations:${doctors.length}:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        fetcher: () => fetchConsultationsCatalog({ offset: doctors.length, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
+      const nextDocs = Array.isArray(res?.doctors) ? res.doctors : [];
+      const nextSlots = Array.isArray(res?.slots) ? res.slots : [];
+      setDoctors((prev) => {
+        const seen = new Set(prev.map((d) => d.id));
+        return [...prev, ...nextDocs.filter((d) => !seen.has(d.id))];
+      });
+      setSlots((prev) => {
+        const seen = new Set(prev.map((s) => s.id));
+        return [...prev, ...nextSlots.filter((s) => !seen.has(s.id))];
+      });
+      setTotalDoctors(Number(res?.total ?? doctors.length + nextDocs.length));
+      setHasMoreDoctors(Boolean(res?.hasMore));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
+    if (hasInitial && initialDoctors.length > 0) return;
     loadData({ silent: hasInitial });
-  }, [loadData, hasInitial]);
+  }, [loadData, hasInitial, initialDoctors]);
 
   const specialties = useMemo(() => {
     const set = new Set(['All']);
@@ -178,7 +221,8 @@ export function DoctorConsultancyPage({
           consultation_mode: consultationMode,
           payment_type: 'offline',
         });
-        await loadData();
+        await loadData({ forceRefresh: true });
+        invalidateClientCatalogCache();
         return;
       }
 
@@ -217,10 +261,11 @@ export function DoctorConsultancyPage({
         consultation_mode: consultationMode,
         payment_type: 'razorpay',
       });
-      await loadData();
+      await loadData({ forceRefresh: true });
+      invalidateClientCatalogCache();
     } catch (err) {
       setErrorMsg(err.message || t('doc.errGeneric'));
-      await loadData();
+      await loadData({ forceRefresh: true });
     } finally {
       setSubmitting(false);
     }
@@ -418,6 +463,9 @@ export function DoctorConsultancyPage({
                           src={doc.imageUrl || '/images/doctor.png'}
                           alt={doc.fullName}
                           className="admin-item-thumb"
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => applySafeImageFallback(e, '/images/doctor.png')}
                         />
                         <div>
                           <div className="tip-row-card__title">{doc.fullName}</div>
@@ -442,6 +490,19 @@ export function DoctorConsultancyPage({
                   );
                 })}
               </div>
+
+              {hasMoreDoctors && (
+                <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-md)' }}>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={loadingMore}
+                    onClick={handleLoadMoreDoctors}
+                  >
+                    {loadingMore ? t('common.loadingMore') : t('common.showNextMore')}
+                  </button>
+                </div>
+              )}
 
               {selectedDoctor && (
                 <form className="card checkout-step-card" onSubmit={handleBookingSubmit}>

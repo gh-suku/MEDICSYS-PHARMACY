@@ -7,7 +7,18 @@
  * attachments from `account@medicsyspharmacy.in`, and generates Delivery QR tokens.
  */
 
-import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import {
+  calculateDeliveryFeeInr,
+  CATALOG_PAGE_SIZE,
+  DELIVERY_CONFIG,
+  MAX_CATALOG_PAGE_SIZE,
+} from '../../src/data/catalogDefaults.js';
+import {
+  cachedPublicJsonResponse,
+  parsePaginationParams,
+  sanitizePostgrestSearchTerm,
+  withSingleflightCache,
+} from '../lib/queryCache.js';
 import {
   checkRateLimit,
   claimRedeemedPayment,
@@ -46,6 +57,8 @@ import {
   resolveSupabaseConfig,
   serializeCategoryRow,
   serializeProductRow,
+  supabaseCountRows,
+  supabasePagedRestRequest,
   supabaseRestRequest,
 } from '../lib/supabase.js';
 import { isValidEmail, normalizeEmail, normalizeFullName, normalizePhone } from '../lib/validation.js';
@@ -80,67 +93,662 @@ function isLegacyPaymentMethodConstraintError(err) {
   );
 }
 
-async function fetchLiveCatalog(env) {
+const CATEGORY_SELECT_FIELDS =
+  'id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at';
+const PRODUCT_SELECT_FIELDS =
+  'id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at';
+
+function unconfiguredCatalogState(cfg) {
+  return {
+    source: 'unconfigured',
+    supabaseConfigured: false,
+    supabaseTablesReady: false,
+    urlConfigured: Boolean(cfg.url),
+    readKeyConfigured: Boolean(cfg.readKey),
+  };
+}
+
+function shouldCacheCatalogResult(result) {
+  return Boolean(
+    result &&
+      result.source === 'supabase' &&
+      result.supabaseTablesReady === true &&
+      !result.catalogUnavailable
+  );
+}
+
+async function fetchCategoryMapByIds(cfg, categoryIds = [], existingMap = new Map()) {
+  const missingIds = [
+    ...new Set(
+      categoryIds.filter((id) => typeof id === 'string' && UUID_REGEX.test(id) && !existingMap.has(id))
+    ),
+  ];
+  if (missingIds.length === 0) return existingMap;
+
+  const map = new Map(existingMap);
+  try {
+    const rows = await supabaseRestRequest({
+      url: cfg.url,
+      apiKey: cfg.readKey,
+      path: `categories?select=${CATEGORY_SELECT_FIELDS}&id=in.(${missingIds.join(',')})&limit=${missingIds.length}`,
+    });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const cat = serializeCategoryRow(row);
+      map.set(cat.id, cat);
+    }
+  } catch {
+    // Non-fatal: products still serialize without parent category enrichment
+  }
+  return map;
+}
+
+async function attachExactProductCounts(cfg, categories = []) {
+  if (!Array.isArray(categories) || categories.length === 0) return [];
+  const counts = await Promise.all(
+    categories.map((cat) =>
+      cat?.id && UUID_REGEX.test(cat.id)
+        ? supabaseCountRows({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `products?select=id&category_id=eq.${encodeURIComponent(cat.id)}&is_active=eq.true`,
+          }).catch(() => 0)
+        : Promise.resolve(0)
+    )
+  );
+  return categories.map((cat, idx) => ({
+    ...cat,
+    productCount: Number(counts[idx] || 0),
+  }));
+}
+
+async function queryPaginatedCategories(cfg, { offset = 0, limit = CATALOG_PAGE_SIZE, q = '' } = {}) {
+  const cleanQ = sanitizePostgrestSearchTerm(q);
+  const filters = ['is_active=eq.true'];
+  if (cleanQ) {
+    const encoded = encodeURIComponent(`*${cleanQ}*`);
+    filters.push(`or=(name.ilike.${encoded},slug.ilike.${encoded},badge.ilike.${encoded})`);
+  }
+
+  const page = await supabasePagedRestRequest({
+    url: cfg.url,
+    apiKey: cfg.readKey,
+    path: `categories?select=${CATEGORY_SELECT_FIELDS}&${filters.join('&')}&order=display_order.asc,created_at.asc&limit=${limit}&offset=${offset}`,
+  });
+
+  const rawCategories = page.rows.map(serializeCategoryRow);
+  const categories = await attachExactProductCounts(cfg, rawCategories);
+  const total = page.hasExactCount ? page.total : offset + categories.length;
+  const hasMore = page.hasExactCount ? offset + categories.length < total : categories.length >= limit;
+
+  return { categories, total, hasMore, hasExactCount: page.hasExactCount };
+}
+
+function mapSortToPostgrestOrder(sortBy) {
+  if (sortBy === 'price_asc') return 'price.asc,created_at.desc';
+  if (sortBy === 'price_desc') return 'price.desc,created_at.desc';
+  return 'created_at.desc';
+}
+
+async function queryPaginatedProducts(
+  cfg,
+  {
+    offset = 0,
+    limit = CATALOG_PAGE_SIZE,
+    category = '',
+    q = '',
+    rx = 'all',
+    sort = 'featured',
+    knownCategoryMap = new Map(),
+  } = {}
+) {
+  const filters = ['is_active=eq.true'];
+  let activeCategory = null;
+  let categoryMap = new Map(knownCategoryMap);
+
+  const cleanCategory = String(category || '').trim();
+  if (cleanCategory) {
+    const matchFromMap = [...categoryMap.values()].find(
+      (c) => c.slug === cleanCategory || c.id === cleanCategory
+    );
+    if (matchFromMap) {
+      activeCategory = matchFromMap;
+    } else {
+      const catFilter = UUID_REGEX.test(cleanCategory)
+        ? `id=eq.${encodeURIComponent(cleanCategory)}`
+        : `slug=eq.${encodeURIComponent(cleanCategory)}`;
+      const catRows = await supabaseRestRequest({
+        url: cfg.url,
+        apiKey: cfg.readKey,
+        path: `categories?select=${CATEGORY_SELECT_FIELDS}&${catFilter}&is_active=eq.true&limit=1`,
+      }).catch(() => []);
+      if (Array.isArray(catRows) && catRows[0]) {
+        activeCategory = serializeCategoryRow(catRows[0]);
+        categoryMap.set(activeCategory.id, activeCategory);
+      } else {
+        return { products: [], total: 0, hasMore: false, activeCategory: null };
+      }
+    }
+    filters.push(`category_id=eq.${encodeURIComponent(activeCategory.id)}`);
+  }
+
+  if (rx === 'otc') {
+    filters.push('requires_prescription=eq.false');
+  } else if (rx === 'rx') {
+    filters.push('requires_prescription=eq.true');
+  }
+
+  const cleanQ = sanitizePostgrestSearchTerm(q);
+  if (cleanQ) {
+    const encoded = encodeURIComponent(`*${cleanQ}*`);
+    filters.push(`or=(name.ilike.${encoded},brand.ilike.${encoded},sku.ilike.${encoded})`);
+  }
+
+  const order = mapSortToPostgrestOrder(sort);
+  const page = await supabasePagedRestRequest({
+    url: cfg.url,
+    apiKey: cfg.readKey,
+    path: `products?select=${PRODUCT_SELECT_FIELDS}&${filters.join('&')}&order=${order}&limit=${limit}&offset=${offset}`,
+  });
+
+  if (page.rows.length > 0) {
+    categoryMap = await fetchCategoryMapByIds(
+      cfg,
+      page.rows.map((r) => r.category_id),
+      categoryMap
+    );
+  }
+
+  let products = page.rows.map((row) => serializeProductRow(row, categoryMap));
+  if (sort === 'discount' && products.length > 1) {
+    const pct = (item) => {
+      const p = Number(item.price || 0);
+      const m = Number(item.mrp ?? p);
+      return m > p && p > 0 ? (m - p) / m : 0;
+    };
+    products = [...products].sort((a, b) => pct(b) - pct(a));
+  }
+
+  const total = page.hasExactCount ? page.total : offset + products.length;
+  const hasMore = page.hasExactCount ? offset + products.length < total : products.length >= limit;
+
+  return { products, total, hasMore, hasExactCount: page.hasExactCount, activeCategory };
+}
+
+async function fetchLiveCatalog(
+  env,
+  {
+    catLimit = CATALOG_PAGE_SIZE,
+    catOffset = 0,
+    prodLimit = CATALOG_PAGE_SIZE,
+    prodOffset = 0,
+    ttlMs = 0,
+    cacheKey = '',
+  } = {}
+) {
   const cfg = resolveSupabaseConfig(env);
   if (!cfg.hasReadAccess) {
     return {
-      source: 'unconfigured',
-      supabaseConfigured: false,
-      urlConfigured: Boolean(cfg.url),
-      readKeyConfigured: Boolean(cfg.readKey),
+      ...unconfiguredCatalogState(cfg),
       categories: [],
+      categoriesTotal: 0,
+      categoriesHasMore: false,
       products: [],
+      productsTotal: 0,
+      productsHasMore: false,
+      navCategories: [],
+      navProducts: [],
     };
   }
 
-  try {
-    const [catRows, prodRows] = await Promise.all([
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'categories?select=id,name,slug,badge,subtitle,description,image_url,image_path,display_order,is_active,created_at&is_active=eq.true&order=display_order.asc,created_at.asc',
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'products?select=id,category_id,name,slug,sku,brand,dosage_form,pack_size,price,mrp,stock_count,requires_prescription,image_url,image_path,description,is_active,created_at&is_active=eq.true&order=created_at.desc',
-      }),
-    ]);
+  const key = cacheKey || `home:${cfg.url}:${catOffset}:${catLimit}:${prodOffset}:${prodLimit}`;
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'catalog',
+    key,
+    ttlMs,
+    shouldCache: shouldCacheCatalogResult,
+    loader: async () => {
+      try {
+        const [catPage, prodPage] = await Promise.all([
+          supabasePagedRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `categories?select=${CATEGORY_SELECT_FIELDS}&is_active=eq.true&order=display_order.asc,created_at.asc&limit=${catLimit}&offset=${catOffset}`,
+          }),
+          supabasePagedRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `products?select=${PRODUCT_SELECT_FIELDS}&is_active=eq.true&order=created_at.desc&limit=${prodLimit}&offset=${prodOffset}`,
+          }),
+        ]);
 
-    const categories = (Array.isArray(catRows) ? catRows : []).map(serializeCategoryRow);
-    const categoryMap = new Map(categories.map((c) => [c.id, c]));
-    const products = (Array.isArray(prodRows) ? prodRows : []).map((row) =>
-      serializeProductRow(row, categoryMap)
+        const baseCategories = catPage.rows.map(serializeCategoryRow);
+        const categoryMap = await fetchCategoryMapByIds(
+          cfg,
+          prodPage.rows.map((r) => r.category_id),
+          new Map(baseCategories.map((c) => [c.id, c]))
+        );
+        const products = prodPage.rows.map((row) => serializeProductRow(row, categoryMap));
+        const categories =
+          catPage.hasExactCount || prodPage.hasExactCount
+            ? await attachExactProductCounts(cfg, baseCategories)
+            : enrichCategoriesWithCounts(baseCategories, products);
+
+        const categoriesTotal = catPage.hasExactCount
+          ? catPage.total
+          : catOffset + categories.length;
+        const productsTotal = prodPage.hasExactCount
+          ? prodPage.total
+          : prodOffset + products.length;
+
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
+          categories,
+          categoriesTotal,
+          categoriesHasMore: catPage.hasExactCount
+            ? catOffset + categories.length < categoriesTotal
+            : categories.length >= catLimit,
+          products,
+          productsTotal,
+          productsHasMore: prodPage.hasExactCount
+            ? prodOffset + products.length < productsTotal
+            : products.length >= prodLimit,
+          // Navbar reuses the exact same bounded home slice — 0 extra DB calls
+          navCategories: categories.slice(0, CATALOG_PAGE_SIZE),
+          navProducts: products.slice(0, CATALOG_PAGE_SIZE),
+        };
+      } catch (err) {
+        if (isMissingRelationError(err)) {
+          return {
+            source: 'supabase',
+            supabaseConfigured: true,
+            supabaseTablesReady: false,
+            categories: [],
+            categoriesTotal: 0,
+            categoriesHasMore: false,
+            products: [],
+            productsTotal: 0,
+            productsHasMore: false,
+            navCategories: [],
+            navProducts: [],
+          };
+        }
+
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: false,
+          catalogUnavailable: true,
+          warning: 'Storefront catalog is temporarily unavailable.',
+          categories: [],
+          categoriesTotal: 0,
+          categoriesHasMore: false,
+          products: [],
+          productsTotal: 0,
+          productsHasMore: false,
+          navCategories: [],
+          navProducts: [],
+        };
+      }
+    },
+  });
+
+  return { ...value, _cacheStatus: cacheStatus };
+}
+
+async function handleGetCatalogHome(request, env, url) {
+  const { limit: catLimit } = parsePaginationParams(url.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: 12,
+    limitParam: 'catLimit',
+    offsetParam: 'catOffset',
+  });
+  const { limit: prodLimit } = parsePaginationParams(url.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: 12,
+    limitParam: 'prodLimit',
+    offsetParam: 'prodOffset',
+  });
+
+  const catalog = await fetchLiveCatalog(env, {
+    catLimit,
+    catOffset: 0,
+    prodLimit,
+    prodOffset: 0,
+    ttlMs: 60_000,
+  });
+  const { _cacheStatus, ...cleanCatalog } = catalog;
+  const rzp = resolveRazorpayConfig(env);
+  const payload = {
+    ok: true,
+    deliveryConfig: DELIVERY_CONFIG,
+    paymentConfig: {
+      razorpayConfigured: rzp.configured,
+      razorpayMode: rzp.mode,
+    },
+    ...cleanCatalog,
+  };
+
+  if (!shouldCacheCatalogResult(cleanCatalog)) {
+    return jsonResponse(payload);
+  }
+  return cachedPublicJsonResponse(request, payload, {
+    maxAgeSeconds: 60,
+    staleWhileRevalidateSeconds: 300,
+    cacheStatus: _cacheStatus,
+  });
+}
+
+async function handleGetPaginatedCategories(request, env, url) {
+  const cfg = resolveSupabaseConfig(env);
+  const { limit, offset } = parsePaginationParams(url.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const q = url.searchParams.get('q') || '';
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      ...unconfiguredCatalogState(cfg),
+      items: [],
+      categories: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
+    });
+  }
+
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'catalog',
+    key: `cats:${cfg.url}:${offset}:${limit}:${q.trim().toLowerCase().slice(0, 64)}`,
+    ttlMs: 60_000,
+    shouldCache: shouldCacheCatalogResult,
+    loader: async () => {
+      try {
+        const result = await queryPaginatedCategories(cfg, { offset, limit, q });
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
+          items: result.categories,
+          categories: result.categories,
+          total: result.total,
+          offset,
+          limit,
+          hasMore: result.hasMore,
+        };
+      } catch (err) {
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: false,
+          catalogUnavailable: !isMissingRelationError(err),
+          items: [],
+          categories: [],
+          total: 0,
+          offset,
+          limit,
+          hasMore: false,
+        };
+      }
+    },
+  });
+
+  const payload = { ok: true, ...value };
+  if (!shouldCacheCatalogResult(value)) {
+    return jsonResponse(payload);
+  }
+  return cachedPublicJsonResponse(request, payload, {
+    maxAgeSeconds: 60,
+    staleWhileRevalidateSeconds: 300,
+    cacheStatus,
+  });
+}
+
+async function handleGetPaginatedProducts(request, env, url) {
+  const cfg = resolveSupabaseConfig(env);
+  const { limit, offset } = parsePaginationParams(url.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const category = url.searchParams.get('category') || '';
+  const q = url.searchParams.get('q') || '';
+  const rxRaw = String(url.searchParams.get('rx') || 'all').toLowerCase();
+  const rx = rxRaw === 'otc' || rxRaw === 'rx' ? rxRaw : 'all';
+  const sortRaw = String(url.searchParams.get('sort') || 'featured').toLowerCase();
+  const sort = ['featured', 'price_asc', 'price_desc', 'discount'].includes(sortRaw)
+    ? sortRaw
+    : 'featured';
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      ...unconfiguredCatalogState(cfg),
+      items: [],
+      products: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
+      activeCategory: null,
+    });
+  }
+
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'catalog',
+    key: `prods:${cfg.url}:${offset}:${limit}:${category.toLowerCase()}:${rx}:${sort}:${q
+      .trim()
+      .toLowerCase()
+      .slice(0, 64)}`,
+    ttlMs: 60_000,
+    shouldCache: shouldCacheCatalogResult,
+    loader: async () => {
+      try {
+        const result = await queryPaginatedProducts(cfg, {
+          offset,
+          limit,
+          category,
+          q,
+          rx,
+          sort,
+        });
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
+          items: result.products,
+          products: result.products,
+          total: result.total,
+          offset,
+          limit,
+          hasMore: result.hasMore,
+          activeCategory: result.activeCategory || null,
+        };
+      } catch (err) {
+        return {
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: false,
+          catalogUnavailable: !isMissingRelationError(err),
+          items: [],
+          products: [],
+          total: 0,
+          offset,
+          limit,
+          hasMore: false,
+          activeCategory: null,
+        };
+      }
+    },
+  });
+
+  const payload = { ok: true, ...value };
+  if (!shouldCacheCatalogResult(value)) {
+    return jsonResponse(payload);
+  }
+  return cachedPublicJsonResponse(request, payload, {
+    maxAgeSeconds: 60,
+    staleWhileRevalidateSeconds: 300,
+    cacheStatus,
+  });
+}
+
+async function handleGetSingleProduct(request, env, slugOrId) {
+  const cfg = resolveSupabaseConfig(env);
+  const cleanKey = String(slugOrId || '').trim();
+  if (!cleanKey) {
+    return errorResponse('Product identifier is required.', 400);
+  }
+  if (!cfg.hasReadAccess) {
+    return errorResponse('Product not found.', 404);
+  }
+
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'catalog',
+    key: `pdp:${cfg.url}:${cleanKey.toLowerCase()}`,
+    ttlMs: 60_000,
+    shouldCache: (res) => Boolean(res && res.found === true),
+    loader: async () => {
+      try {
+        const filter = UUID_REGEX.test(cleanKey)
+          ? `id=eq.${encodeURIComponent(cleanKey)}`
+          : `slug=eq.${encodeURIComponent(cleanKey)}`;
+        const prodRows = await supabaseRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `products?select=${PRODUCT_SELECT_FIELDS}&${filter}&is_active=eq.true&limit=1`,
+        });
+        const row = Array.isArray(prodRows) ? prodRows[0] : null;
+        if (!row) return { found: false, status: 404 };
+
+        let category = null;
+        if (row.category_id) {
+          const catRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `categories?select=${CATEGORY_SELECT_FIELDS}&id=eq.${encodeURIComponent(
+              row.category_id
+            )}&limit=1`,
+          }).catch(() => []);
+          if (Array.isArray(catRows) && catRows[0]) {
+            category = serializeCategoryRow(catRows[0]);
+          }
+        }
+
+        const categoryMap = category ? new Map([[category.id, category]]) : new Map();
+        const product = serializeProductRow(row, categoryMap);
+
+        let relatedProducts = [];
+        if (row.category_id) {
+          const relRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `products?select=${PRODUCT_SELECT_FIELDS}&category_id=eq.${encodeURIComponent(
+              row.category_id
+            )}&id=neq.${encodeURIComponent(row.id)}&is_active=eq.true&order=created_at.desc&limit=${CATALOG_PAGE_SIZE}`,
+          }).catch(() => []);
+          relatedProducts = (Array.isArray(relRows) ? relRows : []).map((r) =>
+            serializeProductRow(r, categoryMap)
+          );
+        }
+
+        return {
+          found: true,
+          product,
+          category,
+          relatedProducts,
+        };
+      } catch {
+        return { found: false, status: 502 };
+      }
+    },
+  });
+
+  if (!value.found) {
+    return errorResponse(
+      value.status === 502 ? 'Unable to load product details right now.' : 'Product not found.',
+      value.status || 404
     );
+  }
 
-    return {
-      source: 'supabase',
-      supabaseConfigured: true,
-      supabaseTablesReady: true,
-      categories: enrichCategoriesWithCounts(categories, products),
-      products,
-    };
-  } catch (err) {
-    if (isMissingRelationError(err)) {
-      return {
-        source: 'supabase',
-        supabaseConfigured: true,
-        supabaseTablesReady: false,
-        categories: [],
-        products: [],
-      };
-    }
+  return cachedPublicJsonResponse(
+    request,
+    {
+      ok: true,
+      product: value.product,
+      category: value.category,
+      relatedProducts: value.relatedProducts,
+    },
+    { maxAgeSeconds: 60, staleWhileRevalidateSeconds: 300, cacheStatus }
+  );
+}
 
-    return {
-      source: 'supabase',
-      supabaseConfigured: true,
-      supabaseTablesReady: false,
-      catalogUnavailable: true,
-      warning: 'Storefront catalog is temporarily unavailable.',
+async function handleCatalogSearch(request, env, url) {
+  const cfg = resolveSupabaseConfig(env);
+  const { limit } = parsePaginationParams(url.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: 12,
+  });
+  const q = sanitizePostgrestSearchTerm(url.searchParams.get('q') || '');
+
+  if (!cfg.hasReadAccess) {
+    return jsonResponse({
+      ok: true,
+      query: q,
       categories: [],
       products: [],
-    };
+      categoriesTotal: 0,
+      productsTotal: 0,
+    });
   }
+
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'catalog',
+    key: `search:${cfg.url}:${limit}:${q.toLowerCase()}`,
+    ttlMs: 30_000,
+    shouldCache: shouldCacheCatalogResult,
+    loader: async () => {
+      try {
+        const [catRes, prodRes] = await Promise.all([
+          queryPaginatedCategories(cfg, { offset: 0, limit, q }),
+          queryPaginatedProducts(cfg, { offset: 0, limit, q }),
+        ]);
+        return {
+          source: 'supabase',
+          supabaseTablesReady: true,
+          query: q,
+          categories: catRes.categories,
+          categoriesTotal: catRes.total,
+          products: prodRes.products,
+          productsTotal: prodRes.total,
+        };
+      } catch {
+        return {
+          source: 'supabase',
+          supabaseTablesReady: false,
+          catalogUnavailable: true,
+          query: q,
+          categories: [],
+          categoriesTotal: 0,
+          products: [],
+          productsTotal: 0,
+        };
+      }
+    },
+  });
+
+  const payload = { ok: true, ...value };
+  if (!shouldCacheCatalogResult(value)) {
+    return jsonResponse(payload);
+  }
+  return cachedPublicJsonResponse(request, payload, {
+    maxAgeSeconds: 30,
+    staleWhileRevalidateSeconds: 120,
+    cacheStatus,
+  });
 }
 
 async function validateAndPrepareOrderData(payload, env) {
@@ -949,8 +1557,48 @@ export async function handleCatalogAndOrderApi(request, env) {
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
+  if (pathname === '/api/catalog/home' && method === 'GET') {
+    return handleGetCatalogHome(request, env, url);
+  }
+
+  if (pathname === '/api/catalog/categories' && method === 'GET') {
+    return handleGetPaginatedCategories(request, env, url);
+  }
+
+  if (pathname === '/api/catalog/products' && method === 'GET') {
+    return handleGetPaginatedProducts(request, env, url);
+  }
+
+  if (pathname.startsWith('/api/catalog/product/') && method === 'GET') {
+    const slugOrId = decodeURIComponent(pathname.slice('/api/catalog/product/'.length));
+    return handleGetSingleProduct(request, env, slugOrId);
+  }
+
+  if (pathname === '/api/catalog/search' && method === 'GET') {
+    return handleCatalogSearch(request, env, url);
+  }
+
   if (pathname === '/api/catalog' && method === 'GET') {
-    const catalog = await fetchLiveCatalog(env);
+    const { limit: catLimit, offset: catOffset } = parsePaginationParams(url.searchParams, {
+      defaultLimit: CATALOG_PAGE_SIZE,
+      maxLimit: MAX_CATALOG_PAGE_SIZE,
+      limitParam: 'catLimit',
+      offsetParam: 'catOffset',
+    });
+    const { limit: prodLimit, offset: prodOffset } = parsePaginationParams(url.searchParams, {
+      defaultLimit: CATALOG_PAGE_SIZE,
+      maxLimit: MAX_CATALOG_PAGE_SIZE,
+      limitParam: 'limit',
+      offsetParam: 'offset',
+    });
+    const catalog = await fetchLiveCatalog(env, {
+      catLimit,
+      catOffset,
+      prodLimit,
+      prodOffset,
+      ttlMs: 0, // Coalesce concurrent requests without returning stale no-store responses
+    });
+    const { _cacheStatus: _omitCache, ...cleanCatalog } = catalog;
     const rzp = resolveRazorpayConfig(env);
     return jsonResponse({
       ok: true,
@@ -959,7 +1607,7 @@ export async function handleCatalogAndOrderApi(request, env) {
         razorpayConfigured: rzp.configured,
         razorpayMode: rzp.mode,
       },
-      ...catalog,
+      ...cleanCatalog,
     });
   }
 

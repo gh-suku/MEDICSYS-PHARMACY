@@ -1,31 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
 import { ProductCard } from './ProductCard';
 
 /**
  * 1mg-inspired Trending / Popular Products shelf on the Homepage.
+ * Renders strictly 3 products initially and appends 3 more per click
+ * ("Show Next 3 More") from the paginated backend API + client cache.
  */
 export function PopularProducts({
   products = [],
+  productsTotal = null,
+  productsHasMore = false,
+  loadingMoreProducts = false,
+  onLoadMoreProducts = null,
   cartItems = [],
   onAddToCart,
   onUpdateQty,
 }) {
   const { t } = useLanguage();
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(max-width: 640px)');
-    const onChange = (e) => setIsMobile(e.matches);
-    setIsMobile(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const [visibleLimit, setVisibleLimit] = useState(CATALOG_PAGE_SIZE);
 
   const cartQtyById = useMemo(() => {
     const map = new Map();
@@ -37,7 +33,29 @@ export function PopularProducts({
 
   if (!products || products.length === 0) return null;
 
-  const visibleProducts = products.slice(0, isMobile ? 4 : 8);
+  const totalCount =
+    Number.isFinite(Number(productsTotal)) && Number(productsTotal) >= products.length
+      ? Number(productsTotal)
+      : products.length;
+
+  const visibleProducts = products.slice(0, visibleLimit);
+  const hasMoreLocal = visibleLimit < products.length;
+  const hasMoreRemote = Boolean(productsHasMore && onLoadMoreProducts);
+  const hasMore = hasMoreLocal || hasMoreRemote;
+
+  const handleShowNext = async () => {
+    const nextLimit = visibleLimit + CATALOG_PAGE_SIZE;
+    if (nextLimit <= products.length || !hasMoreRemote) {
+      setVisibleLimit(nextLimit);
+      return;
+    }
+    await onLoadMoreProducts?.();
+    setVisibleLimit(nextLimit);
+  };
+
+  const handleShowFewer = () => {
+    setVisibleLimit(CATALOG_PAGE_SIZE);
+  };
 
   return (
     <section id="popular-products" className="section section--soft">
@@ -53,7 +71,7 @@ export function PopularProducts({
           </div>
 
           <AppLink to="/products" className="btn btn--primary">
-            <span>{t('popular.viewAll', { count: products.length })}</span>
+            <span>{t('popular.viewAll', { count: totalCount })}</span>
             <ArrowRight size={17} aria-hidden="true" />
           </AppLink>
         </div>
@@ -69,6 +87,36 @@ export function PopularProducts({
             />
           ))}
         </div>
+
+        {(hasMore || visibleLimit > CATALOG_PAGE_SIZE) && (
+          <div className="products-view-more-wrap">
+            {hasMore && (
+              <button
+                type="button"
+                className="btn btn--secondary"
+                disabled={loadingMoreProducts}
+                onClick={handleShowNext}
+              >
+                <span>
+                  {loadingMoreProducts
+                    ? t('common.loadingMore')
+                    : t('popular.showNext')}
+                </span>
+                <ChevronDown size={17} aria-hidden="true" />
+              </button>
+            )}
+            {visibleLimit > CATALOG_PAGE_SIZE && (
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={handleShowFewer}
+              >
+                <span>{t('popular.showFewer')}</span>
+                <ChevronUp size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

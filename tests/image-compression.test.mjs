@@ -232,13 +232,47 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
           res.end(JSON.stringify(obj));
         };
 
-        if (pathname === '/api/catalog') {
+        if (pathname === '/api/catalog' || pathname === '/api/catalog/home') {
           return sendJson({
             ok: true,
             source: 'supabase',
+            supabaseConfigured: true,
+            supabaseTablesReady: true,
             deliveryConfig: DELIVERY_CONFIG,
             categories: [MOCK_ADMIN_CATEGORY],
-            products: createdProducts,
+            categoriesTotal: 1,
+            categoriesHasMore: false,
+            products: createdProducts.slice(0, 3),
+            productsTotal: createdProducts.length,
+            productsHasMore: createdProducts.length > 3,
+          });
+        }
+        if (pathname === '/api/catalog/products') {
+          return sendJson({
+            ok: true,
+            source: 'supabase',
+            supabaseConfigured: true,
+            supabaseTablesReady: true,
+            items: createdProducts.slice(0, 3),
+            products: createdProducts.slice(0, 3),
+            total: createdProducts.length,
+            offset: 0,
+            limit: 3,
+            hasMore: createdProducts.length > 3,
+          });
+        }
+        if (pathname === '/api/catalog/categories') {
+          return sendJson({
+            ok: true,
+            source: 'supabase',
+            supabaseConfigured: true,
+            supabaseTablesReady: true,
+            items: [MOCK_ADMIN_CATEGORY],
+            categories: [MOCK_ADMIN_CATEGORY],
+            total: 1,
+            offset: 0,
+            limit: 3,
+            hasMore: false,
           });
         }
         if (pathname === '/api/auth/me') return sendJson({ ok: true, authenticated: false, user: null });
@@ -255,8 +289,10 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
         if (pathname === '/api/admin/overview') {
           return sendJson({
             ok: true,
+            countsOnly: true,
             admin: { id: 'a1', fullName: 'Raju Kumar', email: 'admin@medicsyspharmacy.in', role: 'admin' },
             supabase: { urlConfigured: true, hasReadAccess: true, hasWriteAccess: true, tablesReady: true, servicesTablesReady: true, bucketName: 'medicsys-catalog' },
+            counts: { categories: 1, products: createdProducts.length, orders: 0, doctors: 0, doctorBookings: 0, labTests: 0, labBookings: 0, physiotherapyServices: 0, physiotherapyBookings: 0, vaccinationServices: 0, vaccinationBookings: 0, prescriptions: 0, prescriptionsNew: 0, deliveryStaff: 0, deliveryStaffActive: 0, registeredUsers: 0 },
             categories: [MOCK_ADMIN_CATEGORY],
             products: createdProducts,
             doctors: [],
@@ -267,6 +303,40 @@ test('ImageCompression E2E: browser compresses wide & tall uploads proportionall
             labBookings: [],
             orders: [],
           });
+        }
+        if (pathname === '/api/admin/options/categories') {
+          return sendJson({
+            ok: true,
+            resource: 'categories',
+            options: [{ id: MOCK_ADMIN_CATEGORY.id, name: MOCK_ADMIN_CATEGORY.name, slug: MOCK_ADMIN_CATEGORY.slug }],
+          });
+        }
+        if (pathname === '/api/admin/list/products') {
+          return sendJson({
+            ok: true,
+            resource: 'products',
+            items: createdProducts.slice(0, 3),
+            total: createdProducts.length,
+            offset: 0,
+            limit: 3,
+            hasMore: createdProducts.length > 3,
+            tablesReady: true,
+          });
+        }
+        if (pathname === '/api/admin/list/categories') {
+          return sendJson({
+            ok: true,
+            resource: 'categories',
+            items: [MOCK_ADMIN_CATEGORY],
+            total: 1,
+            offset: 0,
+            limit: 3,
+            hasMore: false,
+            tablesReady: true,
+          });
+        }
+        if (pathname.startsWith('/api/admin/list/') || pathname.startsWith('/api/admin/options/')) {
+          return sendJson({ ok: true, items: [], options: [], total: 0, offset: 0, limit: 3, hasMore: false, tablesReady: true });
         }
 
         if (pathname === '/api/admin/products' && req.method === 'POST') {

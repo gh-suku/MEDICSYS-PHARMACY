@@ -28,8 +28,15 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { AdminPaginationBar } from '../components/AdminPaginationBar';
 import { QrPassCard } from '../components/QrPassCard';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { AppLink, useRouter } from '../router/RouterContext';
+import {
+  ALL_CATEGORY_PRESET_URLS,
+  DEFAULT_CATEGORY_ICON_PRESETS,
+  GENERATED_CATEGORY_IMAGE_PRESETS,
+} from '../data/categoryImagePresets';
 import {
   addDoctorSlotsInSupabase,
   addLabSlotsInSupabase,
@@ -42,6 +49,7 @@ import {
   createPhysioServiceInSupabase,
   createProductInSupabase,
   createVaccinationServiceInSupabase,
+  deleteCategoryImageInSupabase,
   deleteCategoryInSupabase,
   deleteDeliveryStaffInSupabase,
   deleteDoctorInSupabase,
@@ -54,8 +62,11 @@ import {
   deleteProductInSupabase,
   deleteVaccinationServiceInSupabase,
   deleteVaccinationSlotInSupabase,
-  fetchAdminOverview,
+  fetchAdminCountsOverview,
+  fetchAdminList,
+  fetchAdminOptions,
   logoutAdmin,
+  updateCategoryInSupabase,
   updateDeliveryStaffInSupabase,
   updateOrderDeliveryInSupabase,
   updatePhysioBookingInSupabase,
@@ -65,6 +76,7 @@ import {
   updateVaccinationServiceInSupabase,
 } from '../services/adminApi';
 import { compressImageForUpload, formatByteSize } from '../utils/imageCompression';
+import { applySafeImageFallback } from '../utils/catalogCache';
 
 const ADMIN_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, route: '/admin' },
@@ -149,15 +161,6 @@ const DOSAGE_FORMS = [
   'First Aid',
 ];
 
-const DEFAULT_CATEGORY_IMAGES = [
-  { label: 'Tablets & Capsules Icon', url: '/images/products/tablets-capsules.svg' },
-  { label: 'Syrups & Suspensions Icon', url: '/images/products/syrups-suspensions.svg' },
-  { label: 'Health Supplements Icon', url: '/images/products/health-supplements.svg' },
-  { label: 'Personal Care Icon', url: '/images/products/personal-care.svg' },
-  { label: 'Healthcare Essentials Icon', url: '/images/products/healthcare-essentials.svg' },
-  { label: 'Medical Devices Icon', url: '/images/products/medical-devices.svg' },
-];
-
 function toSlug(value) {
   return String(value || '')
     .trim()
@@ -198,11 +201,46 @@ function formatAdminError(err) {
  * Persists categories, product metadata, and product images directly to Supabase
  * Postgres + Supabase Storage bucket (`medicsys-catalog`).
  */
+const ADMIN_EMPTY_COUNTS = {
+  categories: 0,
+  products: 0,
+  orders: 0,
+  doctors: 0,
+  doctorSlots: 0,
+  doctorBookings: 0,
+  labTests: 0,
+  labSlots: 0,
+  labBookings: 0,
+  physiotherapyServices: 0,
+  physiotherapySlots: 0,
+  physiotherapyBookings: 0,
+  vaccinationServices: 0,
+  vaccinationSlots: 0,
+  vaccinationBookings: 0,
+  prescriptions: 0,
+  prescriptionsNew: 0,
+  deliveryStaff: 0,
+  deliveryStaffActive: 0,
+  registeredUsers: 0,
+};
+
+const EMPTY_META = { total: 0, hasMore: false, loading: false, loadingMore: false, loaded: false };
+
 export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalogChanged }) {
   const { pathname, navigate } = useRouter();
   const [activeTab, setActiveTab] = useState(() => getTabFromPath(pathname));
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [supabaseStatus, setSupabaseStatus] = useState(null);
+  const [counts, setCounts] = useState(ADMIN_EMPTY_COUNTS);
+  const [pageMeta, setPageMeta] = useState({});
+  const [searchTerms, setSearchTerms] = useState({});
+  const [categoryOptions, setCategoryOptions] = useState([]);
+  const [doctorOptions, setDoctorOptions] = useState([]);
+  const [labTestOptions, setLabTestOptions] = useState([]);
+  const [physioOptions, setPhysioOptions] = useState([]);
+  const [vacOptions, setVacOptions] = useState([]);
+  const [userOptions, setUserOptions] = useState([]);
+
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -240,7 +278,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [successMsg, setSuccessMsg] = useState('');
   const [successLink, setSuccessLink] = useState(null);
 
-  // Add Category Form State
+  // Add / Edit Category Form State
+  const [editingCategoryId, setEditingCategoryId] = useState('');
+  const [editingCategoryImageUrl, setEditingCategoryImageUrl] = useState('');
+  const [editingCategoryImagePath, setEditingCategoryImagePath] = useState('');
+  const [confirmDeleteCatImage, setConfirmDeleteCatImage] = useState(false);
+  const [deletingCatImage, setDeletingCatImage] = useState(false);
+  const [togglingCategoryId, setTogglingCategoryId] = useState('');
   const [catName, setCatName] = useState('');
   const [catSlug, setCatSlug] = useState('');
   const [catSlugTouched, setCatSlugTouched] = useState(false);
@@ -248,7 +292,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [catSubtitle, setCatSubtitle] = useState('');
   const [catDescription, setCatDescription] = useState('');
   const [catOrder, setCatOrder] = useState('17');
-  const [catPresetImage, setCatPresetImage] = useState(DEFAULT_CATEGORY_IMAGES[0].url);
+  const [catPresetImage, setCatPresetImage] = useState(DEFAULT_CATEGORY_ICON_PRESETS[0].url);
   const [catImageFile, setCatImageFile] = useState(null);
   const [catImagePreview, setCatImagePreview] = useState('');
   const [catImageMeta, setCatImageMeta] = useState(null);
@@ -256,6 +300,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
   const [catFileInputKey, setCatFileInputKey] = useState(0);
   const [catActive, setCatActive] = useState(true);
   const [savingCategory, setSavingCategory] = useState(false);
+  const catFormRef = useRef(null);
 
   // Add Product Form State (Name, Price, Image -> Supabase Bucket + DB)
   const [prodName, setProdName] = useState('');
@@ -365,6 +410,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
   const catUploadSeqRef = useRef(0);
   const prodUploadSeqRef = useRef(0);
+  const onAdminLogoutRef = useRef(onAdminLogout);
+  const navigateRef = useRef(navigate);
+  const loadedOptionsRef = useRef(new Set());
+  const loadedTabsRef = useRef(new Set());
+  const listReqSeqRef = useRef({});
+  const searchTimersRef = useRef({});
+
+  useEffect(() => {
+    onAdminLogoutRef.current = onAdminLogout;
+  }, [onAdminLogout]);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   useEffect(() => {
     setActiveTab(getTabFromPath(pathname));
@@ -382,102 +441,285 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     };
   }, [prodImagePreview]);
 
+  useEffect(
+    () => () => {
+      Object.values(searchTimersRef.current).forEach((timerId) => clearTimeout(timerId));
+    },
+    []
+  );
+
+  const handleAdminAuthError = useCallback((err) => {
+    if (err?.status === 401) {
+      onAdminLogoutRef.current?.();
+      navigateRef.current('/admin/login');
+      return true;
+    }
+    return false;
+  }, []);
+
+  const bumpCount = useCallback((key, delta) => {
+    setCounts((prev) => ({
+      ...prev,
+      [key]: Math.max(0, Number(prev[key] || 0) + delta),
+    }));
+  }, []);
+
+  const applyResourceItems = useCallback((resource, items, { append = false } = {}) => {
+    const mergeUnique = (prev, next) => {
+      if (!append) return next;
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...next.filter((x) => !seen.has(x.id))];
+    };
+
+    switch (resource) {
+      case 'categories':
+        setCategories((prev) => mergeUnique(prev, items));
+        break;
+      case 'products':
+        setProducts((prev) => mergeUnique(prev, items));
+        break;
+      case 'orders':
+        setOrders((prev) => mergeUnique(prev, items));
+        break;
+      case 'doctors':
+        setDoctors((prev) => mergeUnique(prev, items));
+        break;
+      case 'doctor-slots':
+        setDoctorSlots((prev) => mergeUnique(prev, items));
+        break;
+      case 'doctor-bookings':
+        setDoctorBookings((prev) => mergeUnique(prev, items));
+        break;
+      case 'lab-tests':
+        setLabTests((prev) => mergeUnique(prev, items));
+        break;
+      case 'lab-slots':
+        setLabSlots((prev) => mergeUnique(prev, items));
+        break;
+      case 'lab-bookings':
+        setLabBookings((prev) => mergeUnique(prev, items));
+        break;
+      case 'physiotherapy':
+        setPhysioServices((prev) => mergeUnique(prev, items));
+        break;
+      case 'physiotherapy-slots':
+        setPhysioSlots((prev) => mergeUnique(prev, items));
+        break;
+      case 'physiotherapy-bookings':
+        setPhysioBookings((prev) => mergeUnique(prev, items));
+        break;
+      case 'vaccination':
+        setVacServices((prev) => mergeUnique(prev, items));
+        break;
+      case 'vaccination-slots':
+        setVacSlots((prev) => mergeUnique(prev, items));
+        break;
+      case 'vaccination-bookings':
+        setVacBookings((prev) => mergeUnique(prev, items));
+        break;
+      case 'prescriptions':
+        setPrescriptions((prev) => mergeUnique(prev, items));
+        setRxEdits((prev) => {
+          const next = { ...prev };
+          for (const rx of items) {
+            if (!next[rx.id]) {
+              next[rx.id] = {
+                status: rx.status || 'submitted',
+                quotedTotalInr:
+                  rx.quotedTotalInr !== null && rx.quotedTotalInr !== undefined
+                    ? String(rx.quotedTotalInr)
+                    : '',
+                adminNotes: rx.adminNotes || '',
+              };
+            }
+          }
+          return next;
+        });
+        break;
+      case 'delivery-staff':
+        setDeliveryStaff((prev) => mergeUnique(prev, items));
+        break;
+      case 'users':
+        setRegisteredUsers((prev) => mergeUnique(prev, items));
+        break;
+      default:
+        break;
+    }
+  }, []);
+
+  const loadResource = useCallback(
+    async (resource, { offset = 0, append = false, q = '', limit = CATALOG_PAGE_SIZE } = {}) => {
+      const seq = (listReqSeqRef.current[resource] || 0) + 1;
+      listReqSeqRef.current[resource] = seq;
+      setPageMeta((prev) => ({
+        ...prev,
+        [resource]: {
+          ...(prev[resource] || EMPTY_META),
+          loading: !append,
+          loadingMore: append,
+        },
+      }));
+      try {
+        const res = await fetchAdminList(resource, { offset, limit, q });
+        if (listReqSeqRef.current[resource] !== seq) return;
+        const items = Array.isArray(res?.items) ? res.items : [];
+        applyResourceItems(resource, items, { append });
+        setPageMeta((prev) => ({
+          ...prev,
+          [resource]: {
+            total: Number(res?.total ?? offset + items.length),
+            hasMore: Boolean(res?.hasMore),
+            loading: false,
+            loadingMore: false,
+            loaded: true,
+          },
+        }));
+      } catch (err) {
+        if (handleAdminAuthError(err)) return;
+        if (listReqSeqRef.current[resource] !== seq) return;
+        setPageMeta((prev) => ({
+          ...prev,
+          [resource]: {
+            ...(prev[resource] || EMPTY_META),
+            loading: false,
+            loadingMore: false,
+            loaded: true,
+          },
+        }));
+        setErrorMsg(formatAdminError(err));
+      }
+    },
+    [applyResourceItems, handleAdminAuthError]
+  );
+
+  const loadOptionsOnce = useCallback(
+    async (resource, force = false) => {
+      if (!force && loadedOptionsRef.current.has(resource)) return;
+      loadedOptionsRef.current.add(resource);
+      try {
+        const res = await fetchAdminOptions(resource, { limit: 50 });
+        const opts = Array.isArray(res?.options) ? res.options : [];
+        if (resource === 'categories') {
+          setCategoryOptions(opts);
+          if (opts.length > 0) {
+            setProdCategoryId((prev) => (opts.some((c) => c.id === prev) ? prev : opts[0].id));
+          }
+        } else if (resource === 'doctors') {
+          setDoctorOptions(opts);
+          if (opts.length > 0) {
+            setSlotDoctorId((prev) => (opts.some((d) => d.id === prev) ? prev : opts[0].id));
+          }
+        } else if (resource === 'lab-tests') {
+          setLabTestOptions(opts);
+          if (opts.length > 0) {
+            setLabSlotTestId((prev) => (opts.some((t) => t.id === prev) ? prev : opts[0].id));
+          }
+        } else if (resource === 'physiotherapy') {
+          setPhysioOptions(opts);
+          if (opts.length > 0) {
+            setPhysioSlotServiceId((prev) => (opts.some((s) => s.id === prev) ? prev : opts[0].id));
+          }
+        } else if (resource === 'vaccination') {
+          setVacOptions(opts);
+          if (opts.length > 0) {
+            setVacSlotServiceId((prev) => (opts.some((s) => s.id === prev) ? prev : opts[0].id));
+          }
+        } else if (resource === 'users') {
+          setUserOptions(opts);
+          setRegisteredUsers((prev) => (prev.length > 0 ? prev : opts));
+        }
+      } catch {
+        loadedOptionsRef.current.delete(resource);
+      }
+    },
+    []
+  );
+
+  // Ultra-lightweight count-only KPI overview — transfers 0 table rows and 0 images!
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
     try {
-      const res = await fetchAdminOverview();
-      const loadedCats = Array.isArray(res?.categories) ? res.categories : [];
-      const loadedProds = Array.isArray(res?.products) ? res.products : [];
-      const loadedOrders = Array.isArray(res?.orders) ? res.orders : [];
-      const loadedDocs = Array.isArray(res?.doctors) ? res.doctors : [];
-      const loadedDocSlots = Array.isArray(res?.doctorSlots) ? res.doctorSlots : [];
-      const loadedDocBookings = Array.isArray(res?.doctorBookings) ? res.doctorBookings : [];
-      const loadedTests = Array.isArray(res?.labTests) ? res.labTests : [];
-      const loadedLabSlots = Array.isArray(res?.labSlots) ? res.labSlots : [];
-      const loadedLabBookings = Array.isArray(res?.labBookings) ? res.labBookings : [];
-      const loadedPhysioServices = Array.isArray(res?.physiotherapyServices) ? res.physiotherapyServices : [];
-      const loadedPhysioSlots = Array.isArray(res?.physiotherapySlots) ? res.physiotherapySlots : [];
-      const loadedPhysioBookings = Array.isArray(res?.physiotherapyBookings) ? res.physiotherapyBookings : [];
-      const loadedVacServices = Array.isArray(res?.vaccinationServices) ? res.vaccinationServices : [];
-      const loadedVacSlots = Array.isArray(res?.vaccinationSlots) ? res.vaccinationSlots : [];
-      const loadedVacBookings = Array.isArray(res?.vaccinationBookings) ? res.vaccinationBookings : [];
-      const loadedRx = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
-      const loadedStaff = Array.isArray(res?.deliveryStaff) ? res.deliveryStaff : [];
-      const loadedUsers = Array.isArray(res?.registeredUsers) ? res.registeredUsers : [];
+      const res = await fetchAdminCountsOverview();
       setSupabaseStatus(res?.supabase || null);
-      setCategories(loadedCats);
-      setProducts(loadedProds);
-      setOrders(loadedOrders);
-      setDoctors(loadedDocs);
-      setDoctorSlots(loadedDocSlots);
-      setDoctorBookings(loadedDocBookings);
-      setLabTests(loadedTests);
-      setLabSlots(loadedLabSlots);
-      setLabBookings(loadedLabBookings);
-      setPhysioServices(loadedPhysioServices);
-      setPhysioSlots(loadedPhysioSlots);
-      setPhysioBookings(loadedPhysioBookings);
-      setVacServices(loadedVacServices);
-      setVacSlots(loadedVacSlots);
-      setVacBookings(loadedVacBookings);
-      setPrescriptions(loadedRx);
-      setDeliveryStaff(loadedStaff);
-      setRegisteredUsers(loadedUsers);
-      setRxEdits(
-        Object.fromEntries(
-          loadedRx.map((rx) => [
-            rx.id,
-            {
-              status: rx.status || 'submitted',
-              quotedTotalInr:
-                rx.quotedTotalInr !== null && rx.quotedTotalInr !== undefined
-                  ? String(rx.quotedTotalInr)
-                  : '',
-              adminNotes: rx.adminNotes || '',
-            },
-          ])
-        )
-      );
-      if (loadedCats.length > 0) {
-        setProdCategoryId((prev) =>
-          loadedCats.some((c) => c.id === prev) ? prev : loadedCats[0].id
-        );
-      }
-      if (loadedDocs.length > 0) {
-        setSlotDoctorId((prev) =>
-          loadedDocs.some((d) => d.id === prev) ? prev : loadedDocs[0].id
-        );
-      }
-      if (loadedTests.length > 0) {
-        setLabSlotTestId((prev) =>
-          loadedTests.some((t) => t.id === prev) ? prev : loadedTests[0].id
-        );
-      }
-      if (loadedPhysioServices.length > 0) {
-        setPhysioSlotServiceId((prev) =>
-          loadedPhysioServices.some((s) => s.id === prev) ? prev : loadedPhysioServices[0].id
-        );
-      }
-      if (loadedVacServices.length > 0) {
-        setVacSlotServiceId((prev) =>
-          loadedVacServices.some((s) => s.id === prev) ? prev : loadedVacServices[0].id
-        );
+      if (res?.counts && typeof res.counts === 'object') {
+        setCounts((prev) => ({ ...prev, ...res.counts }));
       }
     } catch (err) {
-      if (err.status === 401) {
-        onAdminLogout?.();
-        navigate('/admin/login');
-        return;
-      }
+      if (handleAdminAuthError(err)) return;
       setErrorMsg(formatAdminError(err));
     } finally {
       setLoadingOverview(false);
     }
-  }, [navigate, onAdminLogout]);
+  }, [handleAdminAuthError]);
 
   useEffect(() => {
     loadOverview();
   }, [loadOverview]);
+
+  // Lazy tab-scoped loading: ONLY fetch the active tab's 3-item page (cached after first visit)
+  useEffect(() => {
+    if (activeTab === 'overview' || loadedTabsRef.current.has(activeTab)) return;
+    loadedTabsRef.current.add(activeTab);
+
+    if (activeTab === 'categories') {
+      loadResource('categories');
+    } else if (activeTab === 'products') {
+      loadResource('products');
+      loadOptionsOnce('categories');
+    } else if (activeTab === 'prescriptions') {
+      loadResource('prescriptions');
+    } else if (activeTab === 'doctors') {
+      loadResource('doctors');
+      loadResource('doctor-slots');
+      loadResource('doctor-bookings');
+      loadOptionsOnce('doctors');
+    } else if (activeTab === 'lab-tests') {
+      loadResource('lab-tests');
+      loadResource('lab-slots');
+      loadResource('lab-bookings');
+      loadOptionsOnce('lab-tests');
+      loadOptionsOnce('doctors');
+    } else if (activeTab === 'physiotherapy') {
+      loadResource('physiotherapy');
+      loadResource('physiotherapy-slots');
+      loadResource('physiotherapy-bookings');
+      loadOptionsOnce('physiotherapy');
+      loadOptionsOnce('doctors');
+    } else if (activeTab === 'vaccination') {
+      loadResource('vaccination');
+      loadResource('vaccination-slots');
+      loadResource('vaccination-bookings');
+      loadOptionsOnce('vaccination');
+      loadOptionsOnce('doctors');
+    } else if (activeTab === 'orders') {
+      loadResource('orders');
+      loadResource('delivery-staff', { limit: 15 });
+      loadOptionsOnce('users');
+    } else if (activeTab === 'delivery-staff') {
+      loadResource('delivery-staff');
+      loadOptionsOnce('users');
+    }
+  }, [activeTab, loadResource, loadOptionsOnce]);
+
+  const handleResourceSearchChange = (resource, nextValue) => {
+    setSearchTerms((prev) => ({ ...prev, [resource]: nextValue }));
+    if (searchTimersRef.current[resource]) {
+      clearTimeout(searchTimersRef.current[resource]);
+    }
+    searchTimersRef.current[resource] = setTimeout(() => {
+      loadResource(resource, { offset: 0, append: false, q: nextValue.trim() });
+    }, 300);
+  };
+
+  const getMeta = (resource) => pageMeta[resource] || EMPTY_META;
+
+  const refreshResource = (resource) => {
+    loadResource(resource, {
+      offset: 0,
+      append: false,
+      q: String(searchTerms[resource] || '').trim(),
+    });
+  };
 
   const switchTab = (tab) => {
     setErrorMsg('');
@@ -554,6 +796,52 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const resetCategoryForm = () => {
+    setEditingCategoryId('');
+    setEditingCategoryImageUrl('');
+    setEditingCategoryImagePath('');
+    setConfirmDeleteCatImage(false);
+    setCatName('');
+    setCatSlug('');
+    setCatSlugTouched(false);
+    setCatBadge('Essential Care');
+    setCatSubtitle('');
+    setCatDescription('');
+    setCatOrder('17');
+    setCatPresetImage(DEFAULT_CATEGORY_ICON_PRESETS[0].url);
+    setCatActive(true);
+    setCatImageFile(null);
+    setCatImageMeta(null);
+    setCatFileInputKey((k) => k + 1);
+    if (catImagePreview) URL.revokeObjectURL(catImagePreview);
+    setCatImagePreview('');
+  };
+
+  const startEditCategory = (cat) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setConfirmDeleteCatImage(false);
+    setEditingCategoryId(cat.id);
+    setEditingCategoryImageUrl(cat.imageUrl || '/images/products/tablets-capsules.svg');
+    setEditingCategoryImagePath(cat.imagePath || '');
+    setCatName(cat.name || '');
+    setCatSlug(cat.slug || '');
+    setCatSlugTouched(true);
+    setCatBadge(cat.badge || 'Essential Care');
+    setCatSubtitle(cat.subtitle || '');
+    setCatDescription(cat.description || '');
+    setCatOrder(String(cat.displayOrder ?? 10));
+    setCatActive(cat.isActive !== false);
+    setCatPresetImage(ALL_CATEGORY_PRESET_URLS.has(cat.imageUrl) ? cat.imageUrl : '');
+    setCatImageFile(null);
+    setCatImageMeta(null);
+    setCatFileInputKey((k) => k + 1);
+    if (catImagePreview) URL.revokeObjectURL(catImagePreview);
+    setCatImagePreview('');
+    catFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleCategorySubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -572,29 +860,49 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       formData.append('isActive', String(catActive));
       if (catImageFile) {
         formData.append('imageFile', catImageFile);
-      } else {
+      } else if (catPresetImage) {
         formData.append('imageUrl', catPresetImage);
       }
 
-      const res = await createCategoryInSupabase(formData);
-      setCategories((prev) => [...prev, res.category]);
-      setProdCategoryId((prev) => prev || res.category.id);
-      onCatalogChanged?.();
-      setSuccessMsg(`Category "${res.category.name}" has been added.`);
-      setSuccessLink({
-        label: 'View Category on Storefront',
-        to: `/category/${encodeURIComponent(res.category.slug)}`,
-      });
-      setCatName('');
-      setCatSlug('');
-      setCatSlugTouched(false);
-      setCatSubtitle('');
-      setCatDescription('');
-      setCatImageFile(null);
-      setCatImageMeta(null);
-      setCatFileInputKey((k) => k + 1);
-      if (catImagePreview) URL.revokeObjectURL(catImagePreview);
-      setCatImagePreview('');
+      if (editingCategoryId) {
+        const res = await updateCategoryInSupabase(editingCategoryId, formData);
+        setCategories((prev) =>
+          prev
+            .map((item) => (item.id === editingCategoryId ? res.category : item))
+            .sort((a, b) => (a.displayOrder ?? 10) - (b.displayOrder ?? 10))
+        );
+        onCatalogChanged?.();
+        let cleanupNote = '';
+        if (res.previousImageDeleted) {
+          cleanupNote = ' Previous unused image was deleted.';
+        } else if (res.imageCleanupStatus === 'still_in_use') {
+          cleanupNote = ' Previous image was kept because another item still uses it.';
+        }
+        setSuccessMsg(`Category "${res.category.name}" has been updated.${cleanupNote}`);
+        setSuccessLink({
+          label: 'View Category on Storefront',
+          to: `/category/${encodeURIComponent(res.category.slug)}`,
+        });
+        resetCategoryForm();
+      } else {
+        const res = await createCategoryInSupabase(formData);
+        setCategories((prev) =>
+          [res.category, ...prev].sort((a, b) => (a.displayOrder ?? 10) - (b.displayOrder ?? 10))
+        );
+        setCategoryOptions((prev) => [
+          ...prev.filter((c) => c.id !== res.category.id),
+          { id: res.category.id, name: res.category.name, slug: res.category.slug },
+        ]);
+        bumpCount('categories', 1);
+        setProdCategoryId((prev) => prev || res.category.id);
+        onCatalogChanged?.();
+        setSuccessMsg(`Category "${res.category.name}" has been added.`);
+        setSuccessLink({
+          label: 'View Category on Storefront',
+          to: `/category/${encodeURIComponent(res.category.slug)}`,
+        });
+        resetCategoryForm();
+      }
     } catch (err) {
       if (err.status === 401) {
         onAdminLogout?.();
@@ -607,15 +915,97 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     }
   };
 
+  const handleDeleteCategoryImage = async () => {
+    if (!editingCategoryId) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setDeletingCatImage(true);
+    try {
+      const res = await deleteCategoryImageInSupabase(editingCategoryId);
+      setCategories((prev) =>
+        prev.map((item) => (item.id === editingCategoryId ? res.category : item))
+      );
+      setEditingCategoryImageUrl(res.category.imageUrl || '/images/products/tablets-capsules.svg');
+      setEditingCategoryImagePath(res.category.imagePath || '');
+      setCatPresetImage(
+        ALL_CATEGORY_PRESET_URLS.has(res.category.imageUrl)
+          ? res.category.imageUrl
+          : DEFAULT_CATEGORY_ICON_PRESETS[0].url
+      );
+      setConfirmDeleteCatImage(false);
+      onCatalogChanged?.();
+      if (res.previousImageDeleted) {
+        setSuccessMsg(
+          `Previous image for "${res.category.name}" was deleted. You can now upload or select a new image.`
+        );
+      } else if (res.imageCleanupStatus === 'still_in_use') {
+        setSuccessMsg(
+          `Image detached from "${res.category.name}". The stored file was kept because another item still uses it.`
+        );
+      } else {
+        setSuccessMsg(`Image for "${res.category.name}" was reset to the default icon.`);
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        onAdminLogout?.();
+        navigate('/admin/login');
+        return;
+      }
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setDeletingCatImage(false);
+    }
+  };
+
+  const handleToggleCategoryActive = async (cat) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSuccessLink(null);
+    setTogglingCategoryId(cat.id);
+    try {
+      const nextActive = !(cat.isActive !== false);
+      const res = await updateCategoryInSupabase(cat.id, { isActive: nextActive });
+      setCategories((prev) =>
+        prev.map((item) => (item.id === cat.id ? res.category : item))
+      );
+      if (editingCategoryId === cat.id) {
+        setCatActive(nextActive);
+      }
+      onCatalogChanged?.();
+      setSuccessMsg(
+        `${nextActive ? 'Activated' : 'Hidden'} category "${cat.name}" on storefront.`
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        onAdminLogout?.();
+        navigate('/admin/login');
+        return;
+      }
+      setErrorMsg(formatAdminError(err));
+    } finally {
+      setTogglingCategoryId('');
+    }
+  };
+
   const handleDeleteCategory = async (cat) => {
     setErrorMsg('');
     setSuccessMsg('');
     setSuccessLink(null);
     try {
-      await deleteCategoryInSupabase(cat.id);
+      const res = await deleteCategoryInSupabase(cat.id);
       setCategories((prev) => prev.filter((item) => item.id !== cat.id));
+      setCategoryOptions((prev) => prev.filter((item) => item.id !== cat.id));
+      bumpCount('categories', -1);
+      if (editingCategoryId === cat.id) {
+        resetCategoryForm();
+      }
       onCatalogChanged?.();
-      setSuccessMsg(`Category "${cat.name}" has been removed.`);
+      setSuccessMsg(
+        `Category "${cat.name}" has been removed.${
+          res?.previousImageDeleted ? ' Its unused image was also deleted.' : ''
+        }`
+      );
     } catch (err) {
       if (err.status === 401) {
         onAdminLogout?.();
@@ -656,6 +1046,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
       const res = await createProductInSupabase(formData);
       setProducts((prev) => [res.product, ...prev]);
+      bumpCount('products', 1);
       onCatalogChanged?.();
       setSuccessMsg(
         `Saved product "${res.product.name}" (₹${res.product.price}) to your catalog.`
@@ -696,6 +1087,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteProductInSupabase(prod.id);
       setProducts((prev) => prev.filter((item) => item.id !== prod.id));
+      bumpCount('products', -1);
       onCatalogChanged?.();
       setSuccessMsg(`Deleted product "${prod.name}" and cleaned up its image.`);
     } catch (err) {
@@ -729,7 +1121,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       }
       const res = await createDoctorInSupabase(formData);
       setDoctors((prev) => [res.doctor, ...prev]);
+      setDoctorOptions((prev) => [
+        { id: res.doctor.id, fullName: res.doctor.fullName, name: res.doctor.fullName, specialty: res.doctor.specialty || '' },
+        ...prev.filter((d) => d.id !== res.doctor.id),
+      ]);
+      bumpCount('doctors', 1);
       setSlotDoctorId((prev) => prev || res.doctor.id);
+      onCatalogChanged?.();
       setSuccessMsg(`Added doctor "${res.doctor.fullName}". Now add daily available time slots below.`);
       setSuccessLink({ label: 'View Doctor Consultancy Page', to: '/doctor-consultancy' });
       setDocName('');
@@ -749,7 +1147,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteDoctorInSupabase(doc.id);
       setDoctors((prev) => prev.filter((d) => d.id !== doc.id));
+      setDoctorOptions((prev) => prev.filter((d) => d.id !== doc.id));
       setDoctorSlots((prev) => prev.filter((s) => s.doctorId !== doc.id));
+      bumpCount('doctors', -1);
+      onCatalogChanged?.();
       setSuccessMsg(`Removed doctor "${doc.fullName}".`);
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -779,7 +1180,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         slotDate,
         slotTimes: times,
       });
-      setDoctorSlots((prev) => [...prev, ...(res.slots || [])]);
+      setDoctorSlots((prev) => [...(res.slots || []), ...prev]);
+      bumpCount('doctorSlots', res.slots?.length || 0);
       setSlotCustomTime('');
       setSuccessMsg(`Added ${res.slots?.length || 0} available time slot(s) for ${slotDate}.`);
       setSuccessLink({ label: 'View Booking Page', to: '/doctor-consultancy' });
@@ -796,6 +1198,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteDoctorSlotInSupabase(slotId);
       setDoctorSlots((prev) => prev.filter((s) => s.id !== slotId));
+      bumpCount('doctorSlots', -1);
       setSuccessMsg('Removed unbooked doctor slot.');
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -822,7 +1225,13 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         isActive: true,
       });
       setLabTests((prev) => [res.labTest, ...prev]);
+      setLabTestOptions((prev) => [
+        { id: res.labTest.id, name: res.labTest.name, category: res.labTest.category || '' },
+        ...prev.filter((t) => t.id !== res.labTest.id),
+      ]);
+      bumpCount('labTests', 1);
       setLabSlotTestId((prev) => prev || res.labTest.id);
+      onCatalogChanged?.();
       setSuccessMsg(`Added lab test "${res.labTest.name}". Now add daily available time slots below.`);
       setSuccessLink({ label: 'View Lab Tests Page', to: '/lab-tests' });
       setTestName('');
@@ -842,7 +1251,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteLabTestInSupabase(testItem.id);
       setLabTests((prev) => prev.filter((t) => t.id !== testItem.id));
+      setLabTestOptions((prev) => prev.filter((t) => t.id !== testItem.id));
       setLabSlots((prev) => prev.filter((s) => s.labTestId !== testItem.id));
+      bumpCount('labTests', -1);
+      onCatalogChanged?.();
       setSuccessMsg(`Removed lab test "${testItem.name}".`);
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -873,7 +1285,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         slotDate: labSlotDate,
         slotTimes: times,
       });
-      setLabSlots((prev) => [...prev, ...(res.slots || [])]);
+      setLabSlots((prev) => [...(res.slots || []), ...prev]);
+      bumpCount('labSlots', res.slots?.length || 0);
       setLabSlotCustomTime('');
       setSuccessMsg(`Added ${res.slots?.length || 0} lab time slot(s) for ${labSlotDate}.`);
       setSuccessLink({ label: 'View Lab Tests Page', to: '/lab-tests' });
@@ -890,6 +1303,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteLabSlotInSupabase(slotId);
       setLabSlots((prev) => prev.filter((s) => s.id !== slotId));
+      bumpCount('labSlots', -1);
       setSuccessMsg('Removed unbooked lab slot.');
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -965,6 +1379,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       } else {
         const res = await createPhysioServiceInSupabase(formData);
         setPhysioServices((prev) => [res.physiotherapyService, ...prev]);
+        setPhysioOptions((prev) => [
+          { id: res.physiotherapyService.id, name: res.physiotherapyService.name, category: res.physiotherapyService.category || '' },
+          ...prev.filter((s) => s.id !== res.physiotherapyService.id),
+        ]);
+        bumpCount('physiotherapyServices', 1);
         setPhysioSlotServiceId((prev) => prev || res.physiotherapyService.id);
         onCatalogChanged?.();
         setSuccessMsg(
@@ -1007,7 +1426,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deletePhysioServiceInSupabase(service.id);
       setPhysioServices((prev) => prev.filter((item) => item.id !== service.id));
+      setPhysioOptions((prev) => prev.filter((item) => item.id !== service.id));
       setPhysioSlots((prev) => prev.filter((s) => s.physiotherapyServiceId !== service.id));
+      bumpCount('physiotherapyServices', -1);
       if (editingPhysioId === service.id) resetPhysioForm();
       onCatalogChanged?.();
       setSuccessMsg(`Removed physiotherapy session "${service.name}".`);
@@ -1040,7 +1461,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         slotDate: physioSlotDate,
         slotTimes: times,
       });
-      setPhysioSlots((prev) => [...prev, ...(res.slots || [])]);
+      setPhysioSlots((prev) => [...(res.slots || []), ...prev]);
+      bumpCount('physiotherapySlots', res.slots?.length || 0);
       setPhysioSlotCustomTime('');
       setSuccessMsg(`Added ${res.slots?.length || 0} physiotherapy slot(s) for ${physioSlotDate}.`);
       setSuccessLink({ label: 'View Physiotherapy Page', to: '/physiotherapy' });
@@ -1057,6 +1479,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deletePhysioSlotInSupabase(slotId);
       setPhysioSlots((prev) => prev.filter((s) => s.id !== slotId));
+      bumpCount('physiotherapySlots', -1);
       setSuccessMsg('Removed unbooked physiotherapy slot.');
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -1149,6 +1572,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       } else {
         const res = await createVaccinationServiceInSupabase(formData);
         setVacServices((prev) => [res.vaccinationService, ...prev]);
+        setVacOptions((prev) => [
+          { id: res.vaccinationService.id, name: res.vaccinationService.name, category: res.vaccinationService.category || '' },
+          ...prev.filter((s) => s.id !== res.vaccinationService.id),
+        ]);
+        bumpCount('vaccinationServices', 1);
         setVacSlotServiceId((prev) => prev || res.vaccinationService.id);
         onCatalogChanged?.();
         setSuccessMsg(
@@ -1191,7 +1619,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteVaccinationServiceInSupabase(service.id);
       setVacServices((prev) => prev.filter((item) => item.id !== service.id));
+      setVacOptions((prev) => prev.filter((item) => item.id !== service.id));
       setVacSlots((prev) => prev.filter((s) => s.vaccinationServiceId !== service.id));
+      bumpCount('vaccinationServices', -1);
       if (editingVacId === service.id) resetVacForm();
       onCatalogChanged?.();
       setSuccessMsg(`Removed vaccination service "${service.name}".`);
@@ -1224,7 +1654,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         slotDate: vacSlotDate,
         slotTimes: times,
       });
-      setVacSlots((prev) => [...prev, ...(res.slots || [])]);
+      setVacSlots((prev) => [...(res.slots || []), ...prev]);
+      bumpCount('vaccinationSlots', res.slots?.length || 0);
       setVacSlotCustomTime('');
       setSuccessMsg(`Added ${res.slots?.length || 0} vaccination slot(s) for ${vacSlotDate}.`);
       setSuccessLink({ label: 'View Vaccination Page', to: '/vaccination' });
@@ -1241,6 +1672,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteVaccinationSlotInSupabase(slotId);
       setVacSlots((prev) => prev.filter((s) => s.id !== slotId));
+      bumpCount('vaccinationSlots', -1);
       setSuccessMsg('Removed unbooked vaccination slot.');
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -1280,6 +1712,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         adminNotes: draft.adminNotes,
       });
       setPrescriptions((prev) => prev.map((item) => (item.id === rx.id ? res.prescription : item)));
+      const wasSubmitted = rx.status === 'submitted';
+      const isNowSubmitted = res.prescription.status === 'submitted';
+      if (wasSubmitted && !isNowSubmitted) bumpCount('prescriptionsNew', -1);
+      if (!wasSubmitted && isNowSubmitted) bumpCount('prescriptionsNew', 1);
       setSuccessMsg(`Updated prescription ${rx.referenceNumber} to "${res.prescription.status}".`);
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -1294,6 +1730,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deletePrescriptionInSupabase(rx.id);
       setPrescriptions((prev) => prev.filter((item) => item.id !== rx.id));
+      bumpCount('prescriptions', -1);
+      if (rx.status === 'submitted') bumpCount('prescriptionsNew', -1);
       if (previewRx?.id === rx.id) setPreviewRx(null);
       setSuccessMsg(`Removed prescription ${rx.referenceNumber}.`);
     } catch (err) {
@@ -1303,7 +1741,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
   const handlePickRegisteredUser = (userId) => {
     setSelectedUserId(userId);
-    const matched = registeredUsers.find((u) => u.id === userId);
+    const matched = (userOptions.length > 0 ? userOptions : registeredUsers).find((u) => u.id === userId);
     if (matched) {
       setStaffEmail(matched.email || '');
       setStaffName(matched.fullName || '');
@@ -1327,6 +1765,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
       });
       setDeliveryStaff((prev) => {
         const exists = prev.some((item) => item.id === res.staff.id);
+        if (!exists) bumpCount('deliveryStaff', 1);
+        if (!exists && res.staff.isActive && res.staff.canScanQr) bumpCount('deliveryStaffActive', 1);
         return exists
           ? prev.map((item) => (item.id === res.staff.id ? res.staff : item))
           : [res.staff, ...prev];
@@ -1356,6 +1796,11 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
         canScanQr: nextActive,
       });
       setDeliveryStaff((prev) => prev.map((item) => (item.id === staffItem.id ? res.staff : item)));
+      const wasActiveQr = Boolean(staffItem.isActive && staffItem.canScanQr);
+      const isNowActiveQr = Boolean(res.staff?.isActive && res.staff?.canScanQr);
+      if (wasActiveQr !== isNowActiveQr) {
+        bumpCount('deliveryStaffActive', isNowActiveQr ? 1 : -1);
+      }
       setSuccessMsg(
         `${staffItem.fullName} delivery partner access ${nextActive ? 'enabled' : 'paused'}.`
       );
@@ -1370,6 +1815,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
     try {
       await deleteDeliveryStaffInSupabase(staffItem.id);
       setDeliveryStaff((prev) => prev.filter((item) => item.id !== staffItem.id));
+      bumpCount('deliveryStaff', -1);
+      if (staffItem.isActive && staffItem.canScanQr) bumpCount('deliveryStaffActive', -1);
       setSuccessMsg(`Revoked Delivery Partner access for ${staffItem.email}.`);
     } catch (err) {
       setErrorMsg(formatAdminError(err));
@@ -1550,7 +1997,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Active Categories</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : categories.length}
+                        {loadingOverview ? '...' : counts.categories}
                       </strong>
                       <span className="card-pill-tag">Storefront</span>
                     </div>
@@ -1558,7 +2005,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Catalog Products</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : products.length}
+                        {loadingOverview ? '...' : counts.products}
                       </strong>
                       <span className="card-pill-tag">With Images</span>
                     </div>
@@ -1566,7 +2013,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Recent Orders</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : orders.length}
+                        {loadingOverview ? '...' : counts.orders}
                       </strong>
                       <span className="card-pill-tag">Satanpur &amp; Pickup</span>
                     </div>
@@ -1574,7 +2021,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Doctors &amp; Consults</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : `${doctors.length} / ${doctorBookings.length}`}
+                        {loadingOverview ? '...' : `${counts.doctors} / ${counts.doctorBookings}`}
                       </strong>
                       <span className="card-pill-tag">Daily Schedules</span>
                     </div>
@@ -1582,7 +2029,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Lab Tests &amp; Bookings</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : `${labTests.length} / ${labBookings.length}`}
+                        {loadingOverview ? '...' : `${counts.labTests} / ${counts.labBookings}`}
                       </strong>
                       <span className="card-pill-tag">Diagnostics</span>
                     </div>
@@ -1590,7 +2037,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Physiotherapy &amp; Bookings</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : `${physioServices.length} / ${physioBookings.length}`}
+                        {loadingOverview ? '...' : `${counts.physiotherapyServices} / ${counts.physiotherapyBookings}`}
                       </strong>
                       <span className="card-pill-tag">Rehab &amp; Home Visits</span>
                     </div>
@@ -1598,7 +2045,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Vaccination &amp; Bookings</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : `${vacServices.length} / ${vacBookings.length}`}
+                        {loadingOverview ? '...' : `${counts.vaccinationServices} / ${counts.vaccinationBookings}`}
                       </strong>
                       <span className="card-pill-tag">Immunization</span>
                     </div>
@@ -1606,19 +2053,17 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Prescriptions (Rx)</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview ? '...' : prescriptions.length}
+                        {loadingOverview ? '...' : counts.prescriptions}
                       </strong>
                       <span className="card-pill-tag">
-                        {prescriptions.filter((rx) => rx.status === 'submitted').length} New
+                        {counts.prescriptionsNew} New
                       </span>
                     </div>
 
                     <div className="admin-kpi-card">
                       <span className="benefit-card__desc">Delivery Partners</span>
                       <strong className="admin-kpi-card__value">
-                        {loadingOverview
-                          ? '...'
-                          : deliveryStaff.filter((s) => s.isActive && s.canScanQr).length}
+                        {loadingOverview ? '...' : counts.deliveryStaffActive}
                       </strong>
                       <span className="card-pill-tag">Active Partners</span>
                     </div>
@@ -1647,7 +2092,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       onClick={() => switchTab(ADMIN_TABS[3])}
                     >
                       <FileText size={17} aria-hidden="true" />
-                      <span>Review Prescriptions ({prescriptions.length})</span>
+                      <span>Review Prescriptions ({counts.prescriptions})</span>
                     </button>
                     <button
                       type="button"
@@ -1694,16 +2139,81 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
               )}
 
               {activeTab === 'categories' && (
-                <div className="auth-form">
+                <div className="auth-form" ref={catFormRef}>
                   <div className="auth-row-between">
                     <div>
-                      <h2 className="auth-card__title">Create New Category</h2>
+                      <h2 className="auth-card__title">
+                        {editingCategoryId
+                          ? `Edit Category: ${catName || 'Selected Category'}`
+                          : 'Create New Category'}
+                      </h2>
                       <p className="benefit-card__desc">
-                        Adds a new category directly to your pharmacy storefront.
+                        {editingCategoryId
+                          ? 'Update details, delete the previous image, or upload a new image. Unused previous images are automatically cleaned up.'
+                          : 'Adds a new category directly to your pharmacy storefront.'}
                       </p>
                     </div>
-                    <span className="card-pill-tag">Storefront Catalog</span>
+                    <span className={editingCategoryId ? 'admin-badge-dummy' : 'card-pill-tag'}>
+                      {editingCategoryId ? 'Editing Mode' : 'Storefront Catalog'}
+                    </span>
                   </div>
+
+                  {editingCategoryId && (
+                    <div className="admin-upload-preview" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                      <div className="admin-row-with-thumb">
+                        <img
+                          src={editingCategoryImageUrl || '/images/products/tablets-capsules.svg'}
+                          alt={catName || 'Current category'}
+                        />
+                        <div>
+                          <div className="tip-row-card__title">Current Category Image</div>
+                          <div className="benefit-card__desc">
+                            {editingCategoryImagePath
+                              ? 'Custom uploaded image (auto-deleted if unused when replaced or removed)'
+                              : 'Preset / default artwork icon'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="services-cta-group">
+                        {!confirmDeleteCatImage ? (
+                          <button
+                            type="button"
+                            className="btn btn--secondary btn--sm"
+                            disabled={
+                              deletingCatImage ||
+                              (!editingCategoryImagePath &&
+                                editingCategoryImageUrl === '/images/products/tablets-capsules.svg')
+                            }
+                            onClick={() => setConfirmDeleteCatImage(true)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            <span>Delete Previous Image</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--sm"
+                              disabled={deletingCatImage}
+                              onClick={handleDeleteCategoryImage}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <span>{deletingCatImage ? 'Deleting...' : 'Confirm Delete Image'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--sm"
+                              disabled={deletingCatImage}
+                              onClick={() => setConfirmDeleteCatImage(false)}
+                            >
+                              <X size={14} aria-hidden="true" />
+                              <span>Keep</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <form className="auth-form" onSubmit={handleCategorySubmit}>
                     <div className="auth-two-col">
@@ -1783,23 +2293,41 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                     <div className="auth-two-col">
                       <label className="field-group">
-                        <span className="field-label">Default Icon Preset</span>
+                        <span className="field-label">
+                          {editingCategoryId ? 'Replace with Preset Artwork' : 'Default Icon Preset'}
+                        </span>
                         <select
                           className="form-input"
                           value={catPresetImage}
                           onChange={(e) => setCatPresetImage(e.target.value)}
                           disabled={Boolean(catImageFile)}
                         >
-                          {DEFAULT_CATEGORY_IMAGES.map((item) => (
-                            <option key={item.url} value={item.url}>
-                              {item.label}
-                            </option>
-                          ))}
+                          {editingCategoryId && (
+                            <option value="">Keep current uploaded image</option>
+                          )}
+                          <optgroup label={`3D Category Artwork (${GENERATED_CATEGORY_IMAGE_PRESETS.length})`}>
+                            {GENERATED_CATEGORY_IMAGE_PRESETS.map((item) => (
+                              <option key={item.url} value={item.url}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Classic SVG Icons">
+                            {DEFAULT_CATEGORY_ICON_PRESETS.map((item) => (
+                              <option key={item.url} value={item.url}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </optgroup>
                         </select>
                       </label>
 
                       <label className="field-group">
-                        <span className="field-label">Or Upload Custom Image (Auto-Compressed, Full Aspect)</span>
+                        <span className="field-label">
+                          {editingCategoryId
+                            ? 'Or Upload New Image (Replaces Previous)'
+                            : 'Or Upload Custom Image (Auto-Compressed, Full Aspect)'}
+                        </span>
                         <input
                           key={catFileInputKey}
                           type="file"
@@ -1835,6 +2363,18 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       </div>
                     )}
 
+                    {!catImagePreview && catPresetImage && editingCategoryId && catPresetImage !== editingCategoryImageUrl && (
+                      <div className="admin-upload-preview">
+                        <img src={catPresetImage} alt="Selected replacement preset" />
+                        <div>
+                          <div className="tip-row-card__title">New Selected Preset Preview</div>
+                          <div className="benefit-card__desc">
+                            Saving will replace the current image and delete the previous unused stored file.
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <label className="field-group">
                       <span className="field-label">Description</span>
                       <textarea
@@ -1857,29 +2397,55 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <span>Active on storefront homepage</span>
                     </label>
 
-                    <div>
+                    <div className="services-cta-group">
                       <button
                         type="submit"
                         className="btn btn--primary"
-                        disabled={savingCategory || compressingCatImage}
+                        disabled={savingCategory || compressingCatImage || deletingCatImage}
                       >
                         <FolderPlus size={17} aria-hidden="true" />
                         <span>
                           {compressingCatImage
                             ? 'Compressing Image...'
                             : savingCategory
-                              ? 'Saving Category...'
-                              : 'Create Category'}
+                              ? editingCategoryId
+                                ? 'Saving Changes...'
+                                : 'Saving Category...'
+                              : editingCategoryId
+                                ? 'Save Category Changes'
+                                : 'Create Category'}
                         </span>
                       </button>
+                      {editingCategoryId && (
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
+                          onClick={resetCategoryForm}
+                        >
+                          <X size={16} aria-hidden="true" />
+                          <span>Cancel Edit</span>
+                        </button>
+                      )}
                     </div>
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">
-                      Categories ({categories.length})
-                    </h3>
-                    {categories.length === 0 ? (
+                    <div className="admin-list-toolbar">
+                      <h3 className="tip-row-card__title">
+                        Categories ({getMeta('categories').loaded ? getMeta('categories').total : counts.categories})
+                      </h3>
+                      <input
+                        type="search"
+                        className="form-input admin-search-input"
+                        aria-label="Search categories"
+                        placeholder="Search categories..."
+                        value={searchTerms.categories || ''}
+                        onChange={(e) => handleResourceSearchChange('categories', e.target.value)}
+                      />
+                    </div>
+                    {getMeta('categories').loading && categories.length === 0 ? (
+                      <p className="benefit-card__desc">Loading categories...</p>
+                    ) : categories.length === 0 ? (
                       <p className="benefit-card__desc">
                         No categories added yet. Create your first category above.
                       </p>
@@ -1892,11 +2458,21 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 src={cat.imageUrl}
                                 alt={cat.name}
                                 className="admin-item-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applySafeImageFallback(e)}
                               />
                               <div>
                                 <div className="admin-item-row__title">
                                   <span className="tip-row-card__title">{cat.name}</span>
                                   <span className="card-pill-tag">{cat.badge}</span>
+                                  <span
+                                    className={
+                                      cat.isActive !== false ? 'card-pill-tag' : 'admin-badge-dummy'
+                                    }
+                                  >
+                                    {cat.isActive !== false ? 'Active' : 'Hidden'}
+                                  </span>
                                 </div>
                                 <div className="tip-row-card__desc">
                                   <code>/{cat.slug}</code> &bull; Order: {cat.displayOrder}
@@ -1904,7 +2480,35 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 </div>
                               </div>
                             </div>
-                            <div className="qty-controls">
+                            <div className="services-cta-group">
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                aria-label={`Edit ${cat.name}`}
+                                onClick={() => startEditCategory(cat)}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--sm"
+                                disabled={togglingCategoryId === cat.id}
+                                aria-label={`${cat.isActive !== false ? 'Hide' : 'Activate'} ${cat.name}`}
+                                onClick={() => handleToggleCategoryActive(cat)}
+                              >
+                                {cat.isActive !== false ? (
+                                  <>
+                                    <Pause size={14} aria-hidden="true" />
+                                    <span>Hide</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play size={14} aria-hidden="true" />
+                                    <span>Activate</span>
+                                  </>
+                                )}
+                              </button>
                               <AppLink
                                 to={`/category/${encodeURIComponent(cat.slug)}`}
                                 className="btn btn--secondary btn--sm"
@@ -1926,6 +2530,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={categories.length}
+                      total={getMeta('categories').total || counts.categories}
+                      hasMore={getMeta('categories').hasMore}
+                      loading={getMeta('categories').loading || getMeta('categories').loadingMore}
+                      onLoadMore={() =>
+                        loadResource('categories', {
+                          offset: categories.length,
+                          append: true,
+                          q: String(searchTerms.categories || '').trim(),
+                        })
+                      }
+                      onRefresh={() => refreshResource('categories')}
+                    />
                   </div>
                 </div>
               )}
@@ -1966,10 +2584,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setProdCategoryId(e.target.value)}
                           required
                         >
-                          {categories.length === 0 ? (
+                          {(categoryOptions.length > 0 ? categoryOptions : categories).length === 0 ? (
                             <option value="">Create a category first</option>
                           ) : (
-                            categories.map((cat) => (
+                            (categoryOptions.length > 0 ? categoryOptions : categories).map((cat) => (
                               <option key={cat.id} value={cat.id}>
                                 {cat.name}
                               </option>
@@ -2144,7 +2762,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       <button
                         type="submit"
                         className="btn btn--accent"
-                        disabled={savingProduct || compressingProdImage || categories.length === 0}
+                        disabled={savingProduct || compressingProdImage || (categoryOptions.length === 0 && categories.length === 0)}
                       >
                         <PackagePlus size={17} aria-hidden="true" />
                         <span>
@@ -2159,8 +2777,22 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Products ({products.length})</h3>
-                    {products.length === 0 ? (
+                    <div className="admin-list-toolbar">
+                      <h3 className="tip-row-card__title">
+                        Products ({getMeta('products').loaded ? getMeta('products').total : counts.products})
+                      </h3>
+                      <input
+                        type="search"
+                        className="form-input admin-search-input"
+                        aria-label="Search products"
+                        placeholder="Search products, brand, SKU..."
+                        value={searchTerms.products || ''}
+                        onChange={(e) => handleResourceSearchChange('products', e.target.value)}
+                      />
+                    </div>
+                    {getMeta('products').loading && products.length === 0 ? (
+                      <p className="benefit-card__desc">Loading products...</p>
+                    ) : products.length === 0 ? (
                       <p className="benefit-card__desc">
                         No products added yet. Add your first product above.
                       </p>
@@ -2173,6 +2805,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 src={prod.imageUrl}
                                 alt={prod.name}
                                 className="admin-item-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applySafeImageFallback(e)}
                               />
                               <div>
                                 <div className="admin-item-row__title">
@@ -2213,6 +2848,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={products.length}
+                      total={getMeta('products').total || counts.products}
+                      hasMore={getMeta('products').hasMore}
+                      loading={getMeta('products').loading || getMeta('products').loadingMore}
+                      onLoadMore={() =>
+                        loadResource('products', {
+                          offset: products.length,
+                          append: true,
+                          q: String(searchTerms.products || '').trim(),
+                        })
+                      }
+                      onRefresh={() => refreshResource('products')}
+                    />
                   </div>
                 </div>
               )}
@@ -2358,10 +3007,10 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setSlotDoctorId(e.target.value)}
                           required
                         >
-                          {doctors.length === 0 ? (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).length === 0 ? (
                             <option value="">Add a doctor first</option>
                           ) : (
-                            doctors.map((d) => (
+                            (doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                               <option key={d.id} value={d.id}>
                                 {d.fullName} ({d.specialty})
                               </option>
@@ -2425,7 +3074,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Doctors ({doctors.length})</h3>
+                    <h3 className="tip-row-card__title">
+                      Doctors ({getMeta('doctors').loaded ? getMeta('doctors').total : counts.doctors})
+                    </h3>
                     {doctors.length === 0 ? (
                       <p className="benefit-card__desc">No doctors added yet.</p>
                     ) : (
@@ -2433,7 +3084,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         {doctors.map((doc) => (
                           <div key={doc.id} className="cart-item-row">
                             <div className="admin-row-with-thumb">
-                              <img src={doc.imageUrl} alt={doc.fullName} className="admin-item-thumb" />
+                              <img
+                                src={doc.imageUrl}
+                                alt={doc.fullName}
+                                className="admin-item-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applySafeImageFallback(e, '/images/doctor.png')}
+                              />
                               <div>
                                 <div className="admin-item-row__title">
                                   <span className="tip-row-card__title">{doc.fullName}</span>
@@ -2456,10 +3114,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={doctors.length}
+                      total={getMeta('doctors').total || counts.doctors}
+                      hasMore={getMeta('doctors').hasMore}
+                      loading={getMeta('doctors').loading || getMeta('doctors').loadingMore}
+                      onLoadMore={() => loadResource('doctors', { offset: doctors.length, append: true })}
+                      onRefresh={() => refreshResource('doctors')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Daily Time Slots ({doctorSlots.length})</h3>
+                    <h3 className="tip-row-card__title">
+                      Daily Time Slots ({getMeta('doctor-slots').loaded ? getMeta('doctor-slots').total : counts.doctorSlots})
+                    </h3>
                     {doctorSlots.length === 0 ? (
                       <p className="benefit-card__desc">No daily slots added yet.</p>
                     ) : (
@@ -2494,11 +3162,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         })}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={doctorSlots.length}
+                      total={getMeta('doctor-slots').total || counts.doctorSlots}
+                      hasMore={getMeta('doctor-slots').hasMore}
+                      loading={getMeta('doctor-slots').loading || getMeta('doctor-slots').loadingMore}
+                      onLoadMore={() => loadResource('doctor-slots', { offset: doctorSlots.length, append: true })}
+                      onRefresh={() => refreshResource('doctor-slots')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Consultation Bookings ({doctorBookings.length})
+                      Consultation Bookings ({getMeta('doctor-bookings').loaded ? getMeta('doctor-bookings').total : counts.doctorBookings})
                     </h3>
                     {doctorBookings.length === 0 ? (
                       <p className="benefit-card__desc">No doctor bookings yet.</p>
@@ -2521,6 +3197,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={doctorBookings.length}
+                      total={getMeta('doctor-bookings').total || counts.doctorBookings}
+                      hasMore={getMeta('doctor-bookings').hasMore}
+                      loading={getMeta('doctor-bookings').loading || getMeta('doctor-bookings').loadingMore}
+                      onLoadMore={() => loadResource('doctor-bookings', { offset: doctorBookings.length, append: true })}
+                      onRefresh={() => refreshResource('doctor-bookings')}
+                    />
                   </div>
                 </div>
               )}
@@ -2618,7 +3302,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setTestDoctorId(e.target.value)}
                         >
                           <option value="">No specific doctor assigned</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName} ({d.specialty})
                             </option>
@@ -2667,12 +3351,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setLabSlotTestId(e.target.value)}
                           required
                         >
-                          {labTests.length === 0 ? (
+                          {(labTestOptions.length > 0 ? labTestOptions : labTests).length === 0 ? (
                             <option value="">Add a lab test first</option>
                           ) : (
-                            labTests.map((t) => (
+                            (labTestOptions.length > 0 ? labTestOptions : labTests).map((t) => (
                               <option key={t.id} value={t.id}>
-                                {t.name} (₹{t.priceInr})
+                                {t.name}{t.priceInr !== undefined ? ` (₹${t.priceInr})` : ''}
                               </option>
                             ))
                           )}
@@ -2686,7 +3370,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setLabSlotDoctorId(e.target.value)}
                         >
                           <option value="">Default / Any</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName}
                             </option>
@@ -2751,7 +3435,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Lab Tests ({labTests.length})</h3>
+                    <h3 className="tip-row-card__title">
+                      Lab Tests ({getMeta('lab-tests').loaded ? getMeta('lab-tests').total : counts.labTests})
+                    </h3>
                     {labTests.length === 0 ? (
                       <p className="benefit-card__desc">No lab tests added yet.</p>
                     ) : (
@@ -2779,10 +3465,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={labTests.length}
+                      total={getMeta('lab-tests').total || counts.labTests}
+                      hasMore={getMeta('lab-tests').hasMore}
+                      loading={getMeta('lab-tests').loading || getMeta('lab-tests').loadingMore}
+                      onLoadMore={() => loadResource('lab-tests', { offset: labTests.length, append: true })}
+                      onRefresh={() => refreshResource('lab-tests')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Daily Lab Slots ({labSlots.length})</h3>
+                    <h3 className="tip-row-card__title">
+                      Daily Lab Slots ({getMeta('lab-slots').loaded ? getMeta('lab-slots').total : counts.labSlots})
+                    </h3>
                     {labSlots.length === 0 ? (
                       <p className="benefit-card__desc">No lab slots added yet.</p>
                     ) : (
@@ -2817,10 +3513,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         })}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={labSlots.length}
+                      total={getMeta('lab-slots').total || counts.labSlots}
+                      hasMore={getMeta('lab-slots').hasMore}
+                      loading={getMeta('lab-slots').loading || getMeta('lab-slots').loadingMore}
+                      onLoadMore={() => loadResource('lab-slots', { offset: labSlots.length, append: true })}
+                      onRefresh={() => refreshResource('lab-slots')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">Lab Test Bookings ({labBookings.length})</h3>
+                    <h3 className="tip-row-card__title">
+                      Lab Test Bookings ({getMeta('lab-bookings').loaded ? getMeta('lab-bookings').total : counts.labBookings})
+                    </h3>
                     {labBookings.length === 0 ? (
                       <p className="benefit-card__desc">No lab bookings yet.</p>
                     ) : (
@@ -2842,6 +3548,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={labBookings.length}
+                      total={getMeta('lab-bookings').total || counts.labBookings}
+                      hasMore={getMeta('lab-bookings').hasMore}
+                      loading={getMeta('lab-bookings').loading || getMeta('lab-bookings').loadingMore}
+                      onLoadMore={() => loadResource('lab-bookings', { offset: labBookings.length, append: true })}
+                      onRefresh={() => refreshResource('lab-bookings')}
+                    />
                   </div>
                 </div>
               )}
@@ -2953,7 +3667,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setPhysioDoctorId(e.target.value)}
                         >
                           <option value="">No specific supervising doctor</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName} ({d.specialty})
                             </option>
@@ -3050,12 +3764,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setPhysioSlotServiceId(e.target.value)}
                           required
                         >
-                          {physioServices.length === 0 ? (
+                          {(physioOptions.length > 0 ? physioOptions : physioServices).length === 0 ? (
                             <option value="">Add a physiotherapy session first</option>
                           ) : (
-                            physioServices.map((s) => (
+                            (physioOptions.length > 0 ? physioOptions : physioServices).map((s) => (
                               <option key={s.id} value={s.id}>
-                                {s.name} (₹{s.priceInr})
+                                {s.name}{s.priceInr !== undefined ? ` (₹${s.priceInr})` : ''}
                               </option>
                             ))
                           )}
@@ -3069,7 +3783,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setPhysioSlotDoctorId(e.target.value)}
                         >
                           <option value="">Default / Any</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName}
                             </option>
@@ -3137,7 +3851,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Manage Physiotherapy Sessions ({physioServices.length})
+                      Manage Physiotherapy Sessions ({getMeta('physiotherapy').loaded ? getMeta('physiotherapy').total : counts.physiotherapyServices})
                     </h3>
                     {physioServices.length === 0 ? (
                       <p className="benefit-card__desc">No physiotherapy sessions added yet.</p>
@@ -3150,6 +3864,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 src={item.imageUrl || '/images/products/medical-devices.svg'}
                                 alt={item.name}
                                 className="admin-item-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applySafeImageFallback(e, '/images/products/medical-devices.svg')}
                               />
                               <div>
                                 <div className="admin-item-row__title">
@@ -3207,11 +3924,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={physioServices.length}
+                      total={getMeta('physiotherapy').total || counts.physiotherapyServices}
+                      hasMore={getMeta('physiotherapy').hasMore}
+                      loading={getMeta('physiotherapy').loading || getMeta('physiotherapy').loadingMore}
+                      onLoadMore={() => loadResource('physiotherapy', { offset: physioServices.length, append: true })}
+                      onRefresh={() => refreshResource('physiotherapy')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Daily Physiotherapy Slots ({physioSlots.length})
+                      Daily Physiotherapy Slots ({getMeta('physiotherapy-slots').loaded ? getMeta('physiotherapy-slots').total : counts.physiotherapySlots})
                     </h3>
                     {physioSlots.length === 0 ? (
                       <p className="benefit-card__desc">No physiotherapy slots added yet.</p>
@@ -3247,11 +3972,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         })}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={physioSlots.length}
+                      total={getMeta('physiotherapy-slots').total || counts.physiotherapySlots}
+                      hasMore={getMeta('physiotherapy-slots').hasMore}
+                      loading={getMeta('physiotherapy-slots').loading || getMeta('physiotherapy-slots').loadingMore}
+                      onLoadMore={() => loadResource('physiotherapy-slots', { offset: physioSlots.length, append: true })}
+                      onRefresh={() => refreshResource('physiotherapy-slots')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Physiotherapy Bookings ({physioBookings.length})
+                      Physiotherapy Bookings ({getMeta('physiotherapy-bookings').loaded ? getMeta('physiotherapy-bookings').total : counts.physiotherapyBookings})
                     </h3>
                     {physioBookings.length === 0 ? (
                       <p className="benefit-card__desc">No physiotherapy bookings yet.</p>
@@ -3293,6 +4026,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={physioBookings.length}
+                      total={getMeta('physiotherapy-bookings').total || counts.physiotherapyBookings}
+                      hasMore={getMeta('physiotherapy-bookings').hasMore}
+                      loading={getMeta('physiotherapy-bookings').loading || getMeta('physiotherapy-bookings').loadingMore}
+                      onLoadMore={() => loadResource('physiotherapy-bookings', { offset: physioBookings.length, append: true })}
+                      onRefresh={() => refreshResource('physiotherapy-bookings')}
+                    />
                   </div>
                 </div>
               )}
@@ -3404,7 +4145,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setVacDoctorId(e.target.value)}
                         >
                           <option value="">No specific supervising doctor</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName} ({d.specialty})
                             </option>
@@ -3501,12 +4242,12 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setVacSlotServiceId(e.target.value)}
                           required
                         >
-                          {vacServices.length === 0 ? (
+                          {(vacOptions.length > 0 ? vacOptions : vacServices).length === 0 ? (
                             <option value="">Add a vaccination service first</option>
                           ) : (
-                            vacServices.map((s) => (
+                            (vacOptions.length > 0 ? vacOptions : vacServices).map((s) => (
                               <option key={s.id} value={s.id}>
-                                {s.name} (₹{s.priceInr})
+                                {s.name}{s.priceInr !== undefined ? ` (₹${s.priceInr})` : ''}
                               </option>
                             ))
                           )}
@@ -3520,7 +4261,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                           onChange={(e) => setVacSlotDoctorId(e.target.value)}
                         >
                           <option value="">Default / Any</option>
-                          {doctors.map((d) => (
+                          {(doctorOptions.length > 0 ? doctorOptions : doctors).map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.fullName}
                             </option>
@@ -3588,7 +4329,7 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Manage Vaccination Services ({vacServices.length})
+                      Manage Vaccination Services ({getMeta('vaccination').loaded ? getMeta('vaccination').total : counts.vaccinationServices})
                     </h3>
                     {vacServices.length === 0 ? (
                       <p className="benefit-card__desc">No vaccination services added yet.</p>
@@ -3601,6 +4342,9 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                 src={item.imageUrl || '/images/products/medical-devices.svg'}
                                 alt={item.name}
                                 className="admin-item-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applySafeImageFallback(e, '/images/products/medical-devices.svg')}
                               />
                               <div>
                                 <div className="admin-item-row__title">
@@ -3658,11 +4402,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={vacServices.length}
+                      total={getMeta('vaccination').total || counts.vaccinationServices}
+                      hasMore={getMeta('vaccination').hasMore}
+                      loading={getMeta('vaccination').loading || getMeta('vaccination').loadingMore}
+                      onLoadMore={() => loadResource('vaccination', { offset: vacServices.length, append: true })}
+                      onRefresh={() => refreshResource('vaccination')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Daily Vaccination Slots ({vacSlots.length})
+                      Daily Vaccination Slots ({getMeta('vaccination-slots').loaded ? getMeta('vaccination-slots').total : counts.vaccinationSlots})
                     </h3>
                     {vacSlots.length === 0 ? (
                       <p className="benefit-card__desc">No vaccination slots added yet.</p>
@@ -3698,11 +4450,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         })}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={vacSlots.length}
+                      total={getMeta('vaccination-slots').total || counts.vaccinationSlots}
+                      hasMore={getMeta('vaccination-slots').hasMore}
+                      loading={getMeta('vaccination-slots').loading || getMeta('vaccination-slots').loadingMore}
+                      onLoadMore={() => loadResource('vaccination-slots', { offset: vacSlots.length, append: true })}
+                      onRefresh={() => refreshResource('vaccination-slots')}
+                    />
                   </div>
 
                   <div className="admin-list-section">
                     <h3 className="tip-row-card__title">
-                      Vaccination Bookings ({vacBookings.length})
+                      Vaccination Bookings ({getMeta('vaccination-bookings').loaded ? getMeta('vaccination-bookings').total : counts.vaccinationBookings})
                     </h3>
                     {vacBookings.length === 0 ? (
                       <p className="benefit-card__desc">No vaccination bookings yet.</p>
@@ -3744,6 +4504,14 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={vacBookings.length}
+                      total={getMeta('vaccination-bookings').total || counts.vaccinationBookings}
+                      hasMore={getMeta('vaccination-bookings').hasMore}
+                      loading={getMeta('vaccination-bookings').loading || getMeta('vaccination-bookings').loadingMore}
+                      onLoadMore={() => loadResource('vaccination-bookings', { offset: vacBookings.length, append: true })}
+                      onRefresh={() => refreshResource('vaccination-bookings')}
+                    />
                   </div>
                 </div>
               )}
@@ -3761,10 +4529,25 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
-                      onClick={loadOverview}
+                      onClick={() => refreshResource('prescriptions')}
                     >
                       Refresh
                     </button>
+                  </div>
+
+                  <div className="admin-list-toolbar">
+                    <span className="load-more-meta">
+                      Showing {prescriptions.length} of{' '}
+                      {getMeta('prescriptions').loaded ? getMeta('prescriptions').total : counts.prescriptions}
+                    </span>
+                    <input
+                      type="search"
+                      className="form-input admin-search-input"
+                      aria-label="Search prescriptions"
+                      placeholder="Search ref, patient, phone..."
+                      value={searchTerms.prescriptions || ''}
+                      onChange={(e) => handleResourceSearchChange('prescriptions', e.target.value)}
+                    />
                   </div>
 
                   {!loadingOverview && supabaseStatus && !supabaseStatus.prescriptionsTablesReady && (
@@ -3800,6 +4583,8 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                                   src={imgSrc}
                                   alt={`Prescription ${rx.referenceNumber}`}
                                   className="admin-rx-thumb-img"
+                                  loading="lazy"
+                                  decoding="async"
                                 />
                               </button>
 
@@ -3920,6 +4705,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       })}
                     </div>
                   )}
+                  <AdminPaginationBar
+                    shown={prescriptions.length}
+                    total={getMeta('prescriptions').total || counts.prescriptions}
+                    hasMore={getMeta('prescriptions').hasMore}
+                    loading={getMeta('prescriptions').loading || getMeta('prescriptions').loadingMore}
+                    onLoadMore={() =>
+                      loadResource('prescriptions', {
+                        offset: prescriptions.length,
+                        append: true,
+                        q: String(searchTerms.prescriptions || '').trim(),
+                      })
+                    }
+                  />
                 </div>
               )}
 
@@ -3936,10 +4734,25 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
-                      onClick={loadOverview}
+                      onClick={() => refreshResource('orders')}
                     >
                       Refresh
                     </button>
+                  </div>
+
+                  <div className="admin-list-toolbar">
+                    <span className="load-more-meta">
+                      Showing {orders.length} of{' '}
+                      {getMeta('orders').loaded ? getMeta('orders').total : counts.orders}
+                    </span>
+                    <input
+                      type="search"
+                      className="form-input admin-search-input"
+                      aria-label="Search orders"
+                      placeholder="Search order #, customer, phone..."
+                      value={searchTerms.orders || ''}
+                      onChange={(e) => handleResourceSearchChange('orders', e.target.value)}
+                    />
                   </div>
 
                   {orders.length === 0 ? (
@@ -4113,6 +4926,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                       ))}
                     </div>
                   )}
+                  <AdminPaginationBar
+                    shown={orders.length}
+                    total={getMeta('orders').total || counts.orders}
+                    hasMore={getMeta('orders').hasMore}
+                    loading={getMeta('orders').loading || getMeta('orders').loadingMore}
+                    onLoadMore={() =>
+                      loadResource('orders', {
+                        offset: orders.length,
+                        append: true,
+                        q: String(searchTerms.orders || '').trim(),
+                      })
+                    }
+                  />
                 </div>
               )}
 
@@ -4252,9 +5078,19 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                   </form>
 
                   <div className="admin-list-section">
-                    <h3 className="tip-row-card__title">
-                      Assigned Delivery Partners ({deliveryStaff.length})
-                    </h3>
+                    <div className="admin-list-toolbar">
+                      <h3 className="tip-row-card__title">
+                        Assigned Delivery Partners ({getMeta('delivery-staff').loaded ? getMeta('delivery-staff').total : counts.deliveryStaff})
+                      </h3>
+                      <input
+                        type="search"
+                        className="form-input admin-search-input"
+                        aria-label="Search delivery partners"
+                        placeholder="Search partner name or email..."
+                        value={searchTerms['delivery-staff'] || ''}
+                        onChange={(e) => handleResourceSearchChange('delivery-staff', e.target.value)}
+                      />
+                    </div>
                     {deliveryStaff.length === 0 ? (
                       <p className="benefit-card__desc">
                         No partners assigned yet. Assign a registered user above so they can handle
@@ -4307,6 +5143,20 @@ export default function AdminConsolePage({ currentAdmin, onAdminLogout, onCatalo
                         ))}
                       </div>
                     )}
+                    <AdminPaginationBar
+                      shown={deliveryStaff.length}
+                      total={getMeta('delivery-staff').total || counts.deliveryStaff}
+                      hasMore={getMeta('delivery-staff').hasMore}
+                      loading={getMeta('delivery-staff').loading || getMeta('delivery-staff').loadingMore}
+                      onLoadMore={() =>
+                        loadResource('delivery-staff', {
+                          offset: deliveryStaff.length,
+                          append: true,
+                          q: String(searchTerms['delivery-staff'] || '').trim(),
+                        })
+                      }
+                      onRefresh={() => refreshResource('delivery-staff')}
+                    />
                   </div>
                 </div>
               )}

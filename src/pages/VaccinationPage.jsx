@@ -15,7 +15,7 @@ import {
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AeoKeyFacts } from '../components/AeoKeyFacts';
 import { QrPassCard } from '../components/QrPassCard';
-import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, CATALOG_PAGE_SIZE, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
@@ -27,6 +27,11 @@ import {
 } from '../services/servicesApi';
 import { theme } from '../theme/theme';
 import { trackEvent } from '../utils/analytics';
+import {
+  applySafeImageFallback,
+  fetchWithCatalogCache,
+  invalidateClientCatalogCache,
+} from '../utils/catalogCache';
 
 const DISTANCE_PRESETS = [2, 5, 8, 10, 12, 15];
 
@@ -50,6 +55,9 @@ export function VaccinationPage({
   const [selectedServiceId, setSelectedServiceId] = useState(() =>
     hasInitial && initialVaccinationServices[0] ? initialVaccinationServices[0].id : ''
   );
+  const [totalServices, setTotalServices] = useState(() => (hasInitial ? initialVaccinationServices.length : 0));
+  const [hasMoreServices, setHasMoreServices] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState('');
 
@@ -78,14 +86,21 @@ export function VaccinationPage({
     }
   }, [currentUser]);
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
+  const loadData = useCallback(async ({ silent = false, forceRefresh = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetchVaccinationCatalog();
+      const res = await fetchWithCatalogCache({
+        key: `vaccination:0:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        forceRefresh,
+        fetcher: () => fetchVaccinationCatalog({ offset: 0, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
       const loadedServices = Array.isArray(res?.vaccinationServices) ? res.vaccinationServices : [];
       const loadedSlots = Array.isArray(res?.slots) ? res.slots : [];
       setServices(loadedServices);
       setSlots(loadedSlots);
+      setTotalServices(Number(res?.total ?? loadedServices.length));
+      setHasMoreServices(Boolean(res?.hasMore));
       onVaccinationServicesLoaded?.(loadedServices);
       setPaymentConfig(res?.paymentConfig || null);
       if (res?.paymentConfig && !res.paymentConfig.razorpayConfigured) {
@@ -103,9 +118,36 @@ export function VaccinationPage({
     }
   }, [onVaccinationServicesLoaded, t]);
 
+  const handleLoadMoreServices = async () => {
+    if (loadingMore || !hasMoreServices) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchWithCatalogCache({
+        key: `vaccination:${services.length}:${CATALOG_PAGE_SIZE}`,
+        ttlMs: 60 * 1000,
+        fetcher: () => fetchVaccinationCatalog({ offset: services.length, limit: CATALOG_PAGE_SIZE, cache: 1 }),
+      });
+      const nextItems = Array.isArray(res?.vaccinationServices) ? res.vaccinationServices : [];
+      const nextSlots = Array.isArray(res?.slots) ? res.slots : [];
+      setServices((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...nextItems.filter((x) => !seen.has(x.id))];
+      });
+      setSlots((prev) => {
+        const seen = new Set(prev.map((s) => s.id));
+        return [...prev, ...nextSlots.filter((s) => !seen.has(s.id))];
+      });
+      setTotalServices(Number(res?.total ?? services.length + nextItems.length));
+      setHasMoreServices(Boolean(res?.hasMore));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
+    if (hasInitial && initialVaccinationServices.length > 0) return;
     loadData({ silent: hasInitial });
-  }, [loadData, hasInitial]);
+  }, [loadData, hasInitial, initialVaccinationServices]);
 
   const categories = useMemo(() => {
     const set = new Set(['All']);
@@ -196,7 +238,8 @@ export function VaccinationPage({
           visit_mode: visitMode,
           payment_type: 'offline',
         });
-        await loadData();
+        await loadData({ forceRefresh: true });
+        invalidateClientCatalogCache();
         return;
       }
 
@@ -235,10 +278,11 @@ export function VaccinationPage({
         visit_mode: visitMode,
         payment_type: 'razorpay',
       });
-      await loadData();
+      await loadData({ forceRefresh: true });
+      invalidateClientCatalogCache();
     } catch (err) {
       setErrorMsg(err.message || t('vax.errGeneric'));
-      await loadData();
+      await loadData({ forceRefresh: true });
     } finally {
       setSubmitting(false);
     }
@@ -439,6 +483,9 @@ export function VaccinationPage({
                           src={item.imageUrl || '/images/products/medical-devices.svg'}
                           alt={item.name}
                           className="admin-item-thumb"
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => applySafeImageFallback(e, '/images/products/medical-devices.svg')}
                         />
                         <div>
                           <div className="tip-row-card__title">{item.name}</div>
@@ -463,6 +510,19 @@ export function VaccinationPage({
                   );
                 })}
               </div>
+
+              {hasMoreServices && (
+                <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-md)' }}>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={loadingMore}
+                    onClick={handleLoadMoreServices}
+                  >
+                    {loadingMore ? t('common.loadingMore') : t('common.showNextMore')}
+                  </button>
+                </div>
+              )}
 
               {selectedService && (
                 <form className="card checkout-step-card" onSubmit={handleVaccinationSubmit}>

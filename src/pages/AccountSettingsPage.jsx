@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import { companyInfo } from '../data/siteData';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
@@ -20,6 +21,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { QrPassCard } from '../components/QrPassCard';
 import { logoutUser, updateAccountProfile } from '../services/authApi';
 import { fetchMyPrescriptions } from '../services/servicesApi';
+import { applySafeImageFallback } from '../utils/catalogCache';
 import { loadCachedPlacedOrders } from '../utils/localStoreCache';
 
 const ACCOUNT_TABS = [
@@ -61,7 +63,11 @@ export function AccountSettingsPage({
   const [errorNotice, setErrorNotice] = useState('');
   const [profile, setProfile] = useState(() => buildProfileState(initialUser));
   const [myPrescriptions, setMyPrescriptions] = useState([]);
+  const [rxLoadedOnce, setRxLoadedOnce] = useState(false);
+  const [rxTotal, setRxTotal] = useState(0);
+  const [rxHasMore, setRxHasMore] = useState(false);
   const [loadingRx, setLoadingRx] = useState(false);
+  const [loadingMoreRx, setLoadingMoreRx] = useState(false);
   const [cachedOrders, setCachedOrders] = useState([]);
   const [expandedOrderNum, setExpandedOrderNum] = useState('');
 
@@ -71,16 +77,24 @@ export function AccountSettingsPage({
 
   useEffect(() => {
     setProfile(buildProfileState(initialUser));
-  }, [initialUser]);
+    setRxLoadedOnce(false);
+    setMyPrescriptions([]);
+    setRxTotal(0);
+    setRxHasMore(false);
+  }, [initialUser?.id]);
 
   useEffect(() => {
-    if (!initialUser || activeTab !== 'records') return;
+    if (!initialUser || activeTab !== 'records' || rxLoadedOnce) return;
     let active = true;
     setLoadingRx(true);
-    fetchMyPrescriptions()
+    fetchMyPrescriptions({ offset: 0, limit: CATALOG_PAGE_SIZE })
       .then((res) => {
         if (!active) return;
-        setMyPrescriptions(Array.isArray(res?.prescriptions) ? res.prescriptions : []);
+        const list = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
+        setMyPrescriptions(list);
+        setRxTotal(Number(res?.total ?? list.length));
+        setRxHasMore(Boolean(res?.hasMore));
+        setRxLoadedOnce(true);
       })
       .catch(() => {
         if (!active) return;
@@ -92,7 +106,27 @@ export function AccountSettingsPage({
     return () => {
       active = false;
     };
-  }, [initialUser, activeTab]);
+  }, [initialUser, activeTab, rxLoadedOnce]);
+
+  const handleLoadMoreRx = async () => {
+    if (loadingMoreRx || !rxHasMore) return;
+    setLoadingMoreRx(true);
+    try {
+      const res = await fetchMyPrescriptions({
+        offset: myPrescriptions.length,
+        limit: CATALOG_PAGE_SIZE,
+      });
+      const next = Array.isArray(res?.prescriptions) ? res.prescriptions : [];
+      setMyPrescriptions((prev) => {
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...next.filter((r) => !seen.has(r.id))];
+      });
+      setRxTotal(Number(res?.total ?? myPrescriptions.length + next.length));
+      setRxHasMore(Boolean(res?.hasMore));
+    } finally {
+      setLoadingMoreRx(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -478,6 +512,9 @@ export function AccountSettingsPage({
                                             src={item.imageUrl || '/images/products/tablets-capsules.svg'}
                                             alt={itemName}
                                             className="cart-item-thumb"
+                                            loading="lazy"
+                                            decoding="async"
+                                            onError={(e) => applySafeImageFallback(e)}
                                           />
                                           <div className="checkout-item-compact__text">
                                             <div className="tip-row-card__title">{itemName}</div>
@@ -537,6 +574,8 @@ export function AccountSettingsPage({
                             src={`/api/prescriptions/${encodeURIComponent(rx.id)}/image`}
                             alt={`Prescription ${rx.referenceNumber}`}
                             className="admin-item-thumb"
+                            loading="lazy"
+                            decoding="async"
                           />
                           <div>
                             <div className="admin-item-row__title">
@@ -562,6 +601,19 @@ export function AccountSettingsPage({
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {rxHasMore && (
+                  <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-sm)' }}>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={loadingMoreRx}
+                      onClick={handleLoadMoreRx}
+                    >
+                      {loadingMoreRx ? t('common.loadingMore') : t('common.showNextMore')}
+                    </button>
                   </div>
                 )}
 

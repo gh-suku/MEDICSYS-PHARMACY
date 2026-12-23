@@ -15,7 +15,14 @@
  * - `POST /api/qr/complete`
  */
 
-import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../../src/data/catalogDefaults.js';
+import { calculateDeliveryFeeInr, CATALOG_PAGE_SIZE, DELIVERY_CONFIG, MAX_CATALOG_PAGE_SIZE } from '../../src/data/catalogDefaults.js';
+import {
+  cachedPublicJsonResponse,
+  invalidateServicesCaches,
+  parsePaginationParams,
+  sanitizePostgrestSearchTerm,
+  withSingleflightCache,
+} from '../lib/queryCache.js';
 import {
   checkRateLimit,
   claimRedeemedPayment,
@@ -66,6 +73,7 @@ import {
   serializeVaccinationSlotRow,
   SUPABASE_CATALOG_BUCKET,
   SUPABASE_PRESCRIPTIONS_BUCKET,
+  supabasePagedRestRequest,
   supabaseRestRequest,
   uploadImageToSupabaseBucket,
 } from '../lib/supabase.js';
@@ -339,13 +347,33 @@ async function verifyBookingPayment({
   };
 }
 
-async function handleGetConsultations(env) {
+async function fetchDoctorMapSubset(cfg, doctorIds = []) {
+  const uniqueIds = [...new Set(doctorIds.filter((id) => typeof id === 'string' && UUID_REGEX.test(id)))];
+  if (uniqueIds.length === 0) return { doctors: [], doctorMap: new Map() };
+  const doctorRows = await supabaseRestRequest({
+    url: cfg.url,
+    apiKey: cfg.readKey,
+    path: `doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&id=in.(${uniqueIds.join(',')})&is_active=eq.true&limit=${uniqueIds.length}`,
+  }).catch(() => []);
+  const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
+  return { doctors, doctorMap: new Map(doctors.map((d) => [d.id, d])) };
+}
+
+async function handleGetConsultations(env, request = null, url = null) {
   const cfg = resolveSupabaseConfig(env);
   const rzp = resolveRazorpayConfig(env);
   const basePayment = {
     razorpayConfigured: rzp.configured,
     razorpayMode: rzp.mode,
   };
+  const params = url?.searchParams || null;
+  const { limit, offset } = parsePaginationParams(params, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const specialty = sanitizePostgrestSearchTerm(params?.get('specialty') || '');
+  const slotsFor = String(params?.get('slotsFor') || '').trim();
+  const useCache = params?.get('cache') === '1';
 
   if (!cfg.hasReadAccess) {
     return jsonResponse({
@@ -354,50 +382,94 @@ async function handleGetConsultations(env) {
       paymentConfig: basePayment,
       doctors: [],
       slots: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
     });
   }
 
-  try {
-    const today = getTodayIsoDate();
-    const [doctorRows, slotRows] = await Promise.all([
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.asc',
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
-          today
-        )}&order=slot_date.asc,slot_time.asc`,
-      }),
-    ]);
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'services',
+    key: `consultations:${cfg.url}:${offset}:${limit}:${specialty.toLowerCase()}:${slotsFor}`,
+    ttlMs: useCache ? 30_000 : 0,
+    shouldCache: (res) => Boolean(res && res.ok && res.tablesReady),
+    loader: async () => {
+      try {
+        const today = getTodayIsoDate();
+        const docFilters = ['is_active=eq.true'];
+        if (specialty && specialty.toLowerCase() !== 'all') {
+          docFilters.push(`specialty=eq.${encodeURIComponent(specialty)}`);
+        }
+        const docPage = await supabasePagedRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `doctors?select=id,full_name,slug,specialty,qualification,experience_years,consultation_fee_inr,service_scope,bio,image_url,image_path,is_active,created_at&${docFilters.join('&')}&order=created_at.asc&limit=${limit}&offset=${offset}`,
+        });
 
-    const doctors = (Array.isArray(doctorRows) ? doctorRows : [])
-      .map(serializeDoctorRow)
-      .filter((d) => d.serviceScope === 'consultation' || d.serviceScope === 'both');
-    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeDoctorSlotRow);
+        const doctors = docPage.rows
+          .map(serializeDoctorRow)
+          .filter((d) => d.serviceScope === 'consultation' || d.serviceScope === 'both');
 
-    return jsonResponse({
-      ok: true,
-      tablesReady: true,
-      paymentConfig: basePayment,
-      doctors,
-      slots,
-    });
-  } catch (err) {
-    if (isMissingRelationError(err)) {
-      return jsonResponse({
-        ok: true,
-        tablesReady: false,
-        paymentConfig: basePayment,
-        doctors: [],
-        slots: [],
-      });
-    }
-    return errorResponse(sanitizePublicError(err, 'Unable to load doctor consultations.'), 502);
+        let slots = [];
+        const targetIds = UUID_REGEX.test(slotsFor)
+          ? [slotsFor]
+          : doctors.map((d) => d.id).filter((id) => UUID_REGEX.test(id));
+        if (targetIds.length > 0) {
+          const slotRows = await supabaseRestRequest({
+            url: cfg.url,
+            apiKey: cfg.readKey,
+            path: `doctor_slots?select=id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&doctor_id=in.(${targetIds.join(',')})&slot_date=gte.${encodeURIComponent(
+              today
+            )}&order=slot_date.asc,slot_time.asc&limit=100`,
+          }).catch(() => []);
+          slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeDoctorSlotRow);
+        }
+
+        const total = docPage.hasExactCount ? docPage.total : offset + doctors.length;
+        const hasMore = docPage.hasExactCount ? offset + docPage.rows.length < total : docPage.rows.length >= limit;
+
+        return {
+          ok: true,
+          tablesReady: true,
+          paymentConfig: basePayment,
+          doctors,
+          slots,
+          total,
+          offset,
+          limit,
+          hasMore,
+        };
+      } catch (err) {
+        if (isMissingRelationError(err)) {
+          return {
+            ok: true,
+            tablesReady: false,
+            paymentConfig: basePayment,
+            doctors: [],
+            slots: [],
+            total: 0,
+            offset,
+            limit,
+            hasMore: false,
+          };
+        }
+        return { errorStatus: 502, errorMsg: sanitizePublicError(err, 'Unable to load doctor consultations.') };
+      }
+    },
+  });
+
+  if (value.errorStatus) {
+    return errorResponse(value.errorMsg, value.errorStatus);
   }
+  if (useCache && value.tablesReady) {
+    return cachedPublicJsonResponse(request, value, {
+      maxAgeSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+      cacheStatus,
+    });
+  }
+  return jsonResponse(value);
 }
 
 async function validateConsultationBookingInput(payload, env) {
@@ -678,13 +750,21 @@ async function handleBookConsultation(request, env) {
   );
 }
 
-async function handleGetLabTests(env) {
+async function handleGetLabTests(env, request = null, url = null) {
   const cfg = resolveSupabaseConfig(env);
   const rzp = resolveRazorpayConfig(env);
   const basePayment = {
     razorpayConfigured: rzp.configured,
     razorpayMode: rzp.mode,
   };
+  const params = url?.searchParams || null;
+  const { limit, offset } = parsePaginationParams(params, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const category = sanitizePostgrestSearchTerm(params?.get('category') || '');
+  const slotsFor = String(params?.get('slotsFor') || '').trim();
+  const useCache = params?.get('cache') === '1';
 
   if (!cfg.hasReadAccess) {
     return jsonResponse({
@@ -695,61 +775,96 @@ async function handleGetLabTests(env) {
       labTests: [],
       slots: [],
       doctors: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
     });
   }
 
-  try {
-    const today = getTodayIsoDate();
-    const [testRows, slotRows, doctorRows] = await Promise.all([
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
-          today
-        )}&order=slot_date.asc,slot_time.asc`,
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
-      }).catch(() => []),
-    ]);
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'services',
+    key: `lab-tests:${cfg.url}:${offset}:${limit}:${category.toLowerCase()}:${slotsFor}`,
+    ttlMs: useCache ? 30_000 : 0,
+    shouldCache: (res) => Boolean(res && res.ok && res.tablesReady),
+    loader: async () => {
+      try {
+        const today = getTodayIsoDate();
+        const filters = ['is_active=eq.true'];
+        if (category && category.toLowerCase() !== 'all') {
+          filters.push(`category=eq.${encodeURIComponent(category)}`);
+        }
+        const testPage = await supabasePagedRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `lab_tests?select=id,doctor_id,name,slug,category,sample_type,price_inr,mrp_inr,report_time,preparation,description,image_url,image_path,is_active,created_at&${filters.join('&')}&order=created_at.desc&limit=${limit}&offset=${offset}`,
+        });
 
-    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
-    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
-    const labTests = (Array.isArray(testRows) ? testRows : []).map((row) =>
-      serializeLabTestRow(row, doctorMap)
-    );
-    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeLabSlotRow);
+        const [{ doctors, doctorMap }, slotRows] = await Promise.all([
+          fetchDoctorMapSubset(cfg, testPage.rows.map((r) => r.doctor_id)),
+          (() => {
+            const targetIds = UUID_REGEX.test(slotsFor)
+              ? [slotsFor]
+              : testPage.rows.map((r) => r.id).filter((id) => UUID_REGEX.test(id));
+            if (targetIds.length === 0) return Promise.resolve([]);
+            return supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `lab_test_slots?select=id,lab_test_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&lab_test_id=in.(${targetIds.join(',')})&slot_date=gte.${encodeURIComponent(
+                today
+              )}&order=slot_date.asc,slot_time.asc&limit=100`,
+            }).catch(() => []);
+          })(),
+        ]);
 
-    return jsonResponse({
-      ok: true,
-      tablesReady: true,
-      deliveryConfig: DELIVERY_CONFIG,
-      paymentConfig: basePayment,
-      labTests,
-      slots,
-      doctors,
+        const labTests = testPage.rows.map((row) => serializeLabTestRow(row, doctorMap));
+        const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeLabSlotRow);
+        const total = testPage.hasExactCount ? testPage.total : offset + labTests.length;
+        const hasMore = testPage.hasExactCount ? offset + labTests.length < total : labTests.length >= limit;
+
+        return {
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: basePayment,
+          labTests,
+          slots,
+          doctors,
+          total,
+          offset,
+          limit,
+          hasMore,
+        };
+      } catch (err) {
+        if (isMissingRelationError(err)) {
+          return {
+            ok: true,
+            tablesReady: false,
+            deliveryConfig: DELIVERY_CONFIG,
+            paymentConfig: basePayment,
+            labTests: [],
+            slots: [],
+            doctors: [],
+            total: 0,
+            offset,
+            limit,
+            hasMore: false,
+          };
+        }
+        return { errorStatus: 502, errorMsg: sanitizePublicError(err, 'Unable to load lab tests.') };
+      }
+    },
+  });
+
+  if (value.errorStatus) return errorResponse(value.errorMsg, value.errorStatus);
+  if (useCache && value.tablesReady) {
+    return cachedPublicJsonResponse(request, value, {
+      maxAgeSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+      cacheStatus,
     });
-  } catch (err) {
-    if (isMissingRelationError(err)) {
-      return jsonResponse({
-        ok: true,
-        tablesReady: false,
-        deliveryConfig: DELIVERY_CONFIG,
-        paymentConfig: basePayment,
-        labTests: [],
-        slots: [],
-        doctors: [],
-      });
-    }
-    return errorResponse(sanitizePublicError(err, 'Unable to load lab tests.'), 502);
   }
+  return jsonResponse(value);
 }
 
 function validateSatanpurVisitDetails({
@@ -1134,13 +1249,21 @@ async function handleBookLabTest(request, env) {
   );
 }
 
-async function handleGetPhysiotherapy(env) {
+async function handleGetPhysiotherapy(env, request = null, url = null) {
   const cfg = resolveSupabaseConfig(env);
   const rzp = resolveRazorpayConfig(env);
   const basePayment = {
     razorpayConfigured: rzp.configured,
     razorpayMode: rzp.mode,
   };
+  const params = url?.searchParams || null;
+  const { limit, offset } = parsePaginationParams(params, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const category = sanitizePostgrestSearchTerm(params?.get('category') || '');
+  const slotsFor = String(params?.get('slotsFor') || '').trim();
+  const useCache = params?.get('cache') === '1';
 
   if (!cfg.hasReadAccess) {
     return jsonResponse({
@@ -1151,61 +1274,100 @@ async function handleGetPhysiotherapy(env) {
       physiotherapyServices: [],
       slots: [],
       doctors: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
     });
   }
 
-  try {
-    const today = getTodayIsoDate();
-    const [serviceRows, slotRows, doctorRows] = await Promise.all([
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
-          today
-        )}&order=slot_date.asc,slot_time.asc`,
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
-      }).catch(() => []),
-    ]);
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'services',
+    key: `physio:${cfg.url}:${offset}:${limit}:${category.toLowerCase()}:${slotsFor}`,
+    ttlMs: useCache ? 30_000 : 0,
+    shouldCache: (res) => Boolean(res && res.ok && res.tablesReady),
+    loader: async () => {
+      try {
+        const today = getTodayIsoDate();
+        const filters = ['is_active=eq.true'];
+        if (category && category.toLowerCase() !== 'all') {
+          filters.push(`category=eq.${encodeURIComponent(category)}`);
+        }
+        const svcPage = await supabasePagedRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `physiotherapy_services?select=id,doctor_id,name,slug,category,therapist_name,session_duration,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&${filters.join('&')}&order=created_at.desc&limit=${limit}&offset=${offset}`,
+        });
 
-    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
-    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
-    const physiotherapyServices = (Array.isArray(serviceRows) ? serviceRows : []).map((row) =>
-      serializePhysioServiceRow(row, doctorMap)
-    );
-    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializePhysioSlotRow);
+        const [{ doctors, doctorMap }, slotRows] = await Promise.all([
+          fetchDoctorMapSubset(cfg, svcPage.rows.map((r) => r.doctor_id)),
+          (() => {
+            const targetIds = UUID_REGEX.test(slotsFor)
+              ? [slotsFor]
+              : svcPage.rows.map((r) => r.id).filter((id) => UUID_REGEX.test(id));
+            if (targetIds.length === 0) return Promise.resolve([]);
+            return supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `physiotherapy_slots?select=id,physiotherapy_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&physiotherapy_service_id=in.(${targetIds.join(',')})&slot_date=gte.${encodeURIComponent(
+                today
+              )}&order=slot_date.asc,slot_time.asc&limit=100`,
+            }).catch(() => []);
+          })(),
+        ]);
 
-    return jsonResponse({
-      ok: true,
-      tablesReady: true,
-      deliveryConfig: DELIVERY_CONFIG,
-      paymentConfig: basePayment,
-      physiotherapyServices,
-      slots,
-      doctors,
+        const physiotherapyServices = svcPage.rows.map((row) =>
+          serializePhysioServiceRow(row, doctorMap)
+        );
+        const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializePhysioSlotRow);
+        const total = svcPage.hasExactCount ? svcPage.total : offset + physiotherapyServices.length;
+        const hasMore = svcPage.hasExactCount
+          ? offset + physiotherapyServices.length < total
+          : physiotherapyServices.length >= limit;
+
+        return {
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: basePayment,
+          physiotherapyServices,
+          slots,
+          doctors,
+          total,
+          offset,
+          limit,
+          hasMore,
+        };
+      } catch (err) {
+        if (isMissingRelationError(err)) {
+          return {
+            ok: true,
+            tablesReady: false,
+            deliveryConfig: DELIVERY_CONFIG,
+            paymentConfig: basePayment,
+            physiotherapyServices: [],
+            slots: [],
+            doctors: [],
+            total: 0,
+            offset,
+            limit,
+            hasMore: false,
+          };
+        }
+        return { errorStatus: 502, errorMsg: sanitizePublicError(err, 'Unable to load physiotherapy sessions.') };
+      }
+    },
+  });
+
+  if (value.errorStatus) return errorResponse(value.errorMsg, value.errorStatus);
+  if (useCache && value.tablesReady) {
+    return cachedPublicJsonResponse(request, value, {
+      maxAgeSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+      cacheStatus,
     });
-  } catch (err) {
-    if (isMissingRelationError(err)) {
-      return jsonResponse({
-        ok: true,
-        tablesReady: false,
-        deliveryConfig: DELIVERY_CONFIG,
-        paymentConfig: basePayment,
-        physiotherapyServices: [],
-        slots: [],
-        doctors: [],
-      });
-    }
-    return errorResponse(sanitizePublicError(err, 'Unable to load physiotherapy sessions.'), 502);
   }
+  return jsonResponse(value);
 }
 
 async function validatePhysioBookingInput(payload, env) {
@@ -1533,13 +1695,21 @@ async function handleBookPhysiotherapy(request, env) {
   );
 }
 
-async function handleGetVaccination(env) {
+async function handleGetVaccination(env, request = null, url = null) {
   const cfg = resolveSupabaseConfig(env);
   const rzp = resolveRazorpayConfig(env);
   const basePayment = {
     razorpayConfigured: rzp.configured,
     razorpayMode: rzp.mode,
   };
+  const params = url?.searchParams || null;
+  const { limit, offset } = parsePaginationParams(params, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const category = sanitizePostgrestSearchTerm(params?.get('category') || '');
+  const slotsFor = String(params?.get('slotsFor') || '').trim();
+  const useCache = params?.get('cache') === '1';
 
   if (!cfg.hasReadAccess) {
     return jsonResponse({
@@ -1550,61 +1720,100 @@ async function handleGetVaccination(env) {
       vaccinationServices: [],
       slots: [],
       doctors: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
     });
   }
 
-  try {
-    const today = getTodayIsoDate();
-    const [serviceRows, slotRows, doctorRows] = await Promise.all([
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&is_active=eq.true&order=created_at.desc',
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: `vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&slot_date=gte.${encodeURIComponent(
-          today
-        )}&order=slot_date.asc,slot_time.asc`,
-      }),
-      supabaseRestRequest({
-        url: cfg.url,
-        apiKey: cfg.readKey,
-        path: 'doctors?select=id,full_name,slug,specialty,qualification,service_scope,is_active&is_active=eq.true',
-      }).catch(() => []),
-    ]);
+  const { value, cacheStatus } = await withSingleflightCache({
+    namespace: 'services',
+    key: `vac:${cfg.url}:${offset}:${limit}:${category.toLowerCase()}:${slotsFor}`,
+    ttlMs: useCache ? 30_000 : 0,
+    shouldCache: (res) => Boolean(res && res.ok && res.tablesReady),
+    loader: async () => {
+      try {
+        const today = getTodayIsoDate();
+        const filters = ['is_active=eq.true'];
+        if (category && category.toLowerCase() !== 'all') {
+          filters.push(`category=eq.${encodeURIComponent(category)}`);
+        }
+        const svcPage = await supabasePagedRestRequest({
+          url: cfg.url,
+          apiKey: cfg.readKey,
+          path: `vaccination_services?select=id,doctor_id,name,slug,category,age_group,dose_info,price_inr,mrp_inr,preparation,description,image_url,image_path,is_active,created_at&${filters.join('&')}&order=created_at.desc&limit=${limit}&offset=${offset}`,
+        });
 
-    const doctors = (Array.isArray(doctorRows) ? doctorRows : []).map(serializeDoctorRow);
-    const doctorMap = new Map(doctors.map((d) => [d.id, d]));
-    const vaccinationServices = (Array.isArray(serviceRows) ? serviceRows : []).map((row) =>
-      serializeVaccinationServiceRow(row, doctorMap)
-    );
-    const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeVaccinationSlotRow);
+        const [{ doctors, doctorMap }, slotRows] = await Promise.all([
+          fetchDoctorMapSubset(cfg, svcPage.rows.map((r) => r.doctor_id)),
+          (() => {
+            const targetIds = UUID_REGEX.test(slotsFor)
+              ? [slotsFor]
+              : svcPage.rows.map((r) => r.id).filter((id) => UUID_REGEX.test(id));
+            if (targetIds.length === 0) return Promise.resolve([]);
+            return supabaseRestRequest({
+              url: cfg.url,
+              apiKey: cfg.readKey,
+              path: `vaccination_slots?select=id,vaccination_service_id,doctor_id,slot_date,slot_time,is_booked,booked_at,created_at&vaccination_service_id=in.(${targetIds.join(',')})&slot_date=gte.${encodeURIComponent(
+                today
+              )}&order=slot_date.asc,slot_time.asc&limit=100`,
+            }).catch(() => []);
+          })(),
+        ]);
 
-    return jsonResponse({
-      ok: true,
-      tablesReady: true,
-      deliveryConfig: DELIVERY_CONFIG,
-      paymentConfig: basePayment,
-      vaccinationServices,
-      slots,
-      doctors,
+        const vaccinationServices = svcPage.rows.map((row) =>
+          serializeVaccinationServiceRow(row, doctorMap)
+        );
+        const slots = (Array.isArray(slotRows) ? slotRows : []).map(serializeVaccinationSlotRow);
+        const total = svcPage.hasExactCount ? svcPage.total : offset + vaccinationServices.length;
+        const hasMore = svcPage.hasExactCount
+          ? offset + vaccinationServices.length < total
+          : vaccinationServices.length >= limit;
+
+        return {
+          ok: true,
+          tablesReady: true,
+          deliveryConfig: DELIVERY_CONFIG,
+          paymentConfig: basePayment,
+          vaccinationServices,
+          slots,
+          doctors,
+          total,
+          offset,
+          limit,
+          hasMore,
+        };
+      } catch (err) {
+        if (isMissingRelationError(err)) {
+          return {
+            ok: true,
+            tablesReady: false,
+            deliveryConfig: DELIVERY_CONFIG,
+            paymentConfig: basePayment,
+            vaccinationServices: [],
+            slots: [],
+            doctors: [],
+            total: 0,
+            offset,
+            limit,
+            hasMore: false,
+          };
+        }
+        return { errorStatus: 502, errorMsg: sanitizePublicError(err, 'Unable to load vaccination services.') };
+      }
+    },
+  });
+
+  if (value.errorStatus) return errorResponse(value.errorMsg, value.errorStatus);
+  if (useCache && value.tablesReady) {
+    return cachedPublicJsonResponse(request, value, {
+      maxAgeSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+      cacheStatus,
     });
-  } catch (err) {
-    if (isMissingRelationError(err)) {
-      return jsonResponse({
-        ok: true,
-        tablesReady: false,
-        deliveryConfig: DELIVERY_CONFIG,
-        paymentConfig: basePayment,
-        vaccinationServices: [],
-        slots: [],
-        doctors: [],
-      });
-    }
-    return errorResponse(sanitizePublicError(err, 'Unable to load vaccination services.'), 502);
   }
+  return jsonResponse(value);
 }
 
 async function validateVaccinationBookingInput(payload, env) {
@@ -2706,7 +2915,7 @@ async function handleCreatePrescription(request, env) {
   }
 }
 
-async function handleGetMyPrescriptions(request, env) {
+async function handleGetMyPrescriptions(request, env, url = null) {
   const dbResolved = resolveDatabase(env);
   if (!dbResolved.ok) return dbResolved.response;
   await ensureSchema(dbResolved.db);
@@ -2716,27 +2925,57 @@ async function handleGetMyPrescriptions(request, env) {
     return errorResponse('Please sign in to view your submitted prescriptions.', 401);
   }
 
+  const { limit, offset } = parsePaginationParams(url?.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+
   const cfg = resolveSupabaseConfig(env);
   if (!cfg.hasWriteAccess) {
-    return jsonResponse({ ok: true, tablesReady: false, prescriptions: [] });
+    return jsonResponse({
+      ok: true,
+      tablesReady: false,
+      prescriptions: [],
+      total: 0,
+      offset,
+      limit,
+      hasMore: false,
+    });
   }
 
   try {
     // Strictly scope prescriptions by authenticated user_id to prevent email-claim IDOR
     const filter = `or=(user_id.eq.${encodeURIComponent(session.user.id)})`;
-    const rows = await supabaseRestRequest({
+    const page = await supabasePagedRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: `prescriptions?${filter}&order=created_at.desc&limit=50`,
+      path: `prescriptions?${filter}&order=created_at.desc&limit=${limit}&offset=${offset}`,
     });
+    const prescriptions = page.rows.map(serializePrescriptionRow);
+    const total = page.hasExactCount ? page.total : offset + prescriptions.length;
+    const hasMore = page.hasExactCount
+      ? offset + prescriptions.length < total
+      : prescriptions.length >= limit;
     return jsonResponse({
       ok: true,
       tablesReady: true,
-      prescriptions: (Array.isArray(rows) ? rows : []).map(serializePrescriptionRow),
+      prescriptions,
+      total,
+      offset,
+      limit,
+      hasMore,
     });
   } catch (err) {
     if (isMissingRelationError(err)) {
-      return jsonResponse({ ok: true, tablesReady: false, prescriptions: [] });
+      return jsonResponse({
+        ok: true,
+        tablesReady: false,
+        prescriptions: [],
+        total: 0,
+        offset,
+        limit,
+        hasMore: false,
+      });
     }
     return errorResponse(sanitizePublicError(err, 'Unable to fetch your prescriptions.'), 502);
   }
@@ -2802,7 +3041,7 @@ function sanitizeQrRecordForDesk(record) {
   return safeRecord;
 }
 
-async function handleQrDeliveries(request, env) {
+async function handleQrDeliveries(request, env, url = null) {
   const authCheck = await requireQrScannerAuthorization(request, env);
   if (!authCheck.ok) return authCheck.response;
 
@@ -2810,32 +3049,42 @@ async function handleQrDeliveries(request, env) {
   if (!writeCheck.ok) return writeCheck.response;
   const { cfg } = writeCheck;
 
-  let orderRows = [];
+  const { limit, offset } = parsePaginationParams(url?.searchParams, {
+    defaultLimit: CATALOG_PAGE_SIZE,
+    maxLimit: MAX_CATALOG_PAGE_SIZE,
+  });
+  const actorEmailLower = String(authCheck.actor.email || '').toLowerCase();
+  const isStaff = authCheck.actor.type === 'delivery_staff';
+  const staffFilter = isStaff && actorEmailLower
+    ? `&or=(assigned_delivery_email.eq.${encodeURIComponent(actorEmailLower)},assigned_delivery_email.eq.)`
+    : '';
+
+  let orderPage = { rows: [], total: 0, hasExactCount: false };
   try {
-    orderRows = await supabaseRestRequest({
+    orderPage = await supabasePagedRestRequest({
       url: cfg.url,
       apiKey: cfg.secretKey,
-      path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=60',
+      path: `orders?fulfillment_type=eq.delivery${staffFilter}&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,assigned_delivery_email,assigned_delivery_name,delivery_verified_at,delivery_verified_by,created_at&order=created_at.desc&limit=${limit}&offset=${offset}`,
     });
   } catch (err) {
     if (isMissingColumnError(err)) {
-      orderRows = await supabaseRestRequest({
+      orderPage = await supabasePagedRestRequest({
         url: cfg.url,
         apiKey: cfg.secretKey,
-        path: 'orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,created_at&order=created_at.desc&limit=60',
-      }).catch(() => []);
+        path: `orders?fulfillment_type=eq.delivery&select=id,order_number,customer_name,customer_phone,fulfillment_type,payment_method,payment_status,village_name,address_line,landmark,distance_km,total_inr,order_status,created_at&order=created_at.desc&limit=${limit}&offset=${offset}`,
+      }).catch(() => ({ rows: [], total: 0, hasExactCount: false }));
     } else if (!isMissingRelationError(err)) {
       return errorResponse(sanitizePublicError(err, 'Unable to load delivery orders.'), 502);
     }
   }
 
-  const actorEmailLower = String(authCheck.actor.email || '').toLowerCase();
-  const isStaff = authCheck.actor.type === 'delivery_staff';
-  const filteredRows = (Array.isArray(orderRows) ? orderRows : []).filter((row) => {
-    if (!isStaff) return true;
-    const assigned = String(row.assigned_delivery_email || '').trim().toLowerCase();
-    return !assigned || assigned === actorEmailLower;
-  });
+  const filteredRows = orderPage.rows
+    .filter((row) => {
+      if (!isStaff) return true;
+      const assigned = String(row.assigned_delivery_email || '').trim().toLowerCase();
+      return !assigned || assigned === actorEmailLower;
+    })
+    .slice(0, limit);
 
   const deliveries = filteredRows.map((row) => ({
     id: row.id,
@@ -2860,10 +3109,19 @@ async function handleQrDeliveries(request, env) {
     createdAt: row.created_at,
   }));
 
+  const total = orderPage.hasExactCount ? orderPage.total : offset + deliveries.length;
+  const hasMore = orderPage.hasExactCount
+    ? offset + orderPage.rows.length < total
+    : orderPage.rows.length >= limit;
+
   return jsonResponse({
     ok: true,
     actor: authCheck.actor,
     deliveries,
+    total,
+    offset,
+    limit,
+    hasMore,
   });
 }
 
@@ -3169,50 +3427,58 @@ export async function handleServicesAndQrApi(request, env) {
   }
 
   if (pathname === '/api/consultations' && method === 'GET') {
-    return handleGetConsultations(env);
+    return handleGetConsultations(env, request, url);
   }
   if (pathname === '/api/consultations/razorpay/order' && method === 'POST') {
     return handleConsultationRazorpayOrder(request, env);
   }
   if (pathname === '/api/consultations/book' && method === 'POST') {
-    return handleBookConsultation(request, env);
+    const res = await handleBookConsultation(request, env);
+    if (res.status < 400) invalidateServicesCaches();
+    return res;
   }
 
   if (pathname === '/api/lab-tests' && method === 'GET') {
-    return handleGetLabTests(env);
+    return handleGetLabTests(env, request, url);
   }
   if (pathname === '/api/lab-tests/razorpay/order' && method === 'POST') {
     return handleLabTestRazorpayOrder(request, env);
   }
   if (pathname === '/api/lab-tests/book' && method === 'POST') {
-    return handleBookLabTest(request, env);
+    const res = await handleBookLabTest(request, env);
+    if (res.status < 400) invalidateServicesCaches();
+    return res;
   }
 
   if (pathname === '/api/physiotherapy' && method === 'GET') {
-    return handleGetPhysiotherapy(env);
+    return handleGetPhysiotherapy(env, request, url);
   }
   if (pathname === '/api/physiotherapy/razorpay/order' && method === 'POST') {
     return handlePhysioRazorpayOrder(request, env);
   }
   if (pathname === '/api/physiotherapy/book' && method === 'POST') {
-    return handleBookPhysiotherapy(request, env);
+    const res = await handleBookPhysiotherapy(request, env);
+    if (res.status < 400) invalidateServicesCaches();
+    return res;
   }
 
   if (pathname === '/api/vaccination' && method === 'GET') {
-    return handleGetVaccination(env);
+    return handleGetVaccination(env, request, url);
   }
   if (pathname === '/api/vaccination/razorpay/order' && method === 'POST') {
     return handleVaccinationRazorpayOrder(request, env);
   }
   if (pathname === '/api/vaccination/book' && method === 'POST') {
-    return handleBookVaccination(request, env);
+    const res = await handleBookVaccination(request, env);
+    if (res.status < 400) invalidateServicesCaches();
+    return res;
   }
 
   if (pathname === '/api/prescriptions' && method === 'POST') {
     return handleCreatePrescription(request, env);
   }
   if (pathname === '/api/prescriptions/my' && method === 'GET') {
-    return handleGetMyPrescriptions(request, env);
+    return handleGetMyPrescriptions(request, env, url);
   }
   if (pathname.startsWith('/api/prescriptions/') && pathname.endsWith('/image') && method === 'GET') {
     const prescriptionId = pathname.slice('/api/prescriptions/'.length, -'/image'.length);
@@ -3220,7 +3486,7 @@ export async function handleServicesAndQrApi(request, env) {
   }
 
   if (pathname === '/api/qr/deliveries' && method === 'GET') {
-    return handleQrDeliveries(request, env);
+    return handleQrDeliveries(request, env, url);
   }
   if (pathname === '/api/qr/lookup' && method === 'POST') {
     return handleQrLookup(request, env);

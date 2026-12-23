@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ProductCard } from '../components/ProductCard';
-import { calculateDeliveryFeeInr, DELIVERY_CONFIG } from '../data/catalogDefaults';
+import { calculateDeliveryFeeInr, CATALOG_PAGE_SIZE, DELIVERY_CONFIG } from '../data/catalogDefaults';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink } from '../router/RouterContext';
+import { fetchProductBySlug } from '../services/catalogApi';
 import { trackEvent } from '../utils/analytics';
+import { applySafeImageFallback } from '../utils/catalogCache';
 
 /**
  * 1mg-inspired Product Detail Page (`/product/:slug`).
@@ -38,14 +40,50 @@ export function ProductDetailPage({
   const [quantity, setQuantity] = useState(1);
   const [estKm, setEstKm] = useState(2);
 
-  const product = useMemo(
+  const localProduct = useMemo(
     () =>
       products.find((p) => p.slug === productSlug || p.id === productSlug) || null,
     [products, productSlug]
   );
 
+  const [remoteProduct, setRemoteProduct] = useState(null);
+  const [remoteCategory, setRemoteCategory] = useState(null);
+  const [remoteRelated, setRemoteRelated] = useState([]);
+  const [loadingSingle, setLoadingSingle] = useState(false);
+
+  useEffect(() => {
+    if (localProduct || !productSlug || typeof window === 'undefined') {
+      setRemoteProduct(null);
+      setRemoteCategory(null);
+      setRemoteRelated([]);
+      return undefined;
+    }
+    let active = true;
+    setLoadingSingle(true);
+    fetchProductBySlug(productSlug)
+      .then((res) => {
+        if (!active) return;
+        setRemoteProduct(res?.product || null);
+        setRemoteCategory(res?.category || null);
+        setRemoteRelated(Array.isArray(res?.relatedProducts) ? res.relatedProducts.slice(0, CATALOG_PAGE_SIZE) : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRemoteProduct(null);
+      })
+      .finally(() => {
+        if (active) setLoadingSingle(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [localProduct, productSlug]);
+
+  const product = localProduct || remoteProduct;
+
   const category = useMemo(() => {
     if (!product) return null;
+    if (remoteCategory && remoteCategory.id === product.categoryId) return remoteCategory;
     return (
       categories.find(
         (c) =>
@@ -54,18 +92,19 @@ export function ProductDetailPage({
           c.id === product.categorySlug
       ) || null
     );
-  }, [categories, product]);
+  }, [categories, product, remoteCategory]);
 
   const relatedProducts = useMemo(() => {
     if (!product) return [];
+    if (remoteRelated.length > 0) return remoteRelated.slice(0, CATALOG_PAGE_SIZE);
     return products
       .filter(
         (p) =>
           p.id !== product.id &&
           (p.categoryId === product.categoryId || p.categorySlug === product.categorySlug)
       )
-      .slice(0, 4);
-  }, [products, product]);
+      .slice(0, CATALOG_PAGE_SIZE);
+  }, [products, product, remoteRelated]);
 
   const cartQtyById = useMemo(() => {
     const map = new Map();
@@ -98,7 +137,7 @@ export function ProductDetailPage({
     category?.name,
   ]);
 
-  if (catalogLoading && products.length === 0) {
+  if ((catalogLoading && products.length === 0) || loadingSingle) {
     return (
       <section className="section page-hero-surface">
         <div className="container">
@@ -207,6 +246,8 @@ export function ProductDetailPage({
               height={280}
               alt={product.name}
               className="product-detail-media__img"
+              decoding="async"
+              onError={(e) => applySafeImageFallback(e, category?.imageUrl || '/images/products/tablets-capsules.svg')}
             />
           </div>
 

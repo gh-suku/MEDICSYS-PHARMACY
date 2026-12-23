@@ -21,9 +21,19 @@ import { POLICY_PAGES } from './data/policiesData';
 import { SERVICE_GUIDES } from './data/serviceGuidesData';
 import { fetchCurrentUser } from './services/authApi';
 import { fetchCurrentAdmin } from './services/adminApi';
-import { fetchStorefrontCatalog } from './services/catalogApi';
+import {
+  fetchHomeCatalog,
+  fetchPaginatedCategories,
+  fetchPaginatedProducts,
+} from './services/catalogApi';
+import { CATALOG_PAGE_SIZE } from './data/catalogDefaults';
 import { getRouteMeta } from './seo/routeMeta';
 import { setupAnalyticsConsentListener, trackEvent } from './utils/analytics';
+import {
+  invalidateClientCatalogCache,
+  readCatalogCache,
+  subscribeCatalogCacheInvalidation,
+} from './utils/catalogCache';
 import {
   CART_CACHE_KEY,
   clearCachedPlacedOrders,
@@ -163,9 +173,32 @@ function AppShell() {
   const [catalogCategories, setCatalogCategories] = useState(() =>
     Array.isArray(initialCatalog?.categories) ? initialCatalog.categories : []
   );
+  const [categoriesTotal, setCategoriesTotal] = useState(() =>
+    Number.isFinite(Number(initialCatalog?.categoriesTotal))
+      ? Number(initialCatalog.categoriesTotal)
+      : Array.isArray(initialCatalog?.categories)
+        ? initialCatalog.categories.length
+        : 0
+  );
+  const [categoriesHasMore, setCategoriesHasMore] = useState(() =>
+    Boolean(initialCatalog?.categoriesHasMore)
+  );
+  const [loadingMoreCategories, setLoadingMoreCategories] = useState(false);
+
   const [catalogProducts, setCatalogProducts] = useState(() =>
     Array.isArray(initialCatalog?.products) ? initialCatalog.products : []
   );
+  const [productsTotal, setProductsTotal] = useState(() =>
+    Number.isFinite(Number(initialCatalog?.productsTotal))
+      ? Number(initialCatalog.productsTotal)
+      : Array.isArray(initialCatalog?.products)
+        ? initialCatalog.products.length
+        : 0
+  );
+  const [productsHasMore, setProductsHasMore] = useState(() =>
+    Boolean(initialCatalog?.productsHasMore)
+  );
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const [catalogDoctors, setCatalogDoctors] = useState(() =>
     Array.isArray(initialCatalog?.doctors) ? initialCatalog.doctors : []
   );
@@ -228,21 +261,29 @@ function AppShell() {
     statusCode,
   ]);
 
-  const loadCatalog = React.useCallback(({ silent = false } = {}) => {
+  const loadCatalog = React.useCallback(({ silent = false, forceRefresh = false } = {}) => {
     if (!silent) {
       setCatalogLoading(true);
     }
     setCatalogError(false);
-    fetchStorefrontCatalog()
+    fetchHomeCatalog({
+      catLimit: CATALOG_PAGE_SIZE,
+      prodLimit: CATALOG_PAGE_SIZE,
+      forceRefresh,
+    })
       .then((res) => {
         const isEmptyUnconfigured =
           silent && (res?.catalogUnavailable || res?.source === 'unconfigured');
         if (!isEmptyUnconfigured) {
           if (Array.isArray(res?.categories)) {
             setCatalogCategories(res.categories);
+            setCategoriesTotal(Number(res?.categoriesTotal ?? res.categories.length));
+            setCategoriesHasMore(Boolean(res?.categoriesHasMore));
           }
           if (Array.isArray(res?.products)) {
             setCatalogProducts(res.products);
+            setProductsTotal(Number(res?.productsTotal ?? res.products.length));
+            setProductsHasMore(Boolean(res?.productsHasMore));
           }
         }
         if (res?.paymentConfig) {
@@ -262,11 +303,92 @@ function AppShell() {
       });
   }, []);
 
+  const loadMoreCategories = React.useCallback(async () => {
+    if (loadingMoreCategories || !categoriesHasMore) return;
+    setLoadingMoreCategories(true);
+    try {
+      const res = await fetchPaginatedCategories({
+        offset: catalogCategories.length,
+        limit: CATALOG_PAGE_SIZE,
+      });
+      const nextBatch = Array.isArray(res?.categories) ? res.categories : [];
+      setCatalogCategories((prev) => {
+        const seen = new Set(prev.map((c) => c.id || c.slug));
+        return [...prev, ...nextBatch.filter((c) => !seen.has(c.id || c.slug))];
+      });
+      setCategoriesTotal(Number(res?.total ?? catalogCategories.length + nextBatch.length));
+      setCategoriesHasMore(Boolean(res?.hasMore));
+    } catch {
+      // Keep already-loaded categories intact
+    } finally {
+      setLoadingMoreCategories(false);
+    }
+  }, [loadingMoreCategories, categoriesHasMore, catalogCategories.length]);
+
+  const loadMoreProducts = React.useCallback(async () => {
+    if (loadingMoreProducts || !productsHasMore) return;
+    setLoadingMoreProducts(true);
+    try {
+      const res = await fetchPaginatedProducts({
+        offset: catalogProducts.length,
+        limit: CATALOG_PAGE_SIZE,
+      });
+      const nextBatch = Array.isArray(res?.products) ? res.products : [];
+      setCatalogProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...nextBatch.filter((p) => !seen.has(p.id))];
+      });
+      setProductsTotal(Number(res?.total ?? catalogProducts.length + nextBatch.length));
+      setProductsHasMore(Boolean(res?.hasMore));
+    } catch {
+      // Keep already-loaded products intact
+    } finally {
+      setLoadingMoreProducts(false);
+    }
+  }, [loadingMoreProducts, productsHasMore, catalogProducts.length]);
+
+  // Stable callbacks passed to AdminConsolePage so switching admin tabs NEVER triggers refetch loops
+  const handleAdminLogout = React.useCallback(() => {
+    setCurrentAdmin(null);
+  }, []);
+
+  const handleCatalogChanged = React.useCallback(() => {
+    invalidateClientCatalogCache();
+    catalogDirtyRef.current = true;
+  }, []);
+
   const wasAdminRouteRef = useRef(isAdminRoute);
+  const catalogDirtyRef = useRef(false);
 
   useEffect(() => {
-    loadCatalog({ silent: Boolean(initialCatalog) });
-  }, [loadCatalog, initialCatalog]);
+    if (isAdminRoute) return;
+    const cachedHome = readCatalogCache(`home:${CATALOG_PAGE_SIZE}:${CATALOG_PAGE_SIZE}`);
+    const hasInitialItems =
+      Array.isArray(initialCatalog?.categories) && initialCatalog.categories.length > 0;
+    if (cachedHome && cachedHome.source === 'supabase' && !catalogDirtyRef.current) {
+      setCatalogCategories(Array.isArray(cachedHome.categories) ? cachedHome.categories : []);
+      setCategoriesTotal(Number(cachedHome.categoriesTotal ?? cachedHome.categories?.length ?? 0));
+      setCategoriesHasMore(Boolean(cachedHome.categoriesHasMore));
+      setCatalogProducts(Array.isArray(cachedHome.products) ? cachedHome.products : []);
+      setProductsTotal(Number(cachedHome.productsTotal ?? cachedHome.products?.length ?? 0));
+      setProductsHasMore(Boolean(cachedHome.productsHasMore));
+      if (cachedHome.paymentConfig) setPaymentConfig(cachedHome.paymentConfig);
+      setCatalogLoading(false);
+      return;
+    }
+    loadCatalog({ silent: hasInitialItems });
+  }, [loadCatalog, initialCatalog, isAdminRoute]);
+
+  useEffect(
+    () =>
+      subscribeCatalogCacheInvalidation(() => {
+        catalogDirtyRef.current = true;
+        if (!isAdminRoute) {
+          loadCatalog({ silent: true, forceRefresh: true });
+        }
+      }),
+    [isAdminRoute, loadCatalog]
+  );
 
   useEffect(() => setupAnalyticsConsentListener(), []);
 
@@ -293,8 +415,9 @@ function AppShell() {
   }, [cartItems]);
 
   useEffect(() => {
-    if (wasAdminRouteRef.current && !isAdminRoute) {
-      loadCatalog();
+    if (wasAdminRouteRef.current && !isAdminRoute && catalogDirtyRef.current) {
+      catalogDirtyRef.current = false;
+      loadCatalog({ forceRefresh: true });
     }
     wasAdminRouteRef.current = isAdminRoute;
   }, [isAdminRoute, loadCatalog]);
@@ -432,12 +555,20 @@ function AppShell() {
       return (
         <Home
           categories={catalogCategories}
+          categoriesTotal={categoriesTotal}
+          categoriesHasMore={categoriesHasMore}
+          loadingMoreCategories={loadingMoreCategories}
+          onLoadMoreCategories={loadMoreCategories}
           products={catalogProducts}
+          productsTotal={productsTotal}
+          productsHasMore={productsHasMore}
+          loadingMoreProducts={loadingMoreProducts}
+          onLoadMoreProducts={loadMoreProducts}
           catalogLoading={catalogLoading}
           catalogError={catalogError}
           cartItems={cartItems}
           canScanQr={Boolean(currentUser?.canScanQr)}
-          onRetryCatalog={loadCatalog}
+          onRetryCatalog={() => loadCatalog({ forceRefresh: true })}
           onAddToCart={handleAddToCart}
           onUpdateQty={handleUpdateQty}
           onSelectCategory={handleOpenCategory}
@@ -455,10 +586,14 @@ function AppShell() {
         <ActiveCategoryPage
           categorySlug={categorySlug}
           categories={catalogCategories}
+          categoriesTotal={categoriesTotal}
+          categoriesHasMore={categoriesHasMore}
+          loadingMoreCategories={loadingMoreCategories}
+          onLoadMoreCategories={loadMoreCategories}
           products={catalogProducts}
           catalogLoading={catalogLoading}
           catalogError={catalogError}
-          onRetryCatalog={loadCatalog}
+          onRetryCatalog={() => loadCatalog({ forceRefresh: true })}
           cartItems={cartItems}
           onAddToCart={(prod) => handleAddToCart(prod, 1, { openDrawer: false })}
           onUpdateQty={handleUpdateQty}
@@ -693,8 +828,8 @@ function AppShell() {
       >
         <AdminConsolePage
           currentAdmin={currentAdmin}
-          onAdminLogout={() => setCurrentAdmin(null)}
-          onCatalogChanged={loadCatalog}
+          onAdminLogout={handleAdminLogout}
+          onCatalogChanged={handleCatalogChanged}
         />
       </Suspense>
     );

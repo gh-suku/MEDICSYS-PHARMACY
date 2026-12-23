@@ -34,8 +34,19 @@ async function serviceRequest(path, { method = 'GET', body } = {}) {
   return data || { ok: true };
 }
 
-export function fetchConsultationsCatalog() {
-  return serviceRequest('/api/consultations');
+function buildOptionalQuery(basePath, paramsObj) {
+  if (!paramsObj || typeof paramsObj !== 'object') return basePath;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(paramsObj)) {
+    if (v === undefined || v === null || v === '') continue;
+    params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
+
+export function fetchConsultationsCatalog(params) {
+  return serviceRequest(buildOptionalQuery('/api/consultations', params));
 }
 
 export function createConsultationRazorpayOrder(payload) {
@@ -52,8 +63,8 @@ export function submitConsultationBooking(payload) {
   });
 }
 
-export function fetchLabTestsCatalog() {
-  return serviceRequest('/api/lab-tests');
+export function fetchLabTestsCatalog(params) {
+  return serviceRequest(buildOptionalQuery('/api/lab-tests', params));
 }
 
 export function createLabTestRazorpayOrder(payload) {
@@ -70,8 +81,8 @@ export function submitLabTestBooking(payload) {
   });
 }
 
-export function fetchPhysiotherapyCatalog() {
-  return serviceRequest('/api/physiotherapy');
+export function fetchPhysiotherapyCatalog(params) {
+  return serviceRequest(buildOptionalQuery('/api/physiotherapy', params));
 }
 
 export function createPhysiotherapyRazorpayOrder(payload) {
@@ -88,8 +99,8 @@ export function submitPhysiotherapyBooking(payload) {
   });
 }
 
-export function fetchVaccinationCatalog() {
-  return serviceRequest('/api/vaccination');
+export function fetchVaccinationCatalog(params) {
+  return serviceRequest(buildOptionalQuery('/api/vaccination', params));
 }
 
 export function createVaccinationRazorpayOrder(payload) {
@@ -106,8 +117,8 @@ export function submitVaccinationBooking(payload) {
   });
 }
 
-export function fetchQrDeliveries() {
-  return serviceRequest('/api/qr/deliveries');
+export function fetchQrDeliveries(params) {
+  return serviceRequest(buildOptionalQuery('/api/qr/deliveries', params));
 }
 
 export function fetchSystemFeatureHealth() {
@@ -135,8 +146,8 @@ export function submitPrescriptionRequest(formData) {
   });
 }
 
-export function fetchMyPrescriptions() {
-  return serviceRequest('/api/prescriptions/my');
+export function fetchMyPrescriptions(params) {
+  return serviceRequest(buildOptionalQuery('/api/prescriptions/my', params));
 }
 
 export function submitContactEnquiry(payload) {

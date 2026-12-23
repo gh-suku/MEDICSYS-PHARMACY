@@ -206,15 +206,81 @@ function startStaticAndMockApiServer(clientRootDir) {
         res.end(JSON.stringify(obj));
       };
 
-      if (pathname === '/api/catalog') {
+      if (pathname === '/api/catalog' || pathname === '/api/catalog/home') {
+        const offset = 0;
+        const limit = 3;
         return sendJson({
           ok: true,
           source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
           deliveryConfig: DELIVERY_CONFIG,
           paymentConfig: { razorpayConfigured: true, razorpayMode: 'test' },
-          categories: MOCK_ADMIN_CATEGORIES,
-          products: MOCK_ADMIN_PRODUCTS,
+          categories: MOCK_ADMIN_CATEGORIES.slice(offset, offset + limit),
+          categoriesTotal: MOCK_ADMIN_CATEGORIES.length,
+          categoriesHasMore: MOCK_ADMIN_CATEGORIES.length > limit,
+          products: MOCK_ADMIN_PRODUCTS.slice(offset, offset + limit),
+          productsTotal: MOCK_ADMIN_PRODUCTS.length,
+          productsHasMore: MOCK_ADMIN_PRODUCTS.length > limit,
         });
+      }
+
+      if (pathname === '/api/catalog/categories') {
+        const reqUrl = new URL(req.url, 'http://127.0.0.1');
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const limit = Number(reqUrl.searchParams.get('limit') || 3);
+        const slice = MOCK_ADMIN_CATEGORIES.slice(offset, offset + limit);
+        return sendJson({
+          ok: true,
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
+          items: slice,
+          categories: slice,
+          total: MOCK_ADMIN_CATEGORIES.length,
+          offset,
+          limit,
+          hasMore: offset + slice.length < MOCK_ADMIN_CATEGORIES.length,
+        });
+      }
+
+      if (pathname === '/api/catalog/products') {
+        const reqUrl = new URL(req.url, 'http://127.0.0.1');
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const limit = Number(reqUrl.searchParams.get('limit') || 3);
+        const cat = reqUrl.searchParams.get('category') || '';
+        const list = cat
+          ? MOCK_ADMIN_PRODUCTS.filter((p) => p.categorySlug === cat || p.categoryId === cat)
+          : MOCK_ADMIN_PRODUCTS;
+        const slice = list.slice(offset, offset + limit);
+        return sendJson({
+          ok: true,
+          source: 'supabase',
+          supabaseConfigured: true,
+          supabaseTablesReady: true,
+          items: slice,
+          products: slice,
+          total: list.length,
+          offset,
+          limit,
+          hasMore: offset + slice.length < list.length,
+        });
+      }
+
+      if (pathname.startsWith('/api/catalog/product/')) {
+        const slug = decodeURIComponent(pathname.slice('/api/catalog/product/'.length));
+        const prod = MOCK_ADMIN_PRODUCTS.find((p) => p.slug === slug || p.id === slug);
+        if (!prod) return sendJson({ ok: false, error: 'Product not found' }, 404);
+        const cat = MOCK_ADMIN_CATEGORIES.find((c) => c.id === prod.categoryId || c.slug === prod.categorySlug) || null;
+        return sendJson({ ok: true, product: prod, category: cat, relatedProducts: MOCK_ADMIN_PRODUCTS.filter((p) => p.id !== prod.id).slice(0, 3) });
+      }
+
+      if (pathname === '/api/catalog/search') {
+        const reqUrl = new URL(req.url, 'http://127.0.0.1');
+        const q = String(reqUrl.searchParams.get('q') || '').trim().toLowerCase();
+        const cats = MOCK_ADMIN_CATEGORIES.filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 3);
+        const prods = MOCK_ADMIN_PRODUCTS.filter((p) => !q || p.name.toLowerCase().includes(q)).slice(0, 3);
+        return sendJson({ ok: true, query: q, categories: cats, products: prods, categoriesTotal: cats.length, productsTotal: prods.length });
       }
 
       if (pathname === '/api/consultations') {
@@ -362,6 +428,49 @@ function startStaticAndMockApiServer(clientRootDir) {
         return res.end(tinyPng);
       }
 
+      if (pathname.startsWith('/api/admin/list/')) {
+        const resource = pathname.slice('/api/admin/list/'.length);
+        const reqUrl = new URL(req.url, 'http://127.0.0.1');
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const limit = Number(reqUrl.searchParams.get('limit') || 3);
+        const mockMap = {
+          categories: MOCK_ADMIN_CATEGORIES,
+          products: MOCK_ADMIN_PRODUCTS,
+          doctors: MOCK_DOCTORS,
+          'doctor-slots': MOCK_DOCTOR_SLOTS,
+          'doctor-bookings': [],
+          'lab-tests': MOCK_LAB_TESTS,
+          'lab-slots': MOCK_LAB_SLOTS,
+          'lab-bookings': [],
+          physiotherapy: MOCK_PHYSIO_SERVICES,
+          'physiotherapy-slots': MOCK_PHYSIO_SLOTS,
+          'physiotherapy-bookings': [],
+          vaccination: MOCK_VAC_SERVICES,
+          'vaccination-slots': MOCK_VAC_SLOTS,
+          'vaccination-bookings': [],
+          prescriptions: [{ id: 'rx-1', referenceNumber: 'RX-20261211-0001', patientName: 'Sita Devi', patientPhone: '+919876543211', patientEmail: 'sita@example.com', fulfillmentType: 'delivery', addressLine: 'Ward 2, Satanpur', distanceKm: 2, notes: 'Morning strip', status: 'submitted', quotedTotalInr: null, adminNotes: '' }],
+          'delivery-staff': [{ id: 'staff-1', userId: 'staff-user-1', email: 'rider@example.com', fullName: 'Raju Rider', phone: '+919876500001', role: 'delivery_partner', canScanQr: true, isActive: true, notes: 'Morning route' }],
+          users: [{ id: 'staff-user-1', fullName: 'Raju Rider', email: 'rider@example.com', phone: '+919876500001', emailVerified: true }],
+          orders: [{ id: 'ord-1', order_number: 'MED-20261208-ABC123', customer_name: 'Ramesh Kumar', customer_phone: '+919876543210', fulfillment_type: 'delivery', distance_km: 3, payment_method: 'razorpay', payment_status: 'paid', payment_reference: 'pay_mock_987654', total_inr: 245, delivery_fee_inr: 60, address_line: 'Ward 4, Satanpur', order_status: 'placed' }],
+        };
+        const full = mockMap[resource] || [];
+        const slice = full.slice(offset, offset + limit);
+        return sendJson({ ok: true, resource, items: slice, total: full.length, offset, limit, hasMore: offset + slice.length < full.length, tablesReady: true });
+      }
+
+      if (pathname.startsWith('/api/admin/options/')) {
+        const resource = pathname.slice('/api/admin/options/'.length);
+        const optMap = {
+          categories: MOCK_ADMIN_CATEGORIES.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
+          doctors: MOCK_DOCTORS.map((d) => ({ id: d.id, fullName: d.fullName, name: d.fullName, specialty: d.specialty })),
+          'lab-tests': MOCK_LAB_TESTS.map((t) => ({ id: t.id, name: t.name, category: t.category })),
+          physiotherapy: MOCK_PHYSIO_SERVICES.map((s) => ({ id: s.id, name: s.name, category: s.category })),
+          vaccination: MOCK_VAC_SERVICES.map((s) => ({ id: s.id, name: s.name, category: s.category })),
+          users: [{ id: 'staff-user-1', fullName: 'Raju Rider', email: 'rider@example.com', phone: '+919876500001' }],
+        };
+        return sendJson({ ok: true, resource, options: optMap[resource] || [] });
+      }
+
       if (pathname === '/api/admin/me') {
         if (cookies.includes('mock_admin=1')) {
           return sendJson({
@@ -376,6 +485,7 @@ function startStaticAndMockApiServer(clientRootDir) {
       if (pathname === '/api/admin/overview') {
         return sendJson({
           ok: true,
+          countsOnly: true,
           admin: { id: 'admin-1', fullName: 'Raju Kumar', email: 'admin@medicsyspharmacy.in', role: 'admin' },
           supabase: {
             urlConfigured: true,
@@ -388,6 +498,28 @@ function startStaticAndMockApiServer(clientRootDir) {
             prescriptionsTablesReady: true,
             deliveryStaffTablesReady: true,
             bucketName: 'medicsys-catalog',
+          },
+          counts: {
+            categories: MOCK_ADMIN_CATEGORIES.length,
+            products: MOCK_ADMIN_PRODUCTS.length,
+            orders: 1,
+            doctors: MOCK_DOCTORS.length,
+            doctorSlots: MOCK_DOCTOR_SLOTS.length,
+            doctorBookings: 0,
+            labTests: MOCK_LAB_TESTS.length,
+            labSlots: MOCK_LAB_SLOTS.length,
+            labBookings: 0,
+            physiotherapyServices: MOCK_PHYSIO_SERVICES.length,
+            physiotherapySlots: MOCK_PHYSIO_SLOTS.length,
+            physiotherapyBookings: 0,
+            vaccinationServices: MOCK_VAC_SERVICES.length,
+            vaccinationSlots: MOCK_VAC_SLOTS.length,
+            vaccinationBookings: 0,
+            prescriptions: 1,
+            prescriptionsNew: 1,
+            deliveryStaff: 1,
+            deliveryStaffActive: 1,
+            registeredUsers: 1,
           },
           categories: MOCK_ADMIN_CATEGORIES,
           products: MOCK_ADMIN_PRODUCTS,
@@ -648,11 +780,11 @@ test('Responsiveness: HTML viewport meta, balanced CSS braces, overflow protecti
     assert.ok(componentsCss.includes(sel), `Expected responsive selector "${sel}" in components.css`);
   }
 
-  // Verify JS responsive hooks listen to mobile breakpoint media query
+  // Verify JS catalog components paginate strictly by CATALOG_PAGE_SIZE (3)
   const featuredJsx = readFileSync(join(PROJECT_ROOT, 'src/components/FeaturedProducts.jsx'), 'utf8');
   const popularJsx = readFileSync(join(PROJECT_ROOT, 'src/components/PopularProducts.jsx'), 'utf8');
-  assert.match(featuredJsx, /matchMedia\(['"]\(max-width:\s*640px\)['"]\)/);
-  assert.match(popularJsx, /matchMedia\(['"]\(max-width:\s*640px\)['"]\)/);
+  assert.match(featuredJsx, /CATALOG_PAGE_SIZE/);
+  assert.match(popularJsx, /CATALOG_PAGE_SIZE/);
 });
 
 // ============================================================================

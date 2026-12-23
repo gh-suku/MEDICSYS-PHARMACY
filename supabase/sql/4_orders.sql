@@ -63,6 +63,9 @@ ALTER TABLE public.orders
 CREATE INDEX IF NOT EXISTS idx_orders_created_at
   ON public.orders (created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_orders_fulfillment_created
+  ON public.orders (fulfillment_type, created_at DESC);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_unique_payment_ref
   ON public.orders (payment_reference)
   WHERE payment_reference <> '' AND payment_reference <> 'OFFLINE-PAY';

@@ -1,17 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
   Plus,
   ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
+import { CATALOG_PAGE_SIZE } from '../data/catalogDefaults';
 import {
   healthTipsList,
   pharmacyServices,
 } from '../data/siteData';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { AppLink, useRouter } from '../router/RouterContext';
+import { fetchPaginatedProducts, searchCatalog } from '../services/catalogApi';
+import { applySafeImageFallback } from '../utils/catalogCache';
 
 /**
  * Reusable Modal / Drawer Backdrop wrapper
@@ -60,11 +64,48 @@ export function SearchModal({
   const { navigate } = useRouter();
   const { t } = useLanguage();
   const [query, setQuery] = useState('');
+  const [remoteCategories, setRemoteCategories] = useState([]);
+  const [remoteProducts, setRemoteProducts] = useState([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setRemoteCategories([]);
+      setRemoteProducts([]);
+      setSearching(false);
+      return undefined;
+    }
+    let active = true;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      searchCatalog({ q: trimmed, limit: CATALOG_PAGE_SIZE })
+        .then((res) => {
+          if (!active) return;
+          setRemoteCategories(Array.isArray(res?.categories) ? res.categories : []);
+          setRemoteProducts(Array.isArray(res?.products) ? res.products : []);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRemoteCategories([]);
+          setRemoteProducts([]);
+        })
+        .finally(() => {
+          if (active) setSearching(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const activeCats = q && remoteCategories.length > 0 ? remoteCategories : categories;
+    const activeProds = q && remoteProducts.length > 0 ? remoteProducts : products;
 
-    const prodItems = products.map((p) => ({
+    const prodItems = activeProds.slice(0, CATALOG_PAGE_SIZE).map((p) => ({
       type: t('search.type.product'),
       id: p.id,
       title: p.name,
@@ -72,7 +113,7 @@ export function SearchModal({
       product: p,
     }));
 
-    const catItems = categories.map((c) => ({
+    const catItems = activeCats.slice(0, CATALOG_PAGE_SIZE).map((c) => ({
       type: t('search.type.category'),
       id: c.id || c.slug,
       title: c.name || c.title,
@@ -96,15 +137,22 @@ export function SearchModal({
       action: () => onSelectTip(tip.id),
     }));
 
-    const combined = [...prodItems, ...catItems, ...svcs, ...tips];
-    if (!q) return [...catItems.slice(0, 4), ...prodItems.slice(0, 6)];
-    return combined.filter(
+    if (!q) return [...catItems, ...prodItems];
+    if (remoteProducts.length > 0 || remoteCategories.length > 0) {
+      const staticMatches = [...svcs, ...tips].filter(
+        (item) =>
+          String(item.title || '').toLowerCase().includes(q) ||
+          String(item.subtitle || '').toLowerCase().includes(q)
+      );
+      return [...prodItems, ...catItems, ...staticMatches.slice(0, 3)];
+    }
+    return [...prodItems, ...catItems, ...svcs, ...tips].filter(
       (item) =>
         String(item.title || '').toLowerCase().includes(q) ||
         String(item.subtitle || '').toLowerCase().includes(q) ||
         String(item.type || '').toLowerCase().includes(q)
     );
-  }, [query, categories, products, onSelectCategory, onSelectTip, t]);
+  }, [query, categories, products, remoteCategories, remoteProducts, onSelectCategory, onSelectTip, t]);
 
   return (
     <OverlayShell title={t('search.title')} onClose={onClose}>
@@ -121,10 +169,12 @@ export function SearchModal({
       </div>
 
       <div className="tips-list">
-        {results.length === 0 ? (
+        {searching && results.length === 0 ? (
+          <p className="benefit-card__desc">{t('common.loadingMore')}</p>
+        ) : results.length === 0 ? (
           <p className="benefit-card__desc">{t('search.empty')}</p>
         ) : (
-          results.slice(0, 16).map((item) => (
+          results.slice(0, 9).map((item) => (
             <div key={`${item.type}-${item.id}`} className="cart-item-row">
               {item.product ? (
                 <AppLink
@@ -227,6 +277,9 @@ export function CartDrawer({
                         src={item.imageUrl}
                         alt={item.name}
                         className="cart-item-thumb"
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => applySafeImageFallback(e)}
                       />
                     )}
                     <div>
@@ -312,40 +365,109 @@ export function CategoryModal({
 }) {
   const { t } = useLanguage();
   const category = categories.find((c) => c.id === categoryId || c.slug === categoryId);
+  const [catProducts, setCatProducts] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!category) return undefined;
+    let active = true;
+    setLoading(true);
+    fetchPaginatedProducts({
+      offset: 0,
+      limit: CATALOG_PAGE_SIZE,
+      category: category.slug || category.id,
+    })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.products) ? res.products : [];
+        setCatProducts(list);
+        setTotal(Number(res?.total ?? list.length));
+        setHasMore(Boolean(res?.hasMore));
+      })
+      .catch(() => {
+        if (!active) return;
+        const fallback = products
+          .filter(
+            (p) =>
+              p.categoryId === category.id ||
+              p.categorySlug === category.slug ||
+              p.categoryId === category.slug
+          )
+          .slice(0, CATALOG_PAGE_SIZE);
+        setCatProducts(fallback);
+        setTotal(fallback.length);
+        setHasMore(false);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, products]);
+
   if (!category) return null;
 
-  const categoryProducts = products.filter(
-    (p) =>
-      p.categoryId === category.id ||
-      p.categorySlug === category.slug ||
-      p.categoryId === category.slug
-  );
+  const handleLoadMore = async () => {
+    if (!hasMore || loading) return;
+    setLoading(true);
+    try {
+      const res = await fetchPaginatedProducts({
+        offset: catProducts.length,
+        limit: CATALOG_PAGE_SIZE,
+        category: category.slug || category.id,
+      });
+      const next = Array.isArray(res?.products) ? res.products : [];
+      setCatProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...next.filter((p) => !seen.has(p.id))];
+      });
+      setTotal(Number(res?.total ?? catProducts.length + next.length));
+      setHasMore(Boolean(res?.hasMore));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const categoryTitle = category.name || category.title;
-  const categoryImage = category.imageUrl || category.image;
+  const categoryImage = category.imageUrl || category.image || '/images/products/tablets-capsules.svg';
 
   return (
     <OverlayShell title={categoryTitle} onClose={onClose}>
       <div className="product-card__visual">
         <span className="product-card__badge">{category.badge}</span>
-        <img src={categoryImage} alt={categoryTitle} className="product-card__img" />
+        <img
+          src={categoryImage}
+          alt={categoryTitle}
+          className="product-card__img"
+          loading="lazy"
+          decoding="async"
+          onError={(e) => applySafeImageFallback(e)}
+        />
       </div>
 
       <p className="benefit-card__desc">{category.description || category.subtitle}</p>
 
       <div className="tips-list">
-        {categoryProducts.length === 0 ? (
+        {loading && catProducts.length === 0 ? (
+          <div className="demo-notice">{t('common.loadingMore')}</div>
+        ) : catProducts.length === 0 ? (
           <div className="demo-notice">
             {t('catModal.empty', { title: categoryTitle })}
           </div>
         ) : (
-          categoryProducts.map((product) => (
+          catProducts.map((product) => (
             <div key={product.id} className="cart-item-row">
               <div className="admin-row-with-thumb">
                 <img
                   src={product.imageUrl || categoryImage}
                   alt={product.name}
                   className="cart-item-thumb"
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => applySafeImageFallback(e, categoryImage)}
                 />
                 <div>
                   <div className="tip-row-card__title">{product.name}</div>
@@ -380,6 +502,20 @@ export function CategoryModal({
           ))
         )}
       </div>
+
+      {hasMore && (
+        <div className="products-view-more-wrap" style={{ marginTop: 'var(--space-sm)' }}>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            disabled={loading}
+            onClick={handleLoadMore}
+          >
+            <span>{loading ? t('common.loadingMore') : t('common.showNextMore')}</span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </OverlayShell>
   );
 }

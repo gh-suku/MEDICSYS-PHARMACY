@@ -13,7 +13,15 @@ import { FAQ } from '../components/FAQ';
  */
 export function Home({
   categories,
+  categoriesTotal = null,
+  categoriesHasMore = false,
+  loadingMoreCategories = false,
+  onLoadMoreCategories = null,
   products,
+  productsTotal = null,
+  productsHasMore = false,
+  loadingMoreProducts = false,
+  onLoadMoreProducts = null,
   catalogLoading = false,
   catalogError = false,
   cartItems,
@@ -32,6 +40,10 @@ export function Home({
       <Services canScanQr={canScanQr} />
       <FeaturedProducts
         categories={categories}
+        categoriesTotal={categoriesTotal}
+        categoriesHasMore={categoriesHasMore}
+        loadingMoreCategories={loadingMoreCategories}
+        onLoadMoreCategories={onLoadMoreCategories}
         products={products}
         loading={catalogLoading}
         loadError={catalogError}
@@ -41,6 +53,10 @@ export function Home({
       />
       <PopularProducts
         products={products}
+        productsTotal={productsTotal}
+        productsHasMore={productsHasMore}
+        loadingMoreProducts={loadingMoreProducts}
+        onLoadMoreProducts={onLoadMoreProducts}
         cartItems={cartItems}
         onAddToCart={onAddToCart}
         onUpdateQty={onUpdateQty}
